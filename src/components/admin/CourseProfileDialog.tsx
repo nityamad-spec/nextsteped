@@ -9,6 +9,7 @@ import CourseAnalyticsView, { type CourseLite } from "@/components/CourseAnalyti
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import CourseLabsSection from "@/components/admin/CourseLabsSection";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export type { CourseLite };
@@ -112,7 +113,13 @@ const CourseProfileDialog = ({ course, open, onOpenChange, onChanged }: Props) =
             </div>
           </div>
         </DialogHeader>
-        <ScrollArea className="max-h-[calc(85vh-88px)] px-6 pb-6">
+        <Tabs defaultValue="overview" className="px-6">
+          <TabsList>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="labs">Labs</TabsTrigger>
+          </TabsList>
+        <TabsContent value="overview" className="mt-3">
+        <ScrollArea className="h-[calc(85vh-150px)] pb-6">
           {/* Course type — admin-only override (professors cannot change it) */}
           <div className="mb-4 rounded-lg border p-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -184,9 +191,15 @@ const CourseProfileDialog = ({ course, open, onOpenChange, onChanged }: Props) =
               </div>
             )}
           </div>
-          {course?.id && <CourseLabsSection courseId={course.id} courseType={courseType} />}
           <CourseAnalyticsView course={open ? course : null} showHeader={false} />
         </ScrollArea>
+        </TabsContent>
+        <TabsContent value="labs" className="mt-3">
+          <ScrollArea className="h-[calc(85vh-150px)] pb-6">
+            {course?.id && <CourseLabsSection courseId={course.id} courseType={courseType} />}
+          </ScrollArea>
+        </TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );

@@ -8,3 +8,5 @@
 - Professor-created courses start as pending requests (DB trigger forces approval_status='pending' and blocks self-approval/publishing); Course Setup renders behind CourseApprovalGate, and approval auto-grants can_create_courses — keeps admin review enforced server-side, not just in the UI.
 - Learning-path creation requires teacher_nav_permissions.can_create_learning_paths (enforced in the learning_paths insert policy); admins manage it on /admin/teachers.
 - Admin lab configuration lives in the Course Profile dialog (CourseLabsSection); learning-path module project labs need a path admin UI that does not exist yet.
+
+- Project lab master switch lives on courses.project_labs_enabled (admin-only trigger); course lab switch is course_lab_settings.course_labs_enabled — keeps env choices when toggled off.

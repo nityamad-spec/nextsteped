@@ -35,12 +35,17 @@ export default function CourseLabsSection({ courseId, courseType }: { courseId: 
   const [newDesc, setNewDesc] = useState("");
   const [newType, setNewType] = useState<string>("");
   const [adding, setAdding] = useState(false);
+  const [courseLabsOn, setCourseLabsOn] = useState(false);
+  const [projectLabsOn, setProjectLabsOn] = useState(false);
 
   const load = async () => {
-    const [{ data: settings }, { data: pe }] = await Promise.all([
-      supabase.from("course_lab_settings").select("environments").eq("course_id", courseId).maybeSingle(),
+    const [{ data: settings }, { data: pe }, { data: course }] = await Promise.all([
+      supabase.from("course_lab_settings").select("environments, course_labs_enabled").eq("course_id", courseId).maybeSingle(),
       supabase.from("project_environments").select("id, title, description, environment_type, is_enabled, position").eq("course_id", courseId).order("position"),
+      supabase.from("courses").select("project_labs_enabled").eq("id", courseId).maybeSingle(),
     ]);
+    setCourseLabsOn(!!settings?.course_labs_enabled);
+    setProjectLabsOn(!!course?.project_labs_enabled);
     const e = (settings?.environments as string[] | undefined) ?? [];
     setEnvs(e); setSavedEnvs(e);
     setProjectEnvs((pe ?? []) as ProjectEnv[]);
@@ -55,6 +60,20 @@ export default function CourseLabsSection({ courseId, courseType }: { courseId: 
     if (error) { toast.error(`Could not save course labs: ${error.message}`); return; }
     setSavedEnvs(ordered);
     toast.success(ordered.length ? "Course labs updated" : "Course labs turned off");
+  };
+
+  const toggleCourseLabs = async (on: boolean) => {
+    const { error } = await supabase.from("course_lab_settings").upsert({ course_id: courseId, course_labs_enabled: on, environments: savedEnvs }, { onConflict: "course_id" });
+    if (error) { toast.error(`Could not update course labs: ${error.message}`); return; }
+    setCourseLabsOn(on);
+    toast.success(on ? "Course labs turned on" : "Course labs turned off");
+  };
+
+  const toggleProjectLabs = async (on: boolean) => {
+    const { error } = await supabase.from("courses").update({ project_labs_enabled: on }).eq("id", courseId);
+    if (error) { toast.error(`Could not update project labs: ${error.message}`); return; }
+    setProjectLabsOn(on);
+    toast.success(on ? "Project labs turned on" : "Project labs turned off");
   };
 
   const addProjectEnv = async () => {
@@ -88,7 +107,7 @@ export default function CourseLabsSection({ courseId, courseType }: { courseId: 
   const dirty = envs.slice().sort().join() !== savedEnvs.slice().sort().join();
 
   return (
-    <div className="mb-4 rounded-lg border p-4 space-y-5">
+    <div className="rounded-lg border p-4 space-y-5">
       <div className="flex items-center gap-2">
         <FlaskConical className="h-4 w-4 text-primary" />
         <h3 className="text-sm font-semibold">Labs</h3>
@@ -97,13 +116,14 @@ export default function CourseLabsSection({ courseId, courseType }: { courseId: 
       <section className="space-y-2">
         <div className="flex items-center gap-2">
           <h4 className="text-sm font-medium">Course labs</h4>
-          <Badge variant="outline" className="text-[10px]">{!isAcademic ? "Academic only" : savedEnvs.length ? "On" : "Off"}</Badge>
+          <Badge variant="outline" className="text-[10px]">{!isAcademic ? "Academic only" : courseLabsOn ? "On" : "Off"}</Badge>
+          {isAcademic && <Switch className="ml-auto" checked={courseLabsOn} onCheckedChange={toggleCourseLabs} aria-label="Turn course labs on or off" />}
         </div>
         {!isAcademic ? (
           <p className="text-xs text-muted-foreground">Course labs are only available for academic courses.</p>
         ) : (
           <>
-            <p className="text-xs text-muted-foreground">Pick the environments this course's professor can use. Leave all unchecked to turn course labs off.</p>
+            <p className="text-xs text-muted-foreground">Pick the environments this course's professor can use. Use the switch to turn course labs on or off; your choices are kept either way.</p>
             <div className="flex flex-wrap gap-4">
               {COURSE_LAB_ENVS.map((e) => (
                 <label key={e.id} className="flex items-center gap-2 text-sm">
@@ -122,9 +142,10 @@ export default function CourseLabsSection({ courseId, courseType }: { courseId: 
       <section className="space-y-3">
         <div className="flex items-center gap-2">
           <h4 className="text-sm font-medium">Project labs</h4>
-          <Badge variant="outline" className="text-[10px]">{projectEnvs.some((p) => p.is_enabled) ? "On" : "Off"}</Badge>
+          <Badge variant="outline" className="text-[10px]">{projectLabsOn ? "On" : "Off"}</Badge>
+          <Switch className="ml-auto" checked={projectLabsOn} onCheckedChange={toggleProjectLabs} aria-label="Turn project labs on or off" />
         </div>
-        <p className="text-xs text-muted-foreground">Each project lab has its own environment. Turned-off labs stay hidden from students.</p>
+        <p className="text-xs text-muted-foreground">Each project lab has its own environment. The switch above turns all project labs on or off; each lab can also be turned off on its own.</p>
         {projectEnvs.length === 0 && <p className="text-xs text-muted-foreground italic">No project labs yet.</p>}
         {projectEnvs.map((p) => (
           <div key={p.id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">

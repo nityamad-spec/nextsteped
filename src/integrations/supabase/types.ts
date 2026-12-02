@@ -971,6 +971,7 @@ export type Database = {
         Row: {
           config: Json | null
           course_id: string
+          course_labs_enabled: boolean
           created_at: string
           environments: string[]
           updated_at: string
@@ -979,6 +980,7 @@ export type Database = {
         Insert: {
           config?: Json | null
           course_id: string
+          course_labs_enabled?: boolean
           created_at?: string
           environments?: string[]
           updated_at?: string
@@ -986,6 +988,7 @@ export type Database = {
         Update: {
           config?: Json | null
           course_id?: string
+          course_labs_enabled?: boolean
           created_at?: string
           environments?: string[]
           updated_at?: string
@@ -1466,6 +1469,7 @@ export type Database = {
           midterm_week: number | null
           name: string
           objectives: string[] | null
+          project_labs_enabled: boolean
           published: boolean
           roster_enforcement: boolean
           roster_sync_sheet_url: string | null
@@ -1516,6 +1520,7 @@ export type Database = {
           midterm_week?: number | null
           name: string
           objectives?: string[] | null
+          project_labs_enabled?: boolean
           published?: boolean
           roster_enforcement?: boolean
           roster_sync_sheet_url?: string | null
@@ -1565,6 +1570,7 @@ export type Database = {
           midterm_week?: number | null
           name?: string
           objectives?: string[] | null
+          project_labs_enabled?: boolean
           published?: boolean
           roster_enforcement?: boolean
           roster_sync_sheet_url?: string | null

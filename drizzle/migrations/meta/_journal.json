@@ -197,6 +197,13 @@
       "when": 1796226426380,
       "tag": "0027_course_requests_and_creation_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796226796771,
+      "tag": "0028_lab_master_toggles",
+      "breakpoints": true
     }
   ]
 }
