@@ -23,17 +23,12 @@ import StudentLayout from "./layouts/StudentLayout";
 import TeacherOnboarding from "./pages/teacher/TeacherOnboarding";
 import CourseCreation from "./pages/teacher/CourseCreation";
 import CourseSetup from "./pages/teacher/CourseSetup";
-import ProjectLabSetup from "./pages/teacher/ProjectLabSetup";
-import SoftSkillsSetup from "./pages/teacher/SoftSkillsSetup";
 import CourseMaterials from "./pages/teacher/CourseMaterials";
 import ExamMode from "./pages/teacher/ExamMode";
 import EnrollmentSettings from "./pages/teacher/EnrollmentSettings";
 import ConceptManagement from "./pages/teacher/ConceptManagement";
 import ConceptReview from "./pages/teacher/ConceptReview";
 import DiagnosticQuestionsSetup from "./pages/teacher/DiagnosticQuestionsSetup";
-import DsaQuestionsSetup from "./pages/teacher/DsaQuestionsSetup";
-import PracticePoolSetup from "./pages/teacher/PracticePoolSetup";
-import JobsSetup from "./pages/teacher/JobsSetup";
 import PublishEnrollment from "./pages/teacher/PublishEnrollment";
 import CourseDashboard from "./pages/teacher/CourseDashboard";
 
@@ -48,9 +43,6 @@ import DiagnosticQuiz from "./pages/student/DiagnosticQuiz";
 import StudentHome from "./pages/student/StudentHome";
 import StudentLearningPath from "./pages/student/StudentLearningPath";
 import AIChat from "./pages/student/AIChat";
-import StudentProjectLab from "./pages/student/StudentProjectLab";
-import CareerReadiness from "./pages/student/CareerReadiness";
-import StudentResources from "./pages/student/StudentResources";
 import StudentProgress from "./pages/student/Progress";
 import Feedback from "./pages/student/Feedback";
 import ComingSoon from "./components/ComingSoon";
@@ -64,7 +56,6 @@ import AdminTeachers from "./pages/admin/AdminTeachers";
 import AdminSetupDebug from "./pages/admin/AdminSetupDebug";
 import AdminSetupTrace from "./pages/admin/AdminSetupTrace";
 import AdminDiagnosticRuns from "./pages/admin/AdminDiagnosticRuns";
-import AdminResources from "./pages/admin/AdminResources";
 import ResetPassword from "./pages/ResetPassword";
 import ContentLibrary from "./pages/teacher/ContentLibrary";
 import TeacherChat from "./pages/teacher/TeacherChat";
@@ -376,13 +367,8 @@ const App = () => (
                 <Route path="/teacher/setup/materials" element={<Navigate to="/teacher/setup/upload" replace />} />
                 <Route path="/teacher/setup/concept-review" element={<RequireTeacherPath><ConceptReview /></RequireTeacherPath>} />
                 <Route path="/teacher/setup/lesson-plan" element={<RequireTeacherPath><CourseCreation /></RequireTeacherPath>} />
-                <Route path="/teacher/setup/dsa-questions" element={<RequireTeacherPath><DsaQuestionsSetup /></RequireTeacherPath>} />
-                <Route path="/teacher/setup/practice-pool" element={<RequireTeacherPath><PracticePoolSetup /></RequireTeacherPath>} />
-                <Route path="/teacher/setup/jobs" element={<RequireTeacherPath><JobsSetup /></RequireTeacherPath>} />
                 <Route path="/teacher/setup/diagnostic" element={<RequireTeacherPath><DiagnosticQuestionsSetup /></RequireTeacherPath>} />
                 <Route path="/teacher/setup/exam-mode" element={<RequireTeacherPath><ExamMode /></RequireTeacherPath>} />
-                <Route path="/teacher/setup/project-lab" element={<RequireTeacherPath><ProjectLabSetup /></RequireTeacherPath>} />
-                <Route path="/teacher/setup/soft-skills" element={<RequireTeacherPath><SoftSkillsSetup /></RequireTeacherPath>} />
                 <Route path="/teacher/setup/enrollment" element={<RequireTeacherPath><EnrollmentSettings /></RequireTeacherPath>} />
                 <Route path="/teacher/assessments" element={<Navigate to="/teacher/setup/exam-mode" replace />} />
                 <Route path="/teacher/teaching-plan" element={<RequireTeacherPath><TeachingPlan /></RequireTeacherPath>} />
@@ -401,9 +387,6 @@ const App = () => (
                 <Route path="/student/home" element={<StudentHome />} />
                 <Route path="/student/learning-path" element={<StudentLearningPath />} />
                 <Route path="/student/chat" element={<AIChat />} />
-                <Route path="/student/project-lab" element={<StudentProjectLab />} />
-                <Route path="/student/career-readiness" element={<CareerReadiness />} />
-                <Route path="/student/resources" element={<StudentResources />} />
                 <Route path="/student/feedback" element={<Feedback />} />
                 <Route path="/student/progress" element={<StudentProgress />} />
               </Route>
@@ -418,7 +401,6 @@ const App = () => (
                 <Route path="setup-debug" element={<AdminSetupDebug />} />
                 <Route path="setup-trace" element={<AdminSetupTrace />} />
                 <Route path="diagnostic-runs" element={<AdminDiagnosticRuns />} />
-                <Route path="resources" element={<AdminResources />} />
               </Route>
 
 

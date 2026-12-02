@@ -137,18 +137,6 @@ describe("CodingTerminalWidget submission", () => {
     );
   });
 
-  it("uses the daily bank and nudges mastery on first pass", async () => {
-    invoke.mockResolvedValue({ data: { passed: true, results: [] }, error: null });
-    setup({ ...baseSubmission, bank: "daily", mastery: { conceptId: "k-1", bloomLevel: 2 } });
-    fireEvent.click(screen.getByRole("button", { name: /submit solution/i }));
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("update-mastery", expect.objectContaining({
-        body: expect.objectContaining({ course_id: "c-1", source: "practice" }),
-      })),
-    );
-    expect(invoke.mock.calls[0][1].body.bank).toBe("daily");
-  });
-
   it("shows the server error message when submission fails", async () => {
     invoke.mockResolvedValue({ data: { error: "You are not enrolled in this course." }, error: null });
     setup();

@@ -39,7 +39,6 @@ import PracticeQuestions, { PracticeQuestion } from "@/components/PracticeQuesti
 import PracticeQuestionsWidget from "@/components/PracticeQuestionsWidget";
 import CodingTerminalWidget from "@/components/CodingTerminalWidget";
 import { fetchPublishedExercises, selectTerminalExercise, shouldAutoSelectExercise, type PublishedCodingExercise, type CodingTestCase } from "@/lib/codingExercises";
-import { fetchPublishedDailyDsaQuestions } from "@/lib/dailyDsaQuestions";
 import MermaidDiagram from "@/components/MermaidDiagram";
 
 const markdownComponents = {
@@ -537,9 +536,7 @@ const AIChat = () => {
         try {
           // Daily DSA picks from the professor-built daily bank; learning-path
           // links keep using the weekly coding exercises.
-          const all = isDaily
-            ? await fetchPublishedDailyDsaQuestions(enrolledCourseId)
-            : await fetchPublishedExercises(enrolledCourseId);
+          const all = isDaily ? [] : await fetchPublishedExercises(enrolledCourseId);
           exercise = selectTerminalExercise(all, unit, exerciseParam);
         } catch (e) {
           console.error("[AIChat] failed to load coding exercise for terminal", e);

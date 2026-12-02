@@ -14,7 +14,6 @@ import {
   CircleDot,
   Code2,
   Layers,
-  FlaskConical,
   Sparkles,
   ListChecks,
   Briefcase,
@@ -22,7 +21,6 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useTeacherCourseId } from "@/hooks/useTeacherCourseId";
 import { useCourseType } from "@/hooks/useCourseType";
-import { useTeacherNavPermissions, PROJECT_LAB_SETUP_PATH } from "@/hooks/useTeacherNavPermissions";
 import { supabase } from "@/integrations/supabase/client";
 // lesson plan completion is derived from the courses row, not storage
 import { fetchStepProgress, markStepOpened, markStepCompleted, clearStepCompleted } from "@/lib/setupProgress";
@@ -44,14 +42,9 @@ const CARDS: CardDef[] = [
   { id: "upload", title: "Upload Course Materials", description: "Upload your syllabus and any supporting teaching materials.", icon: Upload, path: "/teacher/setup/upload" },
   { id: "concept-review", title: "Concept Review", description: "Review concepts extracted from your materials before generating the lesson plan.", icon: Layers, path: "/teacher/setup/concept-review" },
   { id: "lesson-plan", title: "Generate Lesson Plan", description: "Generate a structured weekly lesson plan based on your confirmed concepts.", icon: ClipboardList, path: "/teacher/setup/lesson-plan" },
-  { id: "dsa-questions", title: "Generate DSA Questions", description: "Employment pathway only. Optional. Build the daily-practice coding question bank students solve on their home page.", icon: Code2, path: "/teacher/setup/dsa-questions", optional: true },
-  { id: "practice-pool", title: "Practice Question Pool", description: "Employment pathway only. Optional. Pre-generate and approve the practice questions (coding and non-coding) students get when they click Practice.", icon: ListChecks, path: "/teacher/setup/practice-pool", optional: true },
-  { id: "project-lab", title: "Project Lab", description: "Optional. Author hands-on labs that appear in your students' Project Lab tab.", icon: FlaskConical, path: "/teacher/setup/project-lab", optional: true },
-  { id: "soft-skills", title: "Soft Skills", description: "Employment pathway only. Author workplace-readiness modules for your students' Learning Path.", icon: Sparkles, path: "/teacher/setup/soft-skills", optional: true },
   { id: "diagnostic", title: "Approve Diagnostic Quiz", description: "Review and approve the AI-generated diagnostic quiz for your students.", icon: Brain, path: "/teacher/setup/diagnostic" },
   { id: "exam-mode", title: "Exam Mode Settings", description: "Set up and customise the exam mode experience for your students.", icon: GraduationCap, path: "/teacher/setup/exam-mode" },
   { id: "enrollment", title: "Enrollment & Course Settings", description: "Configure your course schedule, sections, enrollment code, and student roster.", icon: UserPlus, path: "/teacher/setup/enrollment" },
-  { id: "jobs", title: "Jobs", description: "Employment pathway only. Optional. Choose job sources, check curriculum coverage, and refresh the jobs students see.", icon: Briefcase, path: "/teacher/setup/jobs", optional: true, isNew: true },
 ];
 
 // Per-teacher per-step opened/completed state lives in `teacher_setup_progress`
@@ -83,20 +76,14 @@ const CourseSetup = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const courseId = useTeacherCourseId();
-  const { ready: permReady, isExactlyGranted } = useTeacherNavPermissions();
   const { ready: typeReady, isEmployment } = useCourseType(courseId);
   const [statuses, setStatuses] = useState<Record<string, Status>>({
     upload: "Not Started",
     "concept-review": "Not Started",
     "lesson-plan": "Not Started",
-    "dsa-questions": "Not Started",
-    "practice-pool": "Not Started",
-    "project-lab": "Not Started",
-    "soft-skills": "Not Started",
     diagnostic: "Not Started",
     "exam-mode": "Not Started",
     enrollment: "Not Started",
-    jobs: "Not Started",
   });
   const [loading, setLoading] = useState(true);
 
@@ -108,14 +95,9 @@ const CourseSetup = () => {
       upload: "Not Started",
       "concept-review": "Not Started",
       "lesson-plan": "Not Started",
-      "dsa-questions": "Not Started",
-      "practice-pool": "Not Started",
-      "project-lab": "Not Started",
-      "soft-skills": "Not Started",
       diagnostic: "Not Started",
         "exam-mode": "Not Started",
       enrollment: "Not Started",
-    jobs: "Not Started",
     });
     const fetchStatuses = async () => {
       setLoading(true);
@@ -124,14 +106,9 @@ const CourseSetup = () => {
         upload: "Not Started",
         "concept-review": "Not Started",
         "lesson-plan": "Not Started",
-        "dsa-questions": "Not Started",
-        "practice-pool": "Not Started",
-        "project-lab": "Not Started",
-        "soft-skills": "Not Started",
         diagnostic: "Not Started",
             "exam-mode": "Not Started",
         enrollment: "Not Started",
-        jobs: "Not Started",
       };
 
       // Card 1 (Upload): Complete only if the parsed syllabus JSON is BOTH
@@ -197,43 +174,6 @@ const CourseSetup = () => {
         if ((dqCount ?? 0) >= 20) next.diagnostic = "Complete";
         else if ((dqCount ?? 0) > 0 || opened.diagnostic) next.diagnostic = "In Progress";
 
-        // Project Lab (optional): Complete when at least one lab is published.
-        const { count: labCount } = await supabase
-          .from("course_project_labs")
-          .select("id", { count: "exact", head: true })
-          .eq("course_id", courseId)
-          .eq("published", true);
-        if ((labCount ?? 0) > 0) next["project-lab"] = "Complete";
-        else if (opened["project-lab"]) next["project-lab"] = "In Progress";
-
-        // Soft Skills (employment pathway, optional): Complete when at least one module is published.
-        const { count: softCount } = await supabase
-          .from("course_soft_skills")
-          .select("id", { count: "exact", head: true })
-          .eq("course_id", courseId)
-          .eq("published", true);
-        if ((softCount ?? 0) > 0) next["soft-skills"] = "Complete";
-        else if (opened["soft-skills"]) next["soft-skills"] = "In Progress";
-
-        // DSA Questions (employment pathway, optional): Complete when at least one
-        // daily-practice question is published.
-        const { count: dsaCount } = await supabase
-          .from("daily_dsa_questions")
-          .select("id", { count: "exact", head: true })
-          .eq("course_id", courseId)
-          .eq("published", true);
-        if ((dsaCount ?? 0) > 0) next["dsa-questions"] = "Complete";
-        else if (opened["dsa-questions"]) next["dsa-questions"] = "In Progress";
-
-        // Practice pool (employment pathway, optional): Complete once any question is approved.
-        const { count: poolCount } = await supabase
-          .from("practice_pool_questions")
-          .select("id", { count: "exact", head: true })
-          .eq("course_id", courseId)
-          .eq("status", "approved");
-        if ((poolCount ?? 0) > 0) next["practice-pool"] = "Complete";
-        else if (opened["practice-pool"]) next["practice-pool"] = "In Progress";
-
         // Exam Mode (TA settings)
         const { data: ta } = await supabase
           .from("course_ta_settings")
@@ -249,8 +189,6 @@ const CourseSetup = () => {
       }
 
       // Enrollment: completion is explicit via the save handler.
-      if (completed.jobs) next.jobs = "Complete";
-      else if (opened.jobs) next.jobs = "In Progress";
 
       if (completed.enrollment) next.enrollment = "Complete";
       else if (opened.enrollment) next.enrollment = "In Progress";
@@ -264,16 +202,11 @@ const CourseSetup = () => {
       if (next["concept-review"] !== "Complete") {
         next["lesson-plan"] = "Not Started";
       }
-      if (next["lesson-plan"] !== "Complete") {
-        next["project-lab"] = "Not Started";
-        next["dsa-questions"] = "Not Started";
-        next["practice-pool"] = "Not Started";
-      }
 
       // Backfill or clear `completed_at` in teacher_setup_progress to keep the
       // persisted state in sync with the derived status. Fire-and-forget.
       if (courseId) {
-        const AUTO_COMPLETE_STEPS = ["upload", "concept-review", "lesson-plan", "diagnostic", "exam-mode", "project-lab", "soft-skills", "dsa-questions", "practice-pool"];
+        const AUTO_COMPLETE_STEPS = ["upload", "concept-review", "lesson-plan", "diagnostic", "exam-mode"];
         for (const stepId of AUTO_COMPLETE_STEPS) {
           if (next[stepId] === "Complete" && !completed[stepId]) {
             void markStepCompleted(user.id, stepId, courseId, { source: "CourseSetup.backfill" });
@@ -293,14 +226,12 @@ const CourseSetup = () => {
   const isCardLocked = (id: string) => {
     if (id === "concept-review") return statuses.upload !== "Complete";
     if (id === "lesson-plan") return statuses["concept-review"] !== "Complete";
-    if (id === "project-lab" || id === "dsa-questions" || id === "practice-pool") return statuses["lesson-plan"] !== "Complete";
     return false;
   };
 
   const lockMessage = (id: string) => {
     if (id === "concept-review") return "Upload your syllabus in Step 1 to unlock this.";
     if (id === "lesson-plan") return "Confirm your concepts in Step 2 to unlock this.";
-    if (id === "project-lab" || id === "dsa-questions" || id === "practice-pool") return "Publish your lesson plan in Step 3 to unlock this.";
     return "";
   };
 
@@ -314,14 +245,7 @@ const CourseSetup = () => {
     navigate(path);
   };
 
-  // The Project Lab step is opt-in per teacher: admins grant it explicitly.
-  const visibleCards = CARDS.filter((c) => {
-    // The Project Lab step is opt-in per teacher: admins grant it explicitly.
-    if (c.id === "project-lab") return permReady && isExactlyGranted(PROJECT_LAB_SETUP_PATH);
-    // Soft Skills + DSA Questions exist only for employment-pathway courses.
-    if (c.id === "soft-skills" || c.id === "dsa-questions" || c.id === "practice-pool" || c.id === "jobs") return typeReady && isEmployment;
-    return true;
-  });
+  const visibleCards = CARDS;
 
   return (
     <div className="p-6 md:p-8">

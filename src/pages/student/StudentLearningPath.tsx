@@ -10,9 +10,8 @@ import { useLearningPlan } from "@/hooks/useLearningPlan";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BookOpen, FlaskConical } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { useCourseType } from "@/hooks/useCourseType";
-import { useCourseProjectLabs } from "@/hooks/useCourseProjectLabs";
 import PathwayStageList from "@/components/student/employment/PathwayStageList";
 import { buildPathwayStages } from "@/lib/pathwayStages";
 import WeeklyQuizDialog from "@/components/WeeklyQuizDialog";
@@ -23,8 +22,6 @@ import UnitDetailPanel from "@/components/student/UnitDetailPanel";
 import { useUnitReadiness, READINESS_THRESHOLD } from "@/hooks/useUnitReadiness";
 import { useUnitProgress } from "@/hooks/useUnitProgress";
 import { fetchPublishedExercises, type PublishedCodingExercise } from "@/lib/codingExercises";
-import CareerReadinessStepper from "@/components/student/employment/CareerReadinessStepper";
-import { useCourseSoftSkills } from "@/hooks/useCourseSoftSkills";
 import { useWeekVideos } from "@/hooks/useWeekVideos";
 
 interface QuizResultRow {
@@ -73,7 +70,6 @@ const StudentLearningPath = () => {
   const { taSettings } = useTASettings(enrolledCourseId);
   // Employment-pathway courses show a four-stage pathway instead of a flat rail.
   const { isEmployment } = useCourseType(enrolledCourseId);
-  const { labs: projectLabs } = useCourseProjectLabs(isEmployment ? enrolledCourseId : null, true);
   const [targetRole, setTargetRole] = useState<string | null>(null);
   const [softSkillsHours, setSoftSkillsHours] = useState<number | null>(null);
   const [capstoneHours, setCapstoneHours] = useState<number | null>(null);
@@ -344,9 +340,6 @@ const StudentLearningPath = () => {
     };
   }, [enrolledCourseId, codingApproved, hasCodingUnits, user?.id]);
 
-  // Published Soft Skills modules (employment-pathway courses only). RLS keeps
-  // this empty for academic courses, so no course-type lookup is needed here.
-  const { modules: softSkills } = useCourseSoftSkills(enrolledCourseId, true);
 
   // Voided (browser-lock) attempts per week. One void is forgiven; a second
   // locks the week until the professor resets it.
@@ -537,9 +530,9 @@ const StudentLearningPath = () => {
         stageByDay,
         hoursByDay,
         doneDays,
-        softSkillsCount: softSkills.length,
+        softSkillsCount: 0,
         softSkillsHours,
-        capstoneCount: projectLabs.length,
+        capstoneCount: 0,
         capstoneHours,
       })
     : null;
@@ -618,32 +611,15 @@ const StudentLearningPath = () => {
                 return renderUnitArea(stage.days);
               }
               if (stage.kind === "soft_skills") {
-                return softSkills.length > 0 ? (
-                  <CareerReadinessStepper active={null} onSelect={(step) => navigate(`/student/career-readiness?step=${step}`)} />
-                ) : (
+                return (
                   <Card>
                     <CardContent className="py-6 text-center text-sm text-muted-foreground">
-                      Your professor hasn't published career readiness modules yet.
+                      Career readiness modules aren't available for this course.
                     </CardContent>
                   </Card>
                 );
               }
-              return projectLabs.length > 0 ? (
-                <Card>
-                  <CardContent className="flex items-center gap-3 p-4">
-                    <FlaskConical className="h-4 w-4 flex-none text-primary" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium">Capstone Project</p>
-                      <p className="text-sm text-muted-foreground">
-                        Build and present your portfolio-ready project in Project Lab.
-                      </p>
-                    </div>
-                    <Button size="sm" variant="outline" onClick={() => navigate("/student/project-lab")}>
-                      Open Project Lab
-                    </Button>
-                  </CardContent>
-                </Card>
-              ) : (
+              return (
                 <Card>
                   <CardContent className="py-6 text-center text-sm text-muted-foreground">
                     Your professor hasn't published a capstone project yet.
@@ -656,9 +632,6 @@ const StudentLearningPath = () => {
         ) : (
           <>
             {renderUnitArea(lessonPlan.map((w) => w.day))}
-            {softSkills.length > 0 && (
-              <CareerReadinessStepper active={null} onSelect={(step) => navigate(`/student/career-readiness?step=${step}`)} />
-            )}
           </>
         )}
       </motion.div>

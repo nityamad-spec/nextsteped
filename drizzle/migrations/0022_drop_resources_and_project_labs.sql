@@ -1,0 +1,10 @@
+DROP TABLE IF EXISTS public.comp_cells;
+DROP TABLE IF EXISTS public.comp_refresh_runs;
+DROP TABLE IF EXISTS public.comp_roles;
+DROP TABLE IF EXISTS public.comp_tiers;
+DROP TABLE IF EXISTS public.course_resource_picks;
+DROP TABLE IF EXISTS public.resource_files;
+DROP TABLE IF EXISTS public.resource_links;
+DROP TABLE IF EXISTS public.resource_companies;
+DROP TABLE IF EXISTS public.resource_compensation;
+DROP TABLE IF EXISTS public.course_project_labs;

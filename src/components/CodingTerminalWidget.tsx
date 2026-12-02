@@ -274,38 +274,6 @@ export default function CodingTerminalWidget({
 
       if (allPassed) {
         // The attempt (and weekly progress row) are recorded server-side.
-        if (submission.bank === "daily" && submission.mastery?.conceptId) {
-          // Concept-tagged daily question: first full pass nudges mastery at
-          // practice strength (the update-mastery function caps practice
-          // evidence at Proficient). Re-solves never re-nudge.
-          try {
-            const { count: priorPasses } = await supabase
-              .from("daily_dsa_attempts")
-              .select("id", { count: "exact", head: true })
-              .eq("question_id", submission.exerciseId)
-              .eq("student_id", submission.studentId)
-              .eq("passed", true);
-            if ((priorPasses ?? 0) <= 1) {
-              const { error: masteryError } = await supabase.functions.invoke("update-mastery", {
-                body: {
-                  course_id: submission.courseId,
-                  source: "practice",
-                  per_question: [
-                    {
-                      concept_id: submission.mastery.conceptId,
-                      difficulty: 0.5,
-                      bloom: submission.mastery.bloomLevel ?? 3,
-                      is_correct: true,
-                    },
-                  ],
-                },
-              });
-              if (masteryError) console.error("[terminal] mastery update failed", masteryError);
-            }
-          } catch (e) {
-            console.error("[terminal] mastery update failed", e);
-          }
-        }
         submission.onSolved?.();
         toast({
           title: "Solved!",

@@ -1,25 +1,19 @@
 import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
-import { Home, Route, MessageSquare, FlaskConical, MessageSquareHeart, Briefcase, Library } from "lucide-react";
+import { Home, Route, MessageSquare, MessageSquareHeart } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { NavLink } from "@/components/NavLink";
 import { useIsMobile } from "@/hooks/use-mobile";
 import StudentCourseSwitcher from "@/components/StudentCourseSwitcher";
 import AddCourseDialog from "@/components/AddCourseDialog";
 import { useEnrolledCourseId } from "@/hooks/useEnrolledCourseId";
-import { useCourseProjectLabs } from "@/hooks/useCourseProjectLabs";
-import { useCourseSoftSkills } from "@/hooks/useCourseSoftSkills";
-import { useCourseType } from "@/hooks/useCourseType";
 import { useCourseAccess } from "@/hooks/useCourseAccess";
 import CourseSuspendedNotice from "@/components/student/CourseSuspendedNotice";
 import { supabase } from "@/integrations/supabase/client";
 
-const studentNav = [
+const studentNav: { title: string; path: string; icon: typeof Home; sub?: boolean }[] = [
   { title: "Home", path: "/student/home", icon: Home },
   { title: "Learning Path", path: "/student/learning-path", icon: Route },
-  { title: "Career Readiness", path: "/student/career-readiness", icon: Briefcase, sub: true },
-  { title: "Project Lab", path: "/student/project-lab", icon: FlaskConical, sub: true },
-  { title: "Resources", path: "/student/resources", icon: Library, sub: true },
   { title: "Teaching Assistant", path: "/student/chat", icon: MessageSquare },
   { title: "Feedback", path: "/student/feedback", icon: MessageSquareHeart },
 ];
@@ -30,10 +24,7 @@ const StudentLayout = () => {
   const isMobile = useIsMobile();
   const [addCourseOpen, setAddCourseOpen] = useState(false);
   const enrolledCourseId = useEnrolledCourseId();
-  const { labs: projectLabs, loading: labsLoading } = useCourseProjectLabs(enrolledCourseId, true);
-  const { modules: softSkills, loading: softSkillsLoading } = useCourseSoftSkills(enrolledCourseId, true);
   const { suspended: courseSuspended } = useCourseAccess(enrolledCourseId);
-  const { ready: typeReady, isEmployment } = useCourseType(enrolledCourseId);
   const [courseName, setCourseName] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,21 +41,7 @@ const StudentLayout = () => {
     return () => { cancelled = true; };
   }, [enrolledCourseId, courseSuspended]);
 
-  // Project Lab is professor-authored and optional: hide the tab entirely
-  // when the active course has no published labs.
-  const showProjectLab = !labsLoading && projectLabs.length > 0 && !courseSuspended;
-  // Career Readiness is employment-pathway content: show it only when the
-  // course has published modules.
-  const showCareerReadiness = !softSkillsLoading && softSkills.length > 0 && !courseSuspended;
-  // Resources is shown to every skilling (employment-pathway) course; an
-  // unpicked course sees a friendly empty state on the page itself.
-  const showResources = typeReady && isEmployment && !courseSuspended;
-  const nav = studentNav.filter(
-    (i) =>
-      (i.path !== "/student/project-lab" || showProjectLab) &&
-      (i.path !== "/student/career-readiness" || showCareerReadiness) &&
-      (i.path !== "/student/resources" || showResources),
-  );
+  const nav = studentNav;
 
   const content = courseSuspended
     ? <CourseSuspendedNotice courseName={courseName} />

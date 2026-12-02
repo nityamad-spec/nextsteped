@@ -27,7 +27,6 @@ import { computeUnitStage, normaliseConcept } from "@/lib/unitStage";
 import { useCourseType } from "@/hooks/useCourseType";
 import { useCodingAccess } from "@/hooks/useCodingAccess";
 import EmploymentPathwayHeader from "@/components/student/employment/EmploymentPathwayHeader";
-import DailyDsaCard from "@/components/student/employment/DailyDsaCard";
 import MatchedOpeningsSection from "@/components/student/employment/MatchedOpeningsSection";
 
 
@@ -767,18 +766,13 @@ const StudentHome = () => {
         </Card>
       </motion.div>
 
-      {/* Employment pathway: role banner + daily DSA + matched openings */}
+      {/* Employment pathway: role banner + matched openings */}
       {isEmployment && (
         <>
           <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2">
             <EmploymentPathwayHeader
               trackLabel={`${targetRole?.trim() || "Employment"} Track · toward job-ready`}
               progress={courseMastery}
-            />
-            <DailyDsaCard
-              courseId={enrolledCourseId}
-              codingApproved={codingApproved}
-              unlockedWeeks={unlockedWeeks}
             />
 
           </div>

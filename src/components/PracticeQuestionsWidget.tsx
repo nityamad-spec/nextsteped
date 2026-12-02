@@ -158,13 +158,12 @@ const PracticeQuestionsWidget = ({ onClose, onSaveResult, practiceHistory = [], 
     setPhase("loading");
 
     try {
-      const { data, error } = isEmployment
-        ? await supabase.functions.invoke("serve-practice-set", {
-            body: { courseId: enrolledCourseId, count: 10 },
-          })
-        : await supabase.functions.invoke("generate-practice-questions", {
-            body: { prompt, courseId: enrolledCourseId },
-          });
+      const { data, error } = await supabase.functions.invoke("generate-practice-questions", {
+        body: {
+          prompt: prompt.trim() || "Generate 10 practice questions on the topics unlocked so far.",
+          courseId: enrolledCourseId,
+        },
+      });
 
       if (error || !data || (data as any).error) {
         const msg = (data as any)?.error || error?.message || "Failed to generate questions";

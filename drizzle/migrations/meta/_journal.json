@@ -134,6 +134,34 @@
       "when": 1791304624987,
       "tag": "0018_course_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795471235023,
+      "tag": "0019_course_setup_config_and_labs",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796181605844,
+      "tag": "0020_revert_to_0019_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796184300793,
+      "tag": "0021_remove_skilling_employment_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796184900704,
+      "tag": "0022_drop_resources_and_project_labs",
+      "breakpoints": true
     }
   ]
 }

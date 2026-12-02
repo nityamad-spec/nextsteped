@@ -2,13 +2,13 @@
  * submit-coding-solution
  *
  * Grades a student's code against every visible AND hidden test case of a
- * published coding exercise (weekly bank) or daily DSA question (daily bank).
+ * published weekly coding exercise.
  * Hidden cases are loaded server-side and never returned — the response only
  * says whether each hidden case passed. The attempt is recorded here; a full
  * pass on a weekly exercise also marks it solved.
  *
  * Auth: Bearer JWT of an actively enrolled student.
- * Input: { bank: "weekly" | "daily", exerciseId: uuid, language, code }
+ * Input: { bank: "weekly", exerciseId: uuid, language, code }
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -28,7 +28,7 @@ const CONCURRENCY = 4;
 const MAX_ATTEMPTS = 3;
 
 const BodySchema = z.object({
-  bank: z.enum(["weekly", "daily", "practice"]),
+  bank: z.literal("weekly").default("weekly"),
   exerciseId: z.string().uuid(),
   language: z.enum(["python", "cpp", "java", "javascript", "go", "rust"]),
   code: z.string().min(1).max(50_000),
@@ -66,28 +66,11 @@ Deno.serve(async (req) => {
     if (!parsed.success) return json({ error: "Invalid submission", details: parsed.error.flatten().fieldErrors }, 400);
     const { bank, exerciseId, language, code, elapsed_ms } = parsed.data;
 
-    const pubTable =
-      bank === "daily" ? "daily_dsa_questions" : bank === "practice" ? "practice_pool_questions" : "coding_exercises";
-    const privTable =
-      bank === "daily" ? "daily_dsa_question_private" : bank === "practice" ? "practice_pool_private" : "coding_exercise_private";
-    const fk = bank === "weekly" ? "exercise_id" : "question_id";
-
-    let ex: any = null;
-    if (bank === "practice") {
-      const { data } = await admin
-        .from("practice_pool_questions")
-        .select("id, course_id, status, kind, standard_test_cases, week_number, bloom_level")
-        .eq("id", exerciseId)
-        .maybeSingle();
-      ex = data && data.status === "approved" && data.kind === "coding" ? { ...data, published: true } : null;
-    } else {
-      const { data } = await admin
-        .from(pubTable)
-        .select("id, course_id, published, standard_test_cases, week_number, bloom_level")
-        .eq("id", exerciseId)
-        .maybeSingle();
-      ex = data;
-    }
+    const { data: ex } = await admin
+      .from("coding_exercises")
+      .select("id, course_id, published, standard_test_cases, week_number, bloom_level")
+      .eq("id", exerciseId)
+      .maybeSingle();
     if (!ex || !ex.published) return json({ error: "This exercise isn't available." }, 404);
 
     const { data: enrolled } = await admin.rpc("is_active_enrollment", {
@@ -130,7 +113,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    const { data: priv } = await admin.from(privTable).select("hidden_test_cases").eq(fk, exerciseId).maybeSingle();
+    const { data: priv } = await admin.from("coding_exercise_private").select("hidden_test_cases").eq("exercise_id", exerciseId).maybeSingle();
 
     const visible = asCases(ex.standard_test_cases);
     const hidden = asCases(priv?.hidden_test_cases);
@@ -190,7 +173,7 @@ Deno.serve(async (req) => {
     const allPassed = passedCount === results.length;
 
     // Score the attempt with the shared 80/20 accuracy+pace blend (coding lab
-    // weeks only — daily DSA stays pass/fail). Difficulty isn't modelled on
+    // weeks only). Difficulty isn't modelled on
     // exercises, so 0.5 keeps expected time at the Bloom base.
     let score: number | null = null;
     if (capped) {
@@ -212,16 +195,12 @@ Deno.serve(async (req) => {
       results: results.map((r) => ({ kind: r.kind, index: r.index, passed: r.passed, verdict: r.verdict, status: r.status })),
       ...(capped ? { score, elapsed_ms: elapsed_ms ?? null } : {}),
     };
-    // Practice-pool items are ungraded practice: no attempt/progress rows.
-    if (bank !== "practice") {
-      const { error: attemptErr } =
-        bank === "daily"
-          ? await admin.from("daily_dsa_attempts").insert({ ...attempt, question_id: exerciseId })
-          : await admin.from("coding_attempts").insert({ ...attempt, exercise_id: exerciseId });
+    {
+      const { error: attemptErr } = await admin.from("coding_attempts").insert({ ...attempt, exercise_id: exerciseId });
       if (attemptErr) console.error("attempt insert failed", attemptErr);
     }
 
-    if (allPassed && bank === "weekly") {
+    if (allPassed) {
       const { error: progErr } = await admin.from("coding_exercise_progress").upsert(
         { student_id: userId, exercise_id: exerciseId, course_id: ex.course_id, source: "submit_pass" },
         { onConflict: "student_id,exercise_id", ignoreDuplicates: true },

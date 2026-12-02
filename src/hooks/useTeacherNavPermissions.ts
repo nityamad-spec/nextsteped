@@ -65,9 +65,3 @@ export function useTeacherNavPermissions() {
 export function isTeacherPathAllowed(path: string, allowed: string[]): boolean {
   return allowed.some((p) => path === p || path.startsWith(p + "/"));
 }
-
-/**
- * Optional setup steps that require their OWN explicit grant. A grant on
- * `/teacher/setup` does not implicitly unlock these (unlike normal sub-paths).
- */
-export const PROJECT_LAB_SETUP_PATH = "/teacher/setup/project-lab";
