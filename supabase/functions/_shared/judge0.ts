@@ -8,6 +8,8 @@ export const JUDGE0_LANGUAGE_IDS: Record<string, number> = {
   cpp: 54, // C++ (GCC 9)
   java: 62, // Java (OpenJDK 13)
   javascript: 63, // JavaScript (Node 12)
+  go: 60, // Go 1.13
+  rust: 73, // Rust 1.40
 };
 
 export const RUNTIME_VERSIONS: Record<string, string> = {
@@ -15,6 +17,8 @@ export const RUNTIME_VERSIONS: Record<string, string> = {
   cpp: "C++ (GCC 9, C++17)",
   java: "Java (OpenJDK 13), public class Main",
   javascript: "JavaScript (Node.js 12)",
+  go: "Go (1.13)",
+  rust: "Rust (1.40)",
 };
 
 export interface Judge0Result {

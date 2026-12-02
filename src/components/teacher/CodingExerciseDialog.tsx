@@ -1,3 +1,4 @@
+import { starterFor } from "@/lib/starterTemplate";
 // Full edit dialog for a single coding exercise — every generated field is
 // editable before publishing, including the teacher-only reference solution
 // and hidden test cases.
@@ -23,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
+import CodeEditor from "@/components/code/CodeEditor";
 import {
   Select,
   SelectContent,
@@ -559,15 +561,19 @@ const CodingExerciseDialog = ({
           <div className="space-y-1.5">
             <Label htmlFor="ce-starter">Starter code (visible to students)</Label>
             <p className="text-xs text-muted-foreground">
-              Skeleton the student's code terminal pre-fills with — entry point and TODOs only, no
-              solution logic. Leave empty to use the terminal's default template.
+              {starterFor(draft.language)
+                ? "Standard template — every problem in this language starts from this code."
+                : "Skeleton the student's code terminal pre-fills with — entry point and TODOs only, no solution logic. Leave empty to use the terminal's default template."}
             </p>
-            <Textarea
+            <CodeEditor
               id="ce-starter"
-              value={draft.starter_code}
-              onChange={(e) => set("starter_code", e.target.value)}
-              rows={6}
-              className="font-mono text-xs"
+              value={starterFor(draft.language) ?? draft.starter_code}
+              onChange={(v) => set("starter_code", v)}
+              readOnly={!!starterFor(draft.language)}
+              language={draft.language}
+              ariaLabel="Starter code"
+              height={200}
+              className="rounded-md border"
               placeholder={"# TODO: implement …"}
             />
           </div>
@@ -596,12 +602,14 @@ const CodingExerciseDialog = ({
                 {regenRunning ? "Regenerating…" : "Regenerate solution"}
               </Button>
             </div>
-            <Textarea
+            <CodeEditor
               id="ce-solution"
               value={draft.reference_solution}
-              onChange={(e) => set("reference_solution", e.target.value)}
-              rows={8}
-              className="font-mono text-xs"
+              onChange={(v) => set("reference_solution", v)}
+              language={draft.language}
+              ariaLabel="Reference solution"
+              height={280}
+              className="rounded-md border bg-background"
             />
             {regenBlocked && !regenRunning && (
               <p className="text-xs italic text-muted-foreground">{regenBlocked}</p>

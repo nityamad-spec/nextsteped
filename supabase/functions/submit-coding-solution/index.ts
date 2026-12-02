@@ -30,7 +30,7 @@ const MAX_ATTEMPTS = 3;
 const BodySchema = z.object({
   bank: z.enum(["weekly", "daily", "practice"]),
   exerciseId: z.string().uuid(),
-  language: z.enum(["python", "cpp", "java", "javascript"]),
+  language: z.enum(["python", "cpp", "java", "javascript", "go", "rust"]),
   code: z.string().min(1).max(50_000),
   /** ms from opening the exercise to Submit — feeds the pace term. */
   elapsed_ms: z.number().int().positive().max(24 * 60 * 60 * 1000).optional(),
@@ -166,13 +166,25 @@ Deno.serve(async (req) => {
                   message,
                 };
         } catch (e) {
-          if (e instanceof Judge0Error) throw e;
-          console.error("[submit-coding-solution] case failed", e);
-          throw new Judge0Error("Code execution service error.");
+          // Record this case as failed instead of aborting the whole submission.
+          console.error("[submit-coding-solution] case failed", c.kind, c.index, e);
+          const message = e instanceof Error ? e.message.slice(0, 500) : "Execution error";
+          results[i] =
+            c.kind === "hidden"
+              ? { kind: "hidden", index: c.index, passed: false, verdict: "failed", status: "Execution error" }
+              : {
+                  kind: "standard", index: c.index, passed: false, verdict: "failed", status: "Execution error",
+                  input: c.input, expected: c.expected_output, actual: "", message,
+                };
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, all.length) }, worker));
+
+    // If every case failed to execute, the grader itself is down — report that honestly.
+    if (results.every((r) => r.status === "Execution error")) {
+      return json({ error: "Code execution service error. Please try again." }, 502);
+    }
 
     const passedCount = results.filter((r) => r.passed).length;
     const allPassed = passedCount === results.length;
@@ -197,7 +209,7 @@ Deno.serve(async (req) => {
       passed: allPassed,
       cases_passed: passedCount,
       cases_total: results.length,
-      results: results.map((r) => ({ kind: r.kind, index: r.index, passed: r.passed, status: r.status })),
+      results: results.map((r) => ({ kind: r.kind, index: r.index, passed: r.passed, verdict: r.verdict, status: r.status })),
       ...(capped ? { score, elapsed_ms: elapsed_ms ?? null } : {}),
     };
     // Practice-pool items are ungraded practice: no attempt/progress rows.

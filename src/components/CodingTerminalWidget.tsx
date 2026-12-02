@@ -1,16 +1,21 @@
 import { useState, useMemo, useRef, useEffect } from "react";
+import { PYTHON_STARTER_TEMPLATE, CPP_STARTER_TEMPLATE, JAVA_STARTER_TEMPLATE, JAVASCRIPT_STARTER_TEMPLATE, GO_STARTER_TEMPLATE, RUST_STARTER_TEMPLATE } from "@/lib/starterTemplate";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Terminal, Play, RotateCcw, X, Loader2, ChevronDown, ChevronUp, FileCode2, Bot, CheckCircle2, XCircle, ListChecks, Pencil, Copy } from "lucide-react";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Terminal, Play, RotateCcw, X, Loader2, FileCode2, Bot, CheckCircle2, XCircle, ListChecks, PanelRight, ChevronDown, Pencil, Copy } from "lucide-react";
+import TerminalAssistantPanel from "@/components/student/TerminalAssistantPanel";
+import { supabase } from "@/integrations/supabase/client";
+import type { CodingExample, CodingTestCase } from "@/lib/codingExercises";
+import { useIsMobile } from "@/hooks/use-mobile";
+import CodeEditor from "@/components/code/CodeEditor";
 
 interface CodingReview {
   bestAttempt: { code: string; language: string | null; score: number | null; cases_passed: number | null; cases_total: number | null };
   referenceSolution: string;
   solutionLanguage: string | null;
 }
-import TerminalAssistantPanel from "@/components/student/TerminalAssistantPanel";
-import { supabase } from "@/integrations/supabase/client";
-import type { CodingTestCase } from "@/lib/codingExercises";
 
 export interface SubmitCaseResult {
   kind: "standard" | "hidden";
@@ -47,10 +52,12 @@ import { useToast } from "@/hooks/use-toast";
 // only exposes languages the instructor has approved. Hardcoded for the
 // UI placeholder pass.
 const APPROVED_LANGUAGES: { id: string; label: string; starter: string }[] = [
-  { id: "python", label: "Python 3", starter: `print("Hello, world!")\n` },
-  { id: "cpp", label: "C++", starter: `#include <iostream>\nusing namespace std;\n\nint main() {\n  cout << "Hello, world!" << endl;\n  return 0;\n}\n` },
-  { id: "java", label: "Java", starter: `public class Main {\n  public static void main(String[] args) {\n    System.out.println("Hello, world!");\n  }\n}\n` },
-  { id: "javascript", label: "JavaScript (Node)", starter: `console.log("Hello, world!");\n` },
+  { id: "python", label: "Python 3", starter: PYTHON_STARTER_TEMPLATE },
+  { id: "cpp", label: "C++", starter: CPP_STARTER_TEMPLATE },
+  { id: "java", label: "Java", starter: JAVA_STARTER_TEMPLATE },
+  { id: "javascript", label: "JavaScript (Node)", starter: JAVASCRIPT_STARTER_TEMPLATE },
+  { id: "go", label: "Go", starter: GO_STARTER_TEMPLATE },
+  { id: "rust", label: "Rust", starter: RUST_STARTER_TEMPLATE },
 ];
 
 /** Map a course exercise language to a terminal-supported language id. */
@@ -70,6 +77,10 @@ interface CodingTerminalWidgetProps {
   /** When set, a collapsible problem-statement panel is shown above the editor. */
   exerciseTitle?: string | null;
   exerciseStatement?: string | null;
+  exerciseInputSpec?: string | null;
+  exerciseOutputSpec?: string | null;
+  exerciseConstraints?: string | null;
+  exerciseExamples?: CodingExample[];
   /** Freeform practice only: enables the Socratic coding-assistant side panel. */
   assistantEnabled?: boolean;
   /** Course the terminal session belongs to (required when assistantEnabled). */
@@ -114,6 +125,10 @@ export default function CodingTerminalWidget({
   initialLanguage,
   exerciseTitle,
   exerciseStatement,
+  exerciseInputSpec,
+  exerciseOutputSpec,
+  exerciseConstraints,
+  exerciseExamples = [],
   assistantEnabled = false,
   courseId,
   assistantSessionId,
@@ -135,20 +150,24 @@ export default function CodingTerminalWidget({
       : (APPROVED_LANGUAGES.find((l) => l.id === initialLangId)?.starter ?? APPROVED_LANGUAGES[0].starter);
   const [code, setCode] = useState<string>(initialStarter);
   const [output, setOutput] = useState<string>("");
+  const [outputMode, setOutputMode] = useState<"run" | "submit">("run");
   const [stdin, setStdin] = useState<string>(submission?.testCases?.[0]?.input ?? "");
   const [isRunning, setIsRunning] = useState(false);
-  const [showStatement, setShowStatement] = useState(hasExercise);
+  const [showStatement, setShowStatement] = useState(false);
   const [showAssistant, setShowAssistant] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [testResults, setTestResults] = useState<SubmitCaseResult[] | null>(null);
   const [solved, setSolved] = useState(false);
+  // Mobile only: which bottom tab pane is open ("input" | "output") or null
+  // (collapsed) so the editor keeps the full screen. Desktop never reads it.
+  const [mobilePane, setMobilePane] = useState<"input" | "output" | null>(null);
+  const isMobile = useIsMobile();
   // Coding lab weeks: attempt-cap state (best-of-N scoring).
   const attemptCap = submission?.attemptCap;
   const [attemptsUsed, setAttemptsUsed] = useState(0);
   const [bestScore, setBestScore] = useState<number | null>(null);
   const [lastScore, setLastScore] = useState<number | null>(null);
   const openedAtRef = useRef<number>(Date.now());
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Latest values for the assistant's per-send context snapshot.
   const codeRef = useRef(code);
   codeRef.current = code;
@@ -210,6 +229,8 @@ export default function CodingTerminalWidget({
 
   const handleSubmit = async () => {
     if (!submission || isSubmitting || capReached) return;
+    setOutputMode("submit");
+    setMobilePane("output");
     setIsSubmitting(true);
     setTestResults(null);
     try {
@@ -331,6 +352,8 @@ export default function CodingTerminalWidget({
   };
 
   const handleRun = async () => {
+    setOutputMode("run");
+    setMobilePane("output");
     setIsRunning(true);
     setOutput("");
     try {
@@ -365,47 +388,223 @@ export default function CodingTerminalWidget({
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Tab") {
-      e.preventDefault();
-      const el = e.currentTarget;
-      const start = el.selectionStart;
-      const end = el.selectionEnd;
-      const next = code.substring(0, start) + "  " + code.substring(end);
-      setCode(next);
-      // Restore caret after React re-render
-      requestAnimationFrame(() => {
-        if (textareaRef.current) {
-          textareaRef.current.selectionStart = textareaRef.current.selectionEnd = start + 2;
-        }
-      });
-    }
-  };
+  const editorPane = (
+    <section className="flex h-full min-h-0 flex-col bg-background" aria-label="Code editor">
+      <div className="flex items-center justify-between gap-3 border-b border-primary/30 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary sm:px-6">
+        <span className="flex items-center gap-2">
+          <Pencil className="h-4 w-4" />
+          {capReached ? "Editor — practice only (not graded)" : "Write your code here"}
+        </span>
+        <span className="flex items-center gap-3 text-xs font-normal text-muted-foreground">
+          {isStarter && <span className="hidden lg:inline">Replace the TODO lines with your solution.</span>}
+          <span>{language.label}</span>
+        </span>
+      </div>
+      {capReached && review && (
+        <div className="max-h-[45%] shrink-0 overflow-auto border-b bg-muted/20" aria-label="Attempt review">
+          <div className="flex items-center gap-1 px-4 pt-2 sm:px-6">
+            {(["best", "solution"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={reviewTab === t}
+                onClick={() => setReviewTab(t)}
+                className={`rounded-t-md border border-b-0 px-3 py-1.5 text-sm ${
+                  reviewTab === t ? "bg-background font-medium text-foreground" : "text-muted-foreground hover:bg-muted/40"
+                }`}
+              >
+                {t === "best" ? "Your best attempt" : "Correct solution"}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-2 border-t bg-background px-4 py-3 sm:px-6">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              {reviewTab === "best" ? (
+                <span className="text-muted-foreground">
+                  {review.bestAttempt.score != null && <>Score {review.bestAttempt.score} · </>}
+                  {review.bestAttempt.cases_passed ?? 0} of {review.bestAttempt.cases_total ?? 0} tests passed
+                </span>
+              ) : (
+                <span className="text-muted-foreground">Compare with your answer to see what was different.</span>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                className="ml-auto h-8 gap-2"
+                onClick={() =>
+                  reviewTab === "best"
+                    ? copyIntoEditor(review.bestAttempt.code ?? "", review.bestAttempt.language)
+                    : copyIntoEditor(review.referenceSolution, review.solutionLanguage)
+                }
+              >
+                <Copy className="h-3.5 w-3.5" /> Copy into editor to experiment
+              </Button>
+            </div>
+            <pre className="max-h-56 overflow-auto whitespace-pre rounded-md border bg-muted/30 px-3 py-2 font-mono text-sm leading-6">
+              {reviewTab === "best"
+                ? review.bestAttempt.code || "(no code)"
+                : review.referenceSolution || "The solution isn't available yet — ask your instructor."}
+            </pre>
+          </div>
+        </div>
+      )}
+      <div className="min-h-0 flex-1">
+        <CodeEditor
+          value={code}
+          onChange={setCode}
+          language={language.id}
+          ariaLabel="Your code"
+          height="100%"
+          placeholder={`Write your ${language.label} code here…`}
+        />
+      </div>
+    </section>
+  );
+
+  const inputPane = (
+    <section className="flex h-full min-h-0 flex-col bg-background" aria-label="Custom input panel">
+      <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-2 text-xs uppercase tracking-wide text-muted-foreground">
+        Custom input
+        {isMobile && (
+          <button
+            type="button"
+            onClick={() => setMobilePane(null)}
+            aria-label="Maximize editor"
+            className="flex items-center gap-1 rounded-md normal-case tracking-normal text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ChevronDown className="h-4 w-4" />
+            <span className="text-xs">Maximize editor</span>
+          </button>
+        )}
+      </div>
+      <textarea
+        value={stdin}
+        onChange={(e) => setStdin(e.target.value)}
+        spellCheck={false}
+        aria-label="Custom input"
+        className="min-h-[96px] w-full flex-1 resize-none whitespace-pre bg-background px-4 py-3 font-mono text-sm leading-6 text-foreground outline-none"
+        placeholder="Type the input your program reads, then press Run."
+      />
+    </section>
+  );
+
+  const outputPane = (
+    <section className="flex h-full min-h-0 flex-col bg-muted/20" aria-label="Output panel">
+      <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-2 text-xs uppercase tracking-wide text-muted-foreground">
+        <span>{outputMode === "submit" ? "Submission report" : "Output"}</span>
+        <div className="flex items-center gap-2">
+          {isRunning && outputMode === "run" && (
+            <span className="flex items-center gap-1 normal-case tracking-normal">
+              <Loader2 className="h-3 w-3 animate-spin" /> Running…
+            </span>
+          )}
+          {isSubmitting && outputMode === "submit" && (
+            <span className="flex items-center gap-1 normal-case tracking-normal">
+              <Loader2 className="h-3 w-3 animate-spin" /> Checking…
+            </span>
+          )}
+          {solved && outputMode === "submit" && (
+            <span className="flex items-center gap-1 normal-case tracking-normal text-primary">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Solved
+            </span>
+          )}
+          {isMobile && (
+            <button
+              type="button"
+              onClick={() => setMobilePane(null)}
+              aria-label="Maximize editor"
+              className="flex items-center gap-1 rounded-md normal-case tracking-normal text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ChevronDown className="h-4 w-4" />
+              <span className="text-xs">Maximize editor</span>
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {outputMode === "run" ? (
+          <pre className="min-h-full whitespace-pre-wrap px-4 py-3 font-mono text-sm leading-6 text-foreground">
+            {output || <span className="text-muted-foreground">Run your code to see output here.</span>}
+          </pre>
+        ) : (
+          <div className="px-4 py-3">
+            {testResults ? (
+              <>
+                {solved && (
+                  <div className="mb-3 flex items-center gap-2 rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm font-semibold text-success" aria-live="polite">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    Congratulations! All test cases passed — you've solved this exercise.
+                  </div>
+                )}
+                <p className="mb-3 text-sm font-semibold text-foreground" aria-live="polite">
+                  {testResults.filter((r) => r.passed).length} of {testResults.length} passed
+                  {lastScore != null && ` · Score ${lastScore}`}
+                  {bestScore != null && ` · Best ${bestScore}`}
+                  {attemptsLeft != null && !capReached && ` · ${attemptsLeft} attempt${attemptsLeft === 1 ? "" : "s"} left`}
+                </p>
+                <div className="space-y-1.5">
+                  {testResults.map((r) => (
+                    <div key={`${r.kind}-${r.index}`} className="flex items-start gap-2 rounded-md border bg-background px-3 py-2 text-sm">
+                      {r.passed ? (
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                      ) : (
+                        <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                      )}
+                      <span className="shrink-0 font-medium">
+                        {r.kind === "hidden" ? `Hidden case ${r.index}` : `Case ${r.index}`}
+                      </span>
+                      {r.passed ? (
+                        <span className="shrink-0 text-xs font-medium text-success">Passed</span>
+                      ) : (
+                        <>
+                          {r.kind === "standard" && (
+                            <span className="min-w-0 flex-1 break-words font-mono text-xs text-muted-foreground">
+                              expected “{(r.expected ?? "").trim()}” · got “{(r.message || r.actual || "").trim()}”
+                            </span>
+                          )}
+                          {r.kind === "hidden" && (
+                            <span className="text-xs text-destructive">{verdictLabel(r)}</span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {isSubmitting ? "Running your code against every test case…" : "Submit to check your code against every test case, including hidden ones."}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
 
   return (
-    <div className="fixed inset-0 z-50 bg-background flex flex-col">
-      {/* Header */}
-      <div className="border-b px-4 sm:px-6 py-3 flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-2 mr-auto">
-          <Terminal className="h-5 w-5 text-primary" />
-          <h2 className="text-base sm:text-lg font-semibold">Code Terminal</h2>
+    <div className="fixed inset-0 z-50 flex flex-col bg-background">
+      <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
+        <div className="mr-auto flex min-w-0 items-center gap-2">
+          <Terminal className="h-5 w-5 shrink-0 text-primary" />
+          <h2 className="truncate text-base font-semibold sm:text-lg">{exerciseTitle || "Code Terminal"}</h2>
         </div>
-
+        {hasExercise && (
+          <Button variant="outline" size="sm" className="h-9 gap-2" onClick={() => setShowStatement(true)}>
+            <FileCode2 className="h-4 w-4" /> <span className="hidden sm:inline">Problem</span>
+          </Button>
+        )}
         <Select value={languageId} onValueChange={handleLanguageChange}>
-          <SelectTrigger className="h-9 w-[180px] text-sm">
+          <SelectTrigger className="h-9 w-[145px] text-sm sm:w-[170px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {APPROVED_LANGUAGES.map((l) => (
-              <SelectItem key={l.id} value={l.id}>
-                {l.label}
-              </SelectItem>
-            ))}
+            {APPROVED_LANGUAGES.map((l) => <SelectItem key={l.id} value={l.id}>{l.label}</SelectItem>)}
           </SelectContent>
         </Select>
-
-        <Button variant="outline" size="sm" className="h-9 gap-2" onClick={handleReset} disabled={isRunning}>
-          <RotateCcw className="h-4 w-4" /> <span className="hidden sm:inline">Reset</span>
+        <Button variant="outline" size="icon" className="h-9 w-9" onClick={handleReset} disabled={isRunning} aria-label="Reset code">
+          <RotateCcw className="h-4 w-4" />
         </Button>
         <Button variant={canSubmit ? "outline" : "default"} size="sm" className="h-9 gap-2" onClick={handleRun} disabled={isRunning || isSubmitting}>
           {isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
@@ -423,233 +622,169 @@ export default function CodingTerminalWidget({
                   : `Attempt ${Math.min(attemptsUsed + 1, attemptCap)} of ${attemptCap} — best score kept`}
               </span>
             )}
-            <Button size="sm" className="h-9 gap-2" onClick={handleSubmit} disabled={isRunning || isSubmitting || capReached}>
+            <Button
+              size="sm"
+              className="h-9 gap-2"
+              onClick={handleSubmit}
+              disabled={isRunning || isSubmitting || capReached}
+              aria-label={capReached ? "No attempts left" : "Submit solution"}
+            >
               {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListChecks className="h-4 w-4" />}
-              {isSubmitting ? "Checking…" : capReached ? "No attempts left" : "Submit solution"}
+              {isSubmitting ? "Checking…" : capReached ? "No attempts left" : "Submit"}
             </Button>
           </div>
         )}
         {assistantEnabled && courseId && (
-          <Button
-            variant={showAssistant ? "secondary" : "outline"}
-            size="sm"
-            className="h-9 gap-2"
-            onClick={() => setShowAssistant((v) => !v)}
-            aria-pressed={showAssistant}
-          >
-            <Bot className="h-4 w-4" /> <span className="hidden sm:inline">Assistant</span>
+          <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setShowAssistant(true)} aria-label="Open coding assistant">
+            <Bot className="h-4 w-4" />
           </Button>
         )}
         <Button variant="ghost" size="icon" className="h-9 w-9" onClick={onClose} aria-label="Close terminal">
           <X className="h-5 w-5" />
         </Button>
-      </div>
+      </header>
 
-      {/* Body: editor + output, with optional assistant side panel */}
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-      <div className="flex-1 min-h-0 min-w-0 flex flex-col">
-        {/* Exercise problem statement (collapsible) */}
-        {hasExercise && (
-          <div className="border-b bg-muted/20">
-            <button
-              type="button"
-              onClick={() => setShowStatement((v) => !v)}
-              className="flex w-full items-center gap-2 px-4 sm:px-6 py-2 text-left text-xs uppercase tracking-wide text-muted-foreground hover:bg-muted/40"
-            >
-              <FileCode2 className="h-3.5 w-3.5 text-primary" />
-              <span className="font-semibold normal-case tracking-normal text-sm text-foreground">
-                {exerciseTitle || "Coding exercise"}
-              </span>
-              {showStatement ? (
-                <ChevronUp className="ml-auto h-4 w-4" />
-              ) : (
-                <ChevronDown className="ml-auto h-4 w-4" />
-              )}
-            </button>
-            {showStatement && exerciseStatement && (
-              <div className="max-h-48 overflow-auto px-4 sm:px-6 pb-3">
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-                  {exerciseStatement}
-                </p>
+      <main className="min-h-0 flex-1">
+        {isMobile ? (
+          <div className="flex h-full min-h-0 flex-col">
+            <div className="min-h-0 flex-1">{editorPane}</div>
+            {mobilePane && (
+              <div
+                id={`mobile-pane-${mobilePane}`}
+                role="tabpanel"
+                aria-label={mobilePane === "input" ? "Custom input panel" : "Output panel"}
+                className="h-[42vh] min-h-[220px] shrink-0 border-t"
+              >
+                {mobilePane === "input" ? inputPane : outputPane}
               </div>
             )}
+            <div role="tablist" aria-label="Input and output panels" className="grid shrink-0 grid-cols-2 border-t bg-card">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobilePane === "input"}
+                aria-controls={mobilePane === "input" ? "mobile-pane-input" : undefined}
+                onClick={() => setMobilePane((p) => (p === "input" ? null : "input"))}
+                className={`border-b-2 py-3 text-sm font-medium transition-colors ${mobilePane === "input" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}
+              >
+                Custom input
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobilePane === "output"}
+                aria-controls={mobilePane === "output" ? "mobile-pane-output" : undefined}
+                onClick={() => setMobilePane((p) => (p === "output" ? null : "output"))}
+                className={`border-b-2 py-3 text-sm font-medium transition-colors ${mobilePane === "output" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}
+              >
+                {outputMode === "submit" && testResults
+                  ? `Output · ${testResults.filter((r) => r.passed).length} of ${testResults.length}`
+                  : "Output"}
+              </button>
+            </div>
           </div>
+        ) : (
+          <ResizablePanelGroup direction="horizontal" className="h-full" autoSaveId={undefined}>
+            <ResizablePanel defaultSize={70} minSize={48} order={1}>{editorPane}</ResizablePanel>
+            <ResizableHandle withHandle aria-label="Resize editor and input output panels" />
+            <ResizablePanel defaultSize={30} minSize={24} order={2}>
+              <ResizablePanelGroup direction="vertical">
+                <ResizablePanel defaultSize={34} minSize={18} order={1}>{inputPane}</ResizablePanel>
+                <ResizableHandle withHandle aria-label="Resize custom input and output panels" />
+                <ResizablePanel defaultSize={66} minSize={30} order={2}>{outputPane}</ResizablePanel>
+              </ResizablePanelGroup>
+            </ResizablePanel>
+          </ResizablePanelGroup>
         )}
+      </main>
 
-        {/* Review (attempts used up) */}
-        {capReached && review && (
-          <div className="border-b bg-muted/20" aria-label="Attempt review">
-            <div className="flex items-center gap-1 px-4 sm:px-6 pt-2">
-              {(["best", "solution"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  aria-selected={reviewTab === t}
-                  onClick={() => setReviewTab(t)}
-                  className={`px-3 py-1.5 text-sm rounded-t-md border border-b-0 ${
-                    reviewTab === t ? "bg-background text-foreground font-medium" : "text-muted-foreground hover:bg-muted/40"
-                  }`}
-                >
-                  {t === "best" ? "Your best attempt" : "Correct solution"}
-                </button>
-              ))}
-            </div>
-            <div className="bg-background border-t px-4 sm:px-6 py-3 space-y-2">
-              <div className="flex items-center gap-3 flex-wrap text-sm">
-                {reviewTab === "best" ? (
-                  <span className="text-muted-foreground">
-                    {review.bestAttempt.score != null && <>Score {review.bestAttempt.score} · </>}
-                    {review.bestAttempt.cases_passed ?? 0} of {review.bestAttempt.cases_total ?? 0} tests passed
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground">Compare with your answer to see what was different.</span>
-                )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="ml-auto h-8 gap-2"
-                  onClick={() =>
-                    reviewTab === "best"
-                      ? copyIntoEditor(review.bestAttempt.code ?? "", review.bestAttempt.language)
-                      : copyIntoEditor(review.referenceSolution, review.solutionLanguage)
-                  }
-                >
-                  <Copy className="h-3.5 w-3.5" /> Copy into editor to experiment
-                </Button>
-              </div>
-              <pre className="max-h-56 overflow-auto rounded-md border bg-muted/30 font-mono text-sm leading-6 px-3 py-2 whitespace-pre">
-                {reviewTab === "best"
-                  ? review.bestAttempt.code || "(no code)"
-                  : review.referenceSolution || "The solution isn't available yet — ask your instructor."}
-              </pre>
-            </div>
-          </div>
-        )}
-
-        {/* Editor pane */}
-        <div className="flex-[3] min-h-0 flex flex-col border-b-2 border-t-2 border-primary/40 focus-within:border-primary bg-primary/5 transition-colors">
-          <div className="px-4 sm:px-6 py-2 text-sm font-semibold text-primary border-b border-primary/30 bg-primary/10 flex items-center gap-2">
-            <Pencil className="h-4 w-4" />
-            <span>{capReached ? "Editor — practice only (not graded)" : "Write your code here"}</span>
-            {isStarter && (
-              <span className="ml-auto text-xs font-normal text-muted-foreground">
-                Replace the TODO lines with your solution.
-              </span>
+      <Sheet open={showStatement} onOpenChange={setShowStatement}>
+        <SheetContent side="left" className="flex w-[92vw] flex-col p-0 sm:max-w-xl">
+          <SheetHeader className="border-b px-6 py-5 pr-12">
+            <SheetTitle>{exerciseTitle || "Coding exercise"}</SheetTitle>
+            <SheetDescription>Problem statement and requirements</SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 space-y-7 overflow-y-auto px-6 py-5">
+            {exerciseStatement?.trim() && (
+              <section aria-labelledby="problem-statement-heading">
+                <h3 id="problem-statement-heading" className="mb-2 text-sm font-semibold text-foreground">Problem statement</h3>
+                <p className="whitespace-pre-wrap text-sm leading-7 text-foreground">{exerciseStatement}</p>
+              </section>
             )}
-          </div>
-          <textarea
-            ref={textareaRef}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            onKeyDown={handleKeyDown}
-            spellCheck={false}
-            aria-label="Your code"
-            className="flex-1 w-full resize-none bg-primary/5 text-foreground font-mono text-sm leading-6 px-4 sm:px-6 py-3 outline-none focus:ring-0 whitespace-pre"
-            placeholder={`Write your ${language.label} code here…`}
-          />
-        </div>
-
-        {/* Custom input + output */}
-        <div className="flex-[2] min-h-0 flex flex-col sm:flex-row">
-        <div className="sm:w-2/5 min-h-0 flex flex-col border-b sm:border-b-0 sm:border-r">
-          <div className="px-4 sm:px-6 py-2 text-xs uppercase tracking-wide text-muted-foreground border-b bg-muted/40">
-            Custom input
-          </div>
-          <textarea
-            value={stdin}
-            onChange={(e) => setStdin(e.target.value)}
-            spellCheck={false}
-            aria-label="Custom input"
-            className="flex-1 min-h-[80px] w-full resize-none bg-background text-foreground font-mono text-sm leading-6 px-4 sm:px-6 py-3 outline-none whitespace-pre"
-            placeholder="Type the input your program reads, then press Run."
-          />
-        </div>
-        <div className="flex-1 min-h-0 min-w-0 flex flex-col">
-          <div className="px-4 sm:px-6 py-2 text-xs uppercase tracking-wide text-muted-foreground border-b bg-muted/40 flex items-center justify-between">
-            <span>Output</span>
-            {isRunning && (
-              <span className="flex items-center gap-1 text-xs normal-case tracking-normal">
-                <Loader2 className="h-3 w-3 animate-spin" /> Running…
-              </span>
+            {exerciseInputSpec?.trim() && (
+              <section aria-labelledby="input-format-heading">
+                <h3 id="input-format-heading" className="mb-2 text-sm font-semibold text-foreground">Input format</h3>
+                <p className="whitespace-pre-wrap text-sm leading-7 text-foreground">{exerciseInputSpec}</p>
+              </section>
             )}
-          </div>
-          <div className="flex-1 overflow-auto bg-muted/30">
-            <pre className="font-mono text-sm leading-6 px-4 sm:px-6 py-3 whitespace-pre-wrap text-foreground min-h-full">
-              {output || (
-                <span className="text-muted-foreground">Run your code to see output here.</span>
-              )}
-            </pre>
-          </div>
-        </div>
-        </div>
-
-        {/* Test-case results (graded submissions only) */}
-        {canSubmit && (
-          <div className="border-t bg-background">
-            <div className="px-4 sm:px-6 py-2 text-xs uppercase tracking-wide text-muted-foreground border-b bg-muted/40 flex items-center justify-between">
-              <span>
-                Test cases
-                {testResults && ` — ${testResults.filter((r) => r.passed).length} of ${testResults.length} passed`}
-                {testResults && lastScore != null && ` · Score ${lastScore}`}
-                {testResults && bestScore != null && ` · Best ${bestScore}`}
-                {testResults && attemptsLeft != null && !capReached && ` · ${attemptsLeft} attempt${attemptsLeft === 1 ? "" : "s"} left`}
-              </span>
-              {solved && (
-                <span className="flex items-center gap-1 text-xs normal-case tracking-normal text-primary">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Solved
-                </span>
-              )}
-            </div>
-            <div className="max-h-40 overflow-auto px-4 sm:px-6 py-2">
-              {!testResults && (
-                <p className="py-1 text-sm text-muted-foreground">
-                  Submit to check your code against every test case, including hidden ones.
-                </p>
-              )}
-              {testResults?.map((r) => (
-                <div key={`${r.kind}-${r.index}`} className="flex items-start gap-2 py-1 text-sm">
-                  {r.passed ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                  ) : (
-                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-                  )}
-                  <span className="font-medium shrink-0">
-                    {r.kind === "hidden" ? `Hidden case ${r.index}` : `Case ${r.index}`}
-                  </span>
-                  {!r.passed && r.kind === "standard" && (
-                    <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
-                      expected “{(r.expected ?? "").trim()}” · got “{(r.message || r.actual || "").trim()}”
-                    </span>
-                  )}
-                  {!r.passed && r.kind === "hidden" && (
-                    <span className="text-xs text-destructive">{verdictLabel(r)}</span>
-                  )}
+            {exerciseOutputSpec?.trim() && (
+              <section aria-labelledby="output-format-heading">
+                <h3 id="output-format-heading" className="mb-2 text-sm font-semibold text-foreground">Output format</h3>
+                <p className="whitespace-pre-wrap text-sm leading-7 text-foreground">{exerciseOutputSpec}</p>
+              </section>
+            )}
+            {exerciseConstraints?.trim() && (
+              <section aria-labelledby="constraints-heading">
+                <h3 id="constraints-heading" className="mb-2 text-sm font-semibold text-foreground">Constraints</h3>
+                <p className="whitespace-pre-wrap text-sm leading-7 text-foreground">{exerciseConstraints}</p>
+              </section>
+            )}
+            {exerciseExamples.length > 0 && (
+              <section aria-labelledby="examples-heading">
+                <h3 id="examples-heading" className="mb-3 text-sm font-semibold text-foreground">Examples</h3>
+                <div className="space-y-4">
+                  {exerciseExamples.map((example, index) => (
+                    <article key={`${example.input}-${index}`} className="overflow-hidden rounded-md border bg-muted/20">
+                      <h4 className="border-b px-4 py-2.5 text-sm font-medium text-foreground">Example {index + 1}</h4>
+                      <div className="grid gap-0 sm:grid-cols-2">
+                        <div className="border-b p-4 sm:border-b-0 sm:border-r">
+                          <p className="mb-2 text-xs font-medium text-muted-foreground">Input</p>
+                          <pre className="whitespace-pre-wrap break-words font-mono text-sm text-foreground">{example.input}</pre>
+                        </div>
+                        <div className="p-4">
+                          <p className="mb-2 text-xs font-medium text-muted-foreground">Output</p>
+                          <pre className="whitespace-pre-wrap break-words font-mono text-sm text-foreground">{example.output}</pre>
+                        </div>
+                      </div>
+                      {example.explanation?.trim() && (
+                        <div className="border-t px-4 py-3">
+                          <p className="mb-1 text-xs font-medium text-muted-foreground">Explanation</p>
+                          <p className="whitespace-pre-wrap text-sm leading-6 text-foreground">{example.explanation}</p>
+                        </div>
+                      )}
+                    </article>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </section>
+            )}
+            {!exerciseStatement?.trim() && !exerciseInputSpec?.trim() && !exerciseOutputSpec?.trim()
+              && !exerciseConstraints?.trim() && exerciseExamples.length === 0 && (
+                <p className="text-sm text-muted-foreground">No problem details are available.</p>
+              )}
           </div>
-        )}
-      </div>
+        </SheetContent>
+      </Sheet>
 
-
-      {/* Assistant side panel (freeform practice only) */}
-      {assistantEnabled && courseId && showAssistant && (
-        <div className="h-[45%] md:h-auto md:w-[380px] shrink-0 border-t md:border-t-0 md:border-l flex flex-col min-h-0">
-          <TerminalAssistantPanel
-            courseId={courseId}
-            resumeSessionId={assistantSessionId}
-            unitLabel={unitLabel}
-            getCodeContext={() => ({
-              language: language.label,
-              code: codeRef.current,
-              output: outputRef.current,
-              concepts: concepts ?? [],
-            })}
-          />
-        </div>
-      )}
-      </div>
+      <Sheet open={showAssistant} onOpenChange={setShowAssistant}>
+        <SheetContent side="right" className="flex w-[92vw] flex-col p-0 sm:max-w-md">
+          <SheetHeader className="sr-only">
+            <SheetTitle>Coding assistant</SheetTitle>
+            <SheetDescription>Ask for a hint about your current code.</SheetDescription>
+          </SheetHeader>
+          {assistantEnabled && courseId ? (
+            <TerminalAssistantPanel
+              courseId={courseId}
+              resumeSessionId={assistantSessionId}
+              unitLabel={unitLabel}
+              getCodeContext={() => ({ language: language.label, code: codeRef.current, output: outputRef.current, concepts: concepts ?? [] })}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              <PanelRight className="mr-2 h-4 w-4" /> Assistant unavailable
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

@@ -247,6 +247,10 @@ const AIChat = () => {
     initialLanguage?: string | null;
     exerciseTitle?: string | null;
     exerciseStatement?: string | null;
+    exerciseInputSpec?: string | null;
+    exerciseOutputSpec?: string | null;
+    exerciseConstraints?: string | null;
+    exerciseExamples?: PublishedCodingExercise["examples"];
   } | null>(null);
   // Graded Daily DSA submission target (null for ungraded terminals).
   const [terminalSubmission, setTerminalSubmission] = useState<{
@@ -546,6 +550,10 @@ const AIChat = () => {
         initialLanguage: exercise?.primary_language ?? exercise?.language ?? null,
         exerciseTitle: exercise?.title ?? null,
         exerciseStatement: exercise?.problem_statement ?? null,
+        exerciseInputSpec: exercise?.input_spec ?? null,
+        exerciseOutputSpec: exercise?.output_spec ?? null,
+        exerciseConstraints: exercise?.constraints ?? null,
+        exerciseExamples: exercise?.examples ?? [],
       });
       // Any loaded exercise opens a graded terminal: Submit runs the code
       // server-side against every visible + hidden test case. Coding lab
@@ -1530,6 +1538,10 @@ const AIChat = () => {
         initialLanguage={terminalContext?.initialLanguage}
         exerciseTitle={terminalContext?.exerciseTitle}
         exerciseStatement={terminalContext?.exerciseStatement}
+        exerciseInputSpec={terminalContext?.exerciseInputSpec}
+        exerciseOutputSpec={terminalContext?.exerciseOutputSpec}
+        exerciseConstraints={terminalContext?.exerciseConstraints}
+        exerciseExamples={terminalContext?.exerciseExamples}
         assistantEnabled={isFreeformTerminal}
         courseId={enrolledCourseId}
         assistantSessionId={terminalResumeSessionId}

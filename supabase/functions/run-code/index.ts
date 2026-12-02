@@ -36,6 +36,8 @@ const LANGUAGE_IDS: Record<string, number> = {
   cpp: 54, // C++ (GCC 9)
   java: 62, // Java (OpenJDK 13)
   javascript: 63, // JavaScript (Node 12)
+  go: 60, // Go 1.13
+  rust: 73, // Rust 1.40
 };
 
 function jsonResp(body: unknown, status = 200) {

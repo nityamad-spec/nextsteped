@@ -39,6 +39,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { loggedGatewayFetch } from "../_shared/ai-log.ts";
+import { starterFor, SOLUTION_STRUCTURE_RULE } from "../_shared/starterTemplate.ts";
 
 const FUNCTION_NAME = "generate-coding-exercises";
 const MODEL = "openai/gpt-5.6-sol";
@@ -57,6 +58,7 @@ const ALLOWED_LANGUAGES = [
   "c",
   "go",
   "ruby",
+  "rust",
 ] as const;
 type Language = (typeof ALLOWED_LANGUAGES)[number];
 
@@ -80,7 +82,6 @@ interface GeneratedExercise {
   output_spec: string;
   constraints: string | null;
   examples: Example[];
-  starter_code: string;
   reference_solution: string;
   standard_test_cases: TestCase[];
   hidden_test_cases: TestCase[];
@@ -124,7 +125,6 @@ function validateExercise(raw: any): { ok: boolean; issues: string[]; value?: Ge
   const input_spec = asStr(raw.input_spec);
   const output_spec = asStr(raw.output_spec);
   const constraints = asStr(raw.constraints) || null;
-  const starter_code = asStr(raw.starter_code);
   const reference_solution = asStr(raw.reference_solution);
   const examples = asExamples(raw.examples);
   const standard = asTestCases(raw.standard_test_cases);
@@ -136,7 +136,6 @@ function validateExercise(raw: any): { ok: boolean; issues: string[]; value?: Ge
   if (problem_statement.length < 40) issues.push("problem_statement missing or too short");
   if (!input_spec) issues.push("input_spec missing");
   if (!output_spec) issues.push("output_spec missing");
-  if (starter_code.length < 10) issues.push("starter_code missing or too short");
   if (reference_solution.length < 20) issues.push("reference_solution missing or too short");
   if (examples.length < 1) issues.push("need at least 1 worked example with input and output");
   if (standard.length < 1) issues.push("need at least 1 standard test case with expected_output");
@@ -153,7 +152,6 @@ function validateExercise(raw: any): { ok: boolean; issues: string[]; value?: Ge
       output_spec,
       constraints,
       examples,
-      starter_code,
       reference_solution,
       standard_test_cases: standard,
       hidden_test_cases: hidden,
@@ -185,8 +183,8 @@ Required content (all via the author_exercise tool):
 - output_spec: exact expected output format, including whitespace/newlines that matter.
 - constraints: value ranges, size limits, edge conditions. Empty string if none.
 - examples: 1–2 worked examples, each {input, output, explanation?}.
-- starter_code: a runnable ${opts.language} SKELETON the student starts from — the entry point (main/function signatures) that matches your input_spec/output_spec, with TODO comments marking where logic goes. It must compile/run as-is and must NOT contain any solution logic.
-- reference_solution: complete, idiomatic, runnable ${opts.language} solution. NO placeholder comments.
+- reference_solution: complete, idiomatic, runnable ${opts.language} solution. NO placeholder comments. ${SOLUTION_STRUCTURE_RULE}
+- Do NOT write starter code; the platform supplies a fixed template.
 - standard_test_cases: 2–4 cases covering the main paths, each {input, expected_output}.
 - bloom_level: integer 1-6 for the cognitive demand of the TASK (1=Remember, 2=Understand, 3=Apply, 4=Analyze, 5=Evaluate, 6=Create). Most coding exercises are 3-4; only assign 5-6 when the student must design, evaluate trade-offs, or create a non-obvious solution.
 - bloom_justification: one sentence (≤ 200 chars) explaining the level you chose.
@@ -235,7 +233,6 @@ const AUTHOR_TOOL = {
             additionalProperties: false,
           },
         },
-        starter_code: { type: "string" },
         reference_solution: { type: "string" },
         bloom_level: { type: "integer", minimum: 1, maximum: 6 },
         bloom_justification: { type: "string" },
@@ -270,7 +267,6 @@ const AUTHOR_TOOL = {
         "input_spec",
         "output_spec",
         "examples",
-        "starter_code",
         "reference_solution",
         "bloom_level",
         "bloom_justification",
@@ -656,7 +652,7 @@ async function run(req: Request): Promise<{ status: number; payload: unknown }> 
     output_spec: ex.output_spec,
     constraints: ex.constraints,
     examples: ex.examples,
-    starter_code: ex.starter_code,
+    starter_code: starterFor(language),
     primary_language: language,
     standard_test_cases: ex.standard_test_cases,
     bloom_level: ex.bloom_level,

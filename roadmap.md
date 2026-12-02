@@ -1,6 +1,7 @@
 - [x] Move company interview notes into Student Home target-role examples
 # Roadmap
 
+- [x] Rework the student coding terminal with an editor-first resizable desktop layout, shared Run/Submit output, drawers, and stacked mobile sections
 - [x] Polish Prepare text and Common prompts colors
 - [x] Make Practice accessible without a STAR story lock
 - [x] Add focused tests and verify desktop/mobile behavior

@@ -3,6 +3,7 @@
 // daily_dsa_attempts tables. The student Daily DSA card picks from this bank.
 
 import { supabase } from "@/integrations/supabase/client";
+import { starterFor } from "@/lib/starterTemplate";
 import type {
   CodingExercise,
   ExerciseDraft,
@@ -82,7 +83,7 @@ export async function updateDailyDsaQuestion(
     .update({
       ...pub,
       constraints: pub.constraints?.trim() ? pub.constraints : null,
-      starter_code: pub.starter_code?.trim() ? pub.starter_code : null,
+      starter_code: starterFor(pub.language) ?? (pub.starter_code?.trim() ? pub.starter_code : null),
       examples: pub.examples as any,
       standard_test_cases: pub.standard_test_cases as any,
       reviewed_at: opts?.markReviewed ? new Date().toISOString() : null,

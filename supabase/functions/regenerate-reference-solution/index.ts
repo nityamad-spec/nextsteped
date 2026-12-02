@@ -16,6 +16,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { loggedGatewayFetch } from "../_shared/ai-log.ts";
+import { SOLUTION_STRUCTURE_RULE } from "../_shared/starterTemplate.ts";
 import { judgePassed, Judge0Error, RUNTIME_VERSIONS, runOnJudge0 } from "../_shared/judge0.ts";
 
 const FUNCTION_NAME = "regenerate-reference-solution";
@@ -39,7 +40,7 @@ const BodySchema = z.object({
   draft: z.object({
     title: z.string().max(500),
     problem_statement: z.string().min(1).max(20_000),
-    language: z.enum(["python", "cpp", "java", "javascript"]),
+    language: z.enum(["python", "cpp", "java", "javascript", "go", "rust"]),
     input_spec: z.string().min(1).max(10_000),
     output_spec: z.string().min(1).max(10_000),
     constraints: z.string().max(10_000).nullable(),
@@ -252,7 +253,7 @@ Hard rules:
 - Match the output specification exactly: casing, spacing, separators, decimal places, one value per line, etc.
 - Handle every constraint bound and edge case (empty input, boundaries, large values) efficiently.
 - Must produce the expected stdout for EVERY example and test case listed.
-- Keep the starter code's structure and names; add the entry point that reads stdin and prints.
+- ${SOLUTION_STRUCTURE_RULE}
 - Use only language features available in the stated runtime, and only concepts appropriate for the course week.
 - For Java, the public class must be named Main.
 - No placeholder comments or TODOs. Short clarifying comments are fine.
