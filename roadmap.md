@@ -3,14 +3,14 @@
 
 - [ ] Add standalone learning-path catalog, ordered modules, and module-scoped setup tracking
 - [ ] Extend shared curriculum and RAG schema with consistent path/module relationships; preserve course settings and data
-- [ ] Validate schema constraints, access rules, and migration outcome without changing the UI
+- [ ] Validate schema constraints, access rules, and migration outcome without changing the UI — blocked pending approval to correct the rollback-only test fixture and retry
 
 - [x] Rework the student coding terminal with an editor-first resizable desktop layout, shared Run/Submit output, drawers, and stacked mobile sections
 - [x] Polish Prepare text and Common prompts colors
 - [x] Make Practice accessible without a STAR story lock
 - [x] Add focused tests and verify desktop/mobile behavior
 - [x] Add tailored ready screens for System Design, ML Depth, Behavioral, and Agent Design mocks
-- [x] Compensation matrix: retired with the employment/resources scope removal
+- [ ] Compensation matrix: student light matrix view + admin refresh (in progress)
 - [x] Companies: 16 featured companies, brand-aligned aesthetic, consistent About format, per-company interview detail (DSA matrix + round breakdown + what they look for + pro tip)
 - [x] Companies: remove careers page links (unreliable destinations) — button removed from detail view, saved URLs cleared
 - [x] Refine Resources comparison UI: distinct category/tier colors, multi-open compensation details, unique company marks, lighter interview-round progression
