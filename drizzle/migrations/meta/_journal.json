@@ -183,6 +183,13 @@
       "when": 1796224846724,
       "tag": "0025_project_environments",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796225676525,
+      "tag": "0026_academic_course_lab_settings",
+      "breakpoints": true
     }
   ]
 }

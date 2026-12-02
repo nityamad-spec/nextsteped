@@ -967,6 +967,39 @@ export type Database = {
           },
         ]
       }
+      course_lab_settings: {
+        Row: {
+          config: Json | null
+          course_id: string
+          created_at: string
+          environments: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          config?: Json | null
+          course_id: string
+          created_at?: string
+          environments?: string[]
+          updated_at?: string
+        }
+        Update: {
+          config?: Json | null
+          course_id?: string
+          created_at?: string
+          environments?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_lab_settings_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: true
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       course_material_files: {
         Row: {
           content_hash: string | null

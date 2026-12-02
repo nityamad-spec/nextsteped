@@ -4,3 +4,4 @@
 - Require RAG chunks to match their source file's course/path/module scope and keep file scope immutable, preventing cross-module retrieval provenance drift.
 - Keep schema regression fixtures inside rollback-only migration subtransactions, isolating each expected constraint violation so validation never retains test curriculum rows.
 - Store project environments in a shared course-or-path/module table with a composite module/path foreign key and admin-only writes; this keeps lab configurations reusable without mixing scopes or provisioning compute.
+- Store course lab settings in a separate admin-managed one-to-one course table, guarding academic scope on settings writes and course-type changes; this separates course-wide environment availability from shared project environments without altering grading or provisioning compute.
