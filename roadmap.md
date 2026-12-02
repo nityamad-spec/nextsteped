@@ -12,7 +12,7 @@
 - [x] Make Practice accessible without a STAR story lock
 - [x] Add focused tests and verify desktop/mobile behavior
 - [x] Add tailored ready screens for System Design, ML Depth, Behavioral, and Agent Design mocks
-- [ ] Compensation matrix: student light matrix view + admin refresh (in progress)
+- [x] Compensation matrix: retired with Resources in migration 0022; no longer in project scope
 - [x] Companies: 16 featured companies, brand-aligned aesthetic, consistent About format, per-company interview detail (DSA matrix + round breakdown + what they look for + pro tip)
 - [x] Companies: remove careers page links (unreliable destinations) — button removed from detail view, saved URLs cleared
 - [x] Refine Resources comparison UI: distinct category/tier colors, multi-open compensation details, unique company marks, lighter interview-round progression
@@ -22,3 +22,5 @@
 - [x] What's new guardrails: role/topic-anchored searches with lesson-plan fallback, ~2:1 India/global mix, keyword pre-filter, job-board and social host blocklist, India badge on cards
 
 - [x] Coding lab weeks: 3-attempt Submit cap with best-of-3 scoring (80% accuracy + 20% pace), server-enforced, student-facing badges on terminal + Learning Path (2026-09-27)
+- [x] Create shared project environments with three allowed types, nullable configuration without defaults, multiple named entries per course/module, and admin-only management
+- [x] Revoke inherited anonymous privileges and validate environment schema and role access with rollback-only regression fixtures

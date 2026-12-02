@@ -2386,6 +2386,84 @@ export type Database = {
           },
         ]
       }
+      project_environments: {
+        Row: {
+          config: Json | null
+          course_id: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          environment_type: string
+          id: string
+          is_enabled: boolean
+          learning_path_id: string | null
+          module_id: string | null
+          position: number
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          config?: Json | null
+          course_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          environment_type: string
+          id?: string
+          is_enabled?: boolean
+          learning_path_id?: string | null
+          module_id?: string | null
+          position?: number
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          config?: Json | null
+          course_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          environment_type?: string
+          id?: string
+          is_enabled?: boolean
+          learning_path_id?: string | null
+          module_id?: string | null
+          position?: number
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_environments_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_environments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_environments_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_environments_module_path_fkey"
+            columns: ["learning_path_id", "module_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_modules"
+            referencedColumns: ["learning_path_id", "id"]
+          },
+        ]
+      }
       rag_chunks: {
         Row: {
           chunk_index: number

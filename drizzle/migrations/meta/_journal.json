@@ -176,6 +176,13 @@
       "when": 1796219775733,
       "tag": "0024_learning_path_setup_composite_index",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796224846724,
+      "tag": "0025_project_environments",
+      "breakpoints": true
     }
   ]
 }
