@@ -3,7 +3,8 @@
 
 - [ ] Add standalone learning-path catalog, ordered modules, and module-scoped setup tracking
 - [ ] Extend shared curriculum and RAG schema with consistent path/module relationships; preserve course settings and data
-- [ ] Validate schema constraints, access rules, and migration outcome without changing the UI — blocked pending approval to correct the rollback-only test fixture and retry
+- [ ] Correct the approved rollback-only validation fixture and retry the schema migration
+- [ ] Validate schema constraints, access rules, and migration outcome without changing the UI
 
 - [x] Rework the student coding terminal with an editor-first resizable desktop layout, shared Run/Submit output, drawers, and stacked mobile sections
 - [x] Polish Prepare text and Common prompts colors
