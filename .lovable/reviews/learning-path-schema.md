@@ -36,7 +36,7 @@ RAG chunks must match their source file's scope. A source file cannot be moved b
 
 ## Review findings and next-phase boundaries
 
-- The database advisor recommends a composite `(learning_path_id, module_id)` index on setup tracking. Adding it is pending the user's approval; existing individual indexes are already present.
+- Added the approved composite `(learning_path_id, module_id)` index on setup tracking in `0024_learning_path_setup_composite_index`; existing individual indexes are unchanged.
 - The authenticated-only ownership helper is intentionally security-definer to avoid recursive policy evaluation. It only returns whether the current user owns a path, has a fixed search path, and is not executable anonymously.
 - Existing unrelated advisor warnings were left unchanged, including legacy callable functions, mutable email-function search paths, policy performance warnings, and duplicate indexes.
 - The inherited global unique constraint on `concept_code` remains unchanged: path/module concepts still need globally unique codes.

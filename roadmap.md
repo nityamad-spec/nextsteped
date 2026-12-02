@@ -5,7 +5,7 @@
 - [x] Extend shared curriculum and RAG schema with consistent path/module relationships; preserve course settings and data
 - [x] Correct the approved rollback-only validation fixture and retry the schema migration
 - [x] Validate schema constraints, access rules, and migration outcome without changing the UI
-- [ ] Add recommended composite index for module setup tracking — pending user approval after database review
+- [x] Add approved composite index for module setup tracking and verify it in the database
 
 - [x] Rework the student coding terminal with an editor-first resizable desktop layout, shared Run/Submit output, drawers, and stacked mobile sections
 - [x] Polish Prepare text and Common prompts colors

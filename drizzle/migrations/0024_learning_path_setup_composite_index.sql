@@ -1,0 +1,1 @@
+CREATE INDEX learning_path_setup_path_module_idx ON public.learning_path_setup_progress (learning_path_id, module_id);
