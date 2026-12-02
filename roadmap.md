@@ -24,3 +24,5 @@
 - [x] Coding lab weeks: 3-attempt Submit cap with best-of-3 scoring (80% accuracy + 20% pace), server-enforced, student-facing badges on terminal + Learning Path (2026-09-27)
 - [x] Create shared project environments with three allowed types, nullable configuration without defaults, multiple named entries per course/module, and admin-only management
 - [x] Revoke inherited anonymous privileges and validate environment schema and role access with rollback-only regression fixtures
+- [ ] Create academic-only single-row course lab settings with admin-managed environment arrays and nullable configuration
+- [ ] Validate course lab constraints and role access using rollback-only fixtures; verify schema and existing tests
