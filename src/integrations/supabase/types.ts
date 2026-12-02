@@ -847,24 +847,30 @@ export type Database = {
       concepts: {
         Row: {
           concept_code: string
-          course_id: string
+          course_id: string | null
           created_at: string
           id: string
+          learning_path_id: string | null
+          module_id: string | null
           weight: number
         }
         ComputedFields: never
         Insert: {
           concept_code: string
-          course_id: string
+          course_id?: string | null
           created_at?: string
           id?: string
+          learning_path_id?: string | null
+          module_id?: string | null
           weight?: number
         }
         Update: {
           concept_code?: string
-          course_id?: string
+          course_id?: string | null
           created_at?: string
           id?: string
+          learning_path_id?: string | null
+          module_id?: string | null
           weight?: number
         }
         Relationships: [
@@ -874,6 +880,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "courses"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "concepts_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "concepts_module_path_fkey"
+            columns: ["learning_path_id", "module_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_modules"
+            referencedColumns: ["learning_path_id", "id"]
           },
         ]
       }
@@ -950,12 +970,14 @@ export type Database = {
       course_material_files: {
         Row: {
           content_hash: string | null
-          course_id: string
+          course_id: string | null
           created_at: string
           file_name: string
           file_size: number
           folder_type: string
           id: string
+          learning_path_id: string | null
+          module_id: string | null
           rag_chunk_cursor: number
           rag_error: string | null
           rag_indexed_at: string | null
@@ -971,12 +993,14 @@ export type Database = {
         ComputedFields: never
         Insert: {
           content_hash?: string | null
-          course_id: string
+          course_id?: string | null
           created_at?: string
           file_name: string
           file_size: number
           folder_type: string
           id?: string
+          learning_path_id?: string | null
+          module_id?: string | null
           rag_chunk_cursor?: number
           rag_error?: string | null
           rag_indexed_at?: string | null
@@ -991,12 +1015,14 @@ export type Database = {
         }
         Update: {
           content_hash?: string | null
-          course_id?: string
+          course_id?: string | null
           created_at?: string
           file_name?: string
           file_size?: number
           folder_type?: string
           id?: string
+          learning_path_id?: string | null
+          module_id?: string | null
           rag_chunk_cursor?: number
           rag_error?: string | null
           rag_indexed_at?: string | null
@@ -1016,6 +1042,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "courses"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_material_files_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_material_files_module_path_fkey"
+            columns: ["learning_path_id", "module_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_modules"
+            referencedColumns: ["learning_path_id", "id"]
           },
           {
             foreignKeyName: "course_material_files_superseded_by_fkey"
@@ -1379,6 +1419,7 @@ export type Database = {
           final_week: number | null
           graduation_year: string[] | null
           id: string
+          learning_path_id: string | null
           lesson_plan_draft_path: string | null
           lesson_plan_overall_outcomes: string | null
           lesson_plan_path: string | null
@@ -1423,6 +1464,7 @@ export type Database = {
           final_week?: number | null
           graduation_year?: string[] | null
           id?: string
+          learning_path_id?: string | null
           lesson_plan_draft_path?: string | null
           lesson_plan_overall_outcomes?: string | null
           lesson_plan_path?: string | null
@@ -1466,6 +1508,7 @@ export type Database = {
           final_week?: number | null
           graduation_year?: string[] | null
           id?: string
+          learning_path_id?: string | null
           lesson_plan_draft_path?: string | null
           lesson_plan_overall_outcomes?: string | null
           lesson_plan_path?: string | null
@@ -1496,6 +1539,13 @@ export type Database = {
             columns: ["coding_reviewed_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "courses_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
             referencedColumns: ["id"]
           },
           {
@@ -1927,21 +1977,173 @@ export type Database = {
           },
         ]
       }
+      learning_path_modules: {
+        Row: {
+          created_at: string
+          description: string
+          estimated_hours: number | null
+          id: string
+          learning_path_id: string
+          lesson_plan_draft_path: string | null
+          lesson_plan_overall_outcomes: string | null
+          lesson_plan_path: string | null
+          lesson_plan_published_at: string | null
+          materials_uploaded: boolean
+          module_number: number
+          status: string
+          syllabus_json_path: string | null
+          syllabus_uploaded: boolean
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string
+          estimated_hours?: number | null
+          id?: string
+          learning_path_id: string
+          lesson_plan_draft_path?: string | null
+          lesson_plan_overall_outcomes?: string | null
+          lesson_plan_path?: string | null
+          lesson_plan_published_at?: string | null
+          materials_uploaded?: boolean
+          module_number: number
+          status?: string
+          syllabus_json_path?: string | null
+          syllabus_uploaded?: boolean
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          estimated_hours?: number | null
+          id?: string
+          learning_path_id?: string
+          lesson_plan_draft_path?: string | null
+          lesson_plan_overall_outcomes?: string | null
+          lesson_plan_path?: string | null
+          lesson_plan_published_at?: string | null
+          materials_uploaded?: boolean
+          module_number?: number
+          status?: string
+          syllabus_json_path?: string | null
+          syllabus_uploaded?: boolean
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_modules_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_setup_progress: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          id: string
+          learning_path_id: string
+          module_id: string | null
+          opened_at: string
+          step_id: string
+          teacher_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          learning_path_id: string
+          module_id?: string | null
+          opened_at?: string
+          step_id: string
+          teacher_id: string
+          updated_at?: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          learning_path_id?: string
+          module_id?: string | null
+          opened_at?: string
+          step_id?: string
+          teacher_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_setup_progress_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_setup_progress_learning_path_id_module_id_fkey"
+            columns: ["learning_path_id", "module_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_modules"
+            referencedColumns: ["learning_path_id", "id"]
+          },
+        ]
+      }
+      learning_paths: {
+        Row: {
+          created_at: string
+          created_by: string
+          description: string
+          id: string
+          name: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          description?: string
+          id?: string
+          name: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          description?: string
+          id?: string
+          name?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       lesson_plan_weeks: {
         Row: {
           concepts: NonNullable<Json>
-          course_id: string
+          course_id: string | null
           created_at: string
           est_hours: number | null
           exam_type: string | null
           id: string
           is_coding_week: boolean
           is_exam_week: boolean
+          learning_path_id: string | null
           locked: boolean
+          module_id: string | null
           overview: string
           quiz_type_counts: Json | null
           resources: NonNullable<Json>
           stage: string | null
+          unit_number: number | null
           updated_at: string
           week_name: string
           week_number: number
@@ -1949,36 +2151,42 @@ export type Database = {
         ComputedFields: never
         Insert: {
           concepts?: NonNullable<Json>
-          course_id: string
+          course_id?: string | null
           created_at?: string
           est_hours?: number | null
           exam_type?: string | null
           id?: string
           is_coding_week?: boolean
           is_exam_week?: boolean
+          learning_path_id?: string | null
           locked?: boolean
+          module_id?: string | null
           overview?: string
           quiz_type_counts?: Json | null
           resources?: NonNullable<Json>
           stage?: string | null
+          unit_number?: number | null
           updated_at?: string
           week_name?: string
           week_number: number
         }
         Update: {
           concepts?: NonNullable<Json>
-          course_id?: string
+          course_id?: string | null
           created_at?: string
           est_hours?: number | null
           exam_type?: string | null
           id?: string
           is_coding_week?: boolean
           is_exam_week?: boolean
+          learning_path_id?: string | null
           locked?: boolean
+          module_id?: string | null
           overview?: string
           quiz_type_counts?: Json | null
           resources?: NonNullable<Json>
           stage?: string | null
+          unit_number?: number | null
           updated_at?: string
           week_name?: string
           week_number?: number
@@ -1990,6 +2198,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "courses"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_plan_weeks_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_plan_weeks_module_path_fkey"
+            columns: ["learning_path_id", "module_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_modules"
+            referencedColumns: ["learning_path_id", "id"]
           },
         ]
       }
@@ -2169,14 +2391,16 @@ export type Database = {
           chunk_index: number
           content: string
           content_tsv: unknown
-          course_id: string
+          course_id: string | null
           created_at: string
           embedding: string
           file_id: string
           file_name: string
           folder_type: string | null
           id: string
+          learning_path_id: string | null
           model_version: string
+          module_id: string | null
           page_end: number | null
           page_start: number | null
           source_type: string
@@ -2188,14 +2412,16 @@ export type Database = {
           chunk_index: number
           content: string
           content_tsv?: never
-          course_id: string
+          course_id?: string | null
           created_at?: string
           embedding: string
           file_id: string
           file_name: string
           folder_type?: string | null
           id?: string
+          learning_path_id?: string | null
           model_version: string
+          module_id?: string | null
           page_end?: number | null
           page_start?: number | null
           source_type?: string
@@ -2206,14 +2432,16 @@ export type Database = {
           chunk_index?: number
           content?: string
           content_tsv?: never
-          course_id?: string
+          course_id?: string | null
           created_at?: string
           embedding?: string
           file_id?: string
           file_name?: string
           folder_type?: string | null
           id?: string
+          learning_path_id?: string | null
           model_version?: string
+          module_id?: string | null
           page_end?: number | null
           page_start?: number | null
           source_type?: string
@@ -2234,6 +2462,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "course_material_files"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rag_chunks_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rag_chunks_module_path_fkey"
+            columns: ["learning_path_id", "module_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_modules"
+            referencedColumns: ["learning_path_id", "id"]
           },
         ]
       }
@@ -2941,6 +3183,7 @@ export type Database = {
         Args: { _course_id: string; _user_id: string }
         Returns: boolean
       }
+      is_learning_path_owner: { Args: { _path_id: string }; Returns: boolean }
       match_rag_chunks: {
         Args: {
           _course_id: string

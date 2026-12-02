@@ -1,3 +1,5 @@
 - Skilling/employment data (jobs, career readiness, soft skills, STAR stories, daily DSA, practice pool) and the GPU-lab/setup-config foundation were removed in migration 0021; submit-coding-solution grades weekly coding_exercises only — keeps academic grading on one path. Resources (companies/compensation library) and Project Lab were removed in migration 0022 — the app is academic-only.
 - Model learning paths as standalone catalogs with ordered modules; shared curriculum rows belong either to a course or to a path/module, never both, so existing course workflows remain isolated.
 - Keep diagnostics, exam configuration, enrollment, grading, and student progress course-scoped; a course's optional catalog link does not copy content or switch existing queries automatically.
+- Require RAG chunks to match their source file's course/path/module scope and keep file scope immutable, preventing cross-module retrieval provenance drift.
+- Keep schema regression fixtures inside rollback-only migration subtransactions, isolating each expected constraint violation so validation never retains test curriculum rows.

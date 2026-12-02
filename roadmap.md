@@ -1,10 +1,11 @@
 - [x] Move company interview notes into Student Home target-role examples
 # Roadmap
 
-- [ ] Add standalone learning-path catalog, ordered modules, and module-scoped setup tracking
-- [ ] Extend shared curriculum and RAG schema with consistent path/module relationships; preserve course settings and data
-- [ ] Correct the approved rollback-only validation fixture and retry the schema migration
-- [ ] Validate schema constraints, access rules, and migration outcome without changing the UI
+- [x] Add standalone learning-path catalog, ordered modules, and module-scoped setup tracking
+- [x] Extend shared curriculum and RAG schema with consistent path/module relationships; preserve course settings and data
+- [x] Correct the approved rollback-only validation fixture and retry the schema migration
+- [x] Validate schema constraints, access rules, and migration outcome without changing the UI
+- [ ] Add recommended composite index for module setup tracking — pending user approval after database review
 
 - [x] Rework the student coding terminal with an editor-first resizable desktop layout, shared Run/Submit output, drawers, and stacked mobile sections
 - [x] Polish Prepare text and Common prompts colors
