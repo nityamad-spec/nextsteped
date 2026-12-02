@@ -38,6 +38,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import CourseProfileDialog from "@/components/admin/CourseProfileDialog";
+import CourseRequestsCard from "@/components/admin/CourseRequestsCard";
 
 
 interface CourseRow {
@@ -355,6 +356,8 @@ const AdminCourses = () => {
         <h2 className="text-3xl font-bold tracking-tight text-foreground">All Courses</h2>
         <p className="text-muted-foreground">Browse all courses on the platform</p>
       </div>
+
+      <CourseRequestsCard onChanged={loadCourses} />
 
       <div className="flex flex-wrap items-center gap-2">
         <Label className="text-sm text-muted-foreground">Universities:</Label>

@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import CourseAnalyticsView, { type CourseLite } from "@/components/CourseAnalyticsView";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import CourseLabsSection from "@/components/admin/CourseLabsSection";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export type { CourseLite };
@@ -183,6 +184,7 @@ const CourseProfileDialog = ({ course, open, onOpenChange, onChanged }: Props) =
               </div>
             )}
           </div>
+          {course?.id && <CourseLabsSection courseId={course.id} courseType={courseType} />}
           <CourseAnalyticsView course={open ? course : null} showHeader={false} />
         </ScrollArea>
       </DialogContent>

@@ -52,6 +52,7 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
   const [courses, setCourses] = useState<CourseRow[]>([]);
   const [allowedPaths, setAllowedPaths] = useState<string[]>([]);
   const [canCreateCourses, setCanCreateCourses] = useState<boolean>(false);
+  const [canCreatePaths, setCanCreatePaths] = useState<boolean>(false);
   const [savingPerms, setSavingPerms] = useState(false);
 
 
@@ -76,7 +77,7 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
       const [ownedRes, collabRes, permRes, teachersRes] = await Promise.all([
         supabase.from("courses").select("id, name, course_code").eq("teacher_id", teacher.id),
         supabase.from("course_teachers").select("course_id, role, courses:course_id(id, name, course_code)").eq("teacher_id", teacher.id),
-        supabase.from("teacher_nav_permissions").select("allowed_paths, can_create_courses").eq("teacher_id", teacher.id).maybeSingle(),
+        supabase.from("teacher_nav_permissions").select("allowed_paths, can_create_courses, can_create_learning_paths").eq("teacher_id", teacher.id).maybeSingle(),
         supabase.from("profiles").select("id, name, email").eq("role", "teacher").neq("id", teacher.id),
       ]);
 
@@ -104,6 +105,7 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
       setCourses(merged);
       setAllowedPaths(((permRes.data?.allowed_paths as string[] | undefined) ?? [...TEACHER_NAV_ALWAYS_ON]));
       setCanCreateCourses(Boolean(permRes.data?.can_create_courses));
+      setCanCreatePaths(Boolean(permRes.data?.can_create_learning_paths));
 
       setOtherTeachers(teachersRes.data || []);
       setLoading(false);
@@ -155,6 +157,7 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
       teacher_id: teacher.id,
       allowed_paths: Array.from(new Set([...allowedPaths, ...TEACHER_NAV_ALWAYS_ON])),
       can_create_courses: canCreateCourses,
+      can_create_learning_paths: canCreatePaths,
       updated_by: user.id,
       updated_at: new Date().toISOString(),
     };
@@ -373,7 +376,21 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
                   <div className="flex-1">
                     <div className="text-sm font-medium">Create new courses</div>
                     <div className="text-xs text-muted-foreground">
-                      When off, this teacher cannot create new courses. Existing courses are unaffected.
+                      When on, this teacher can request additional courses. Every course still needs admin approval. New professors can always send their first request.
+                    </div>
+                  </div>
+                </label>
+                <label className="flex items-center gap-3 rounded-lg border p-3 cursor-pointer hover:bg-muted/40">
+                  <Checkbox
+                    checked={canCreatePaths}
+                    disabled={savingPerms}
+                    onCheckedChange={(v) => setCanCreatePaths(!!v)}
+                  />
+                  <Plus className="h-4 w-4 text-muted-foreground" />
+                  <div className="flex-1">
+                    <div className="text-sm font-medium">Create learning paths</div>
+                    <div className="text-xs text-muted-foreground">
+                      When on, this teacher can create learning paths. Existing paths are unaffected.
                     </div>
                   </div>
                 </label>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import CourseApprovalGate from "@/components/teacher/CourseApprovalGate";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -248,6 +249,7 @@ const CourseSetup = () => {
   const visibleCards = CARDS;
 
   return (
+    <CourseApprovalGate courseId={courseId}>
     <div className="p-6 md:p-8">
       <div className="mb-8">
         <h1 className="font-heading text-3xl font-bold">Course Setup</h1>
@@ -300,6 +302,7 @@ const CourseSetup = () => {
         })}
       </div>
     </div>
+    </CourseApprovalGate>
   );
 };
 

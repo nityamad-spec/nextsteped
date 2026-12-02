@@ -5,3 +5,6 @@
 - Keep schema regression fixtures inside rollback-only migration subtransactions, isolating each expected constraint violation so validation never retains test curriculum rows.
 - Store project environments in a shared course-or-path/module table with a composite module/path foreign key and admin-only writes; this keeps lab configurations reusable without mixing scopes or provisioning compute.
 - Store course lab settings in a separate admin-managed one-to-one course table, guarding academic scope on settings writes and course-type changes; this separates course-wide environment availability from shared project environments without altering grading or provisioning compute.
+- Professor-created courses start as pending requests (DB trigger forces approval_status='pending' and blocks self-approval/publishing); Course Setup renders behind CourseApprovalGate, and approval auto-grants can_create_courses — keeps admin review enforced server-side, not just in the UI.
+- Learning-path creation requires teacher_nav_permissions.can_create_learning_paths (enforced in the learning_paths insert policy); admins manage it on /admin/teachers.
+- Admin lab configuration lives in the Course Profile dialog (CourseLabsSection); learning-path module project labs need a path admin UI that does not exist yet.

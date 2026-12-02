@@ -26,3 +26,7 @@
 - [x] Revoke inherited anonymous privileges and validate environment schema and role access with rollback-only regression fixtures
 - [x] Create academic-only single-row course lab settings with admin-managed environment arrays and nullable configuration
 - [x] Validate course lab constraints and role access using rollback-only fixtures; verify schema and existing tests
+- [x] Course requests: professors submit course details + type, admin approves/rejects on /admin/courses, setup locked until approved
+- [x] Teacher-level creation permissions (courses, learning paths) on /admin/teachers
+- [x] Admin Labs section in Course Profile dialog (course labs Judge0/GPU, project labs per environment)
+- [ ] Learning-path project lab configuration — waits on a learning-path admin screen (none exists yet)

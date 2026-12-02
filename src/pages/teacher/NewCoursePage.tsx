@@ -102,7 +102,7 @@ const NewCoursePage = () => {
         endDate: "",
       });
 
-      toast.success(`"${data.name}" created`);
+      toast.success(`Request for "${data.name}" sent to admin`);
       navigate("/teacher/setup", { replace: true });
     } catch (err: any) {
       toast.error(`Something went wrong: ${err?.message ?? "Unknown error"}`);
@@ -127,7 +127,7 @@ const NewCoursePage = () => {
             {isFirstCourse ? "Set up your first course" : "Add a new course"}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            We'll use this info to scaffold your lesson plan, materials, and student enrollment.
+            Send these details to an admin for approval. Course setup unlocks once your request is approved.
           </p>
         </div>
 
@@ -233,11 +233,11 @@ const NewCoursePage = () => {
                   <Button type="submit" disabled={!isValid || saving} size="lg" className="gap-2">
                     {saving ? (
                       <>
-                        <Loader2 className="h-4 w-4 animate-spin" /> Creating…
+                        <Loader2 className="h-4 w-4 animate-spin" /> Sending…
                       </>
                     ) : (
                       <>
-                        Create & Go to Course Setup <ArrowRight className="h-4 w-4" />
+                        Send request to admin <ArrowRight className="h-4 w-4" />
                       </>
                     )}
                   </Button>

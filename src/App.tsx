@@ -88,7 +88,7 @@ function TeacherRedirect() {
   const [isCollaboratorOnly, setIsCollaboratorOnly] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(false);
   const { loading: setupLoading, isComplete } = useTeacherSetupStatus();
-  const { loading: permLoading, canCreateCourses } = useTeacherNavPermissions();
+  const { loading: permLoading } = useTeacherNavPermissions();
 
 
   useEffect(() => {
@@ -154,9 +154,8 @@ function TeacherRedirect() {
   // approve-teacher edge function. If they have no course yet, either send
   // them to the new course page (permitted) or to Support with a notice.
   if (!hasCourse) {
-    return canCreateCourses
-      ? <Navigate to="/teacher/courses/new?first=1" replace />
-      : <Navigate to="/teacher/support?reason=course-create-restricted" replace />;
+    // New professors can always send their first course request to an admin.
+    return <Navigate to="/teacher/courses/new?first=1" replace />;
   }
   // Collaborators on an existing course always go straight to its dashboard —
   // they should never be gated by the owner's setup pipeline.
@@ -175,7 +174,8 @@ function RequireCourseCreate({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-  if (!canCreateCourses) {
+  const isFirstRequest = new URLSearchParams(window.location.search).get("first") === "1";
+  if (!canCreateCourses && !isFirstRequest) {
     return <Navigate to="/teacher/support?reason=course-create-restricted" replace />;
   }
   return <>{children}</>;

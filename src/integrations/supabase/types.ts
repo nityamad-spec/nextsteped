@@ -1434,6 +1434,11 @@ export type Database = {
       }
       courses: {
         Row: {
+          approval_note: string | null
+          approval_requested_at: string | null
+          approval_reviewed_at: string | null
+          approval_reviewed_by: string | null
+          approval_status: string
           branch: string[] | null
           capstone_hours: number | null
           coding_access_status: string
@@ -1479,6 +1484,11 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          approval_note?: string | null
+          approval_requested_at?: string | null
+          approval_reviewed_at?: string | null
+          approval_reviewed_by?: string | null
+          approval_status?: string
           branch?: string[] | null
           capstone_hours?: number | null
           coding_access_status?: string
@@ -1523,6 +1533,11 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          approval_note?: string | null
+          approval_requested_at?: string | null
+          approval_reviewed_at?: string | null
+          approval_reviewed_by?: string | null
+          approval_status?: string
           branch?: string[] | null
           capstone_hours?: number | null
           coding_access_status?: string
@@ -1567,6 +1582,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "courses_approval_reviewed_by_fkey"
+            columns: ["approval_reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "courses_coding_reviewed_by_fkey"
             columns: ["coding_reviewed_by"]
@@ -3088,6 +3110,7 @@ export type Database = {
         Row: {
           allowed_paths: string[]
           can_create_courses: boolean
+          can_create_learning_paths: boolean
           created_at: string
           teacher_id: string
           updated_at: string
@@ -3097,6 +3120,7 @@ export type Database = {
         Insert: {
           allowed_paths?: string[]
           can_create_courses?: boolean
+          can_create_learning_paths?: boolean
           created_at?: string
           teacher_id: string
           updated_at?: string
@@ -3105,6 +3129,7 @@ export type Database = {
         Update: {
           allowed_paths?: string[]
           can_create_courses?: boolean
+          can_create_learning_paths?: boolean
           created_at?: string
           teacher_id?: string
           updated_at?: string
