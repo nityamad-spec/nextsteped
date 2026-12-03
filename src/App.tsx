@@ -22,7 +22,9 @@ import TeacherLayout from "./layouts/TeacherLayout";
 import StudentLayout from "./layouts/StudentLayout";
 import TeacherOnboarding from "./pages/teacher/TeacherOnboarding";
 import CourseCreation from "./pages/teacher/CourseCreation";
-import CourseSetup from "./pages/teacher/CourseSetup";
+import TeacherSetupHome from "./pages/teacher/TeacherSetupHome";
+import LearningPathSetup from "./pages/teacher/LearningPathSetup";
+import LearningPathsList from "@/components/teacher/LearningPathsList";
 import CapstoneProjects from "./pages/teacher/CapstoneProjects";
 import CourseMaterials from "./pages/teacher/CourseMaterials";
 import ExamMode from "./pages/teacher/ExamMode";
@@ -86,6 +88,7 @@ function TeacherRedirect() {
   const { setCurrentCourse } = useApp();
   const [checking, setChecking] = useState(true);
   const [hasCourse, setHasCourse] = useState(false);
+  const [hasLearningPaths, setHasLearningPaths] = useState(false);
   const [isCollaboratorOnly, setIsCollaboratorOnly] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(false);
   const { loading: setupLoading, isComplete } = useTeacherSetupStatus();
@@ -103,7 +106,9 @@ function TeacherRedirect() {
       supabase.from("courses").select("id").eq("teacher_id", user.id).order("created_at", { ascending: false }),
       supabase.from("course_teachers").select("course_id").eq("teacher_id", user.id),
       supabase.from("profiles").select("needs_password_setup, active_course_id").eq("id", user.id).maybeSingle(),
-    ]).then(([ownedRes, collabRes, profileRes]) => {
+      supabase.from("learning_paths").select("id").eq("created_by", user.id).limit(1),
+    ]).then(([ownedRes, collabRes, profileRes, pathsRes]) => {
+      setHasLearningPaths(Boolean(pathsRes.data?.length));
       const owned = ownedRes.data ?? [];
       const collab = collabRes.data ?? [];
       const collabOnly = owned.length === 0 && collab.length > 0;
@@ -155,6 +160,7 @@ function TeacherRedirect() {
   // approve-teacher edge function. If they have no course yet, either send
   // them to the new course page (permitted) or to Support with a notice.
   if (!hasCourse) {
+    if (hasLearningPaths) return <Navigate to="/teacher/learning-paths" replace />;
     // New professors can always send their first course request to an admin.
     return <Navigate to="/teacher/courses/new?first=1" replace />;
   }
@@ -360,10 +366,12 @@ const App = () => (
               <Route path="/teacher" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><TeacherRedirect /></RoleGuard></ProtectedRoute>} />
               <Route path="/teacher/onboarding" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><TeacherOnboarding /></RoleGuard></ProtectedRoute>} />
               <Route path="/teacher/courses/new" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><RequireCourseCreate><NewCoursePage /></RequireCourseCreate></RoleGuard></ProtectedRoute>} />
+              <Route path="/teacher/learning-paths/:pathId/setup" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><LearningPathSetup /></RoleGuard></ProtectedRoute>} />
+              <Route path="/teacher/learning-paths" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><main className="mx-auto max-w-5xl p-6 md:p-10"><LearningPathsList /></main></RoleGuard></ProtectedRoute>} />
               {/* Teacher dashboard + setup modules (all share TeacherLayout) */}
               <Route element={<ProtectedRoute><RoleGuard allow={["teacher"]}><TeacherLayout /></RoleGuard></ProtectedRoute>}>
                 <Route path="/teacher/courses/dashboard" element={<RequireTeacherPath><CourseDashboard /></RequireTeacherPath>} />
-                <Route path="/teacher/setup" element={<RequireTeacherPath><CourseSetup /></RequireTeacherPath>} />
+                <Route path="/teacher/setup" element={<RequireTeacherPath><TeacherSetupHome /></RequireTeacherPath>} />
                 <Route path="/teacher/setup/upload" element={<RequireTeacherPath><CourseMaterials /></RequireTeacherPath>} />
                 <Route path="/teacher/setup/materials" element={<Navigate to="/teacher/setup/upload" replace />} />
                 <Route path="/teacher/setup/concept-review" element={<RequireTeacherPath><ConceptReview /></RequireTeacherPath>} />

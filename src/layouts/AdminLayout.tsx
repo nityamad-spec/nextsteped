@@ -59,7 +59,7 @@ const AdminLayout = () => {
     <SidebarProvider>
       <div className="min-h-screen flex w-full">
         <AdminSidebar />
-        <div className="flex-1 flex flex-col">
+        <div className="min-w-0 flex-1 flex flex-col">
           <header className="border-b bg-card">
             <div className="flex h-16 items-center justify-between px-6">
               <div className="flex items-center gap-3">

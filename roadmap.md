@@ -33,15 +33,15 @@
 - [x] Teacher-level creation permissions (courses, learning paths) on /admin/teachers
 - [x] Admin Coding Environment tab in Course Profile dialog (internal Judge0/GPU multi-select, external environments per entry)
 - [x] Adopt internal/external coding environment names across admin UI and active database access while preserving deprecated compatibility copies
-- [ ] Learning-path external environment configuration — waits on a learning-path admin screen (none exists yet)
+- [ ] Learning-path external environment configuration — outside this type-configuration request; module environment controls remain unimplemented
 
 - [x] Add optional employment capstone setup, course-scoped projects and approved environment bindings
 - [x] Validate capstone schema constraints in rollback-only fixtures and pass eight capstone rule tests
 - [ ] Fix and rerun three capstone screen tests — awaiting approval to correct loading waits and missing test-browser support
 - [ ] Verify a live professor capstone save — current available session belongs to a student
 
-- [ ] Add Admin Courses → Learning Paths tab, creation/assignment and type-step preview
-- [ ] Gate standalone professor path setup until admin type assignment; preserve course workflows
-- [ ] Run focused automated tests and signed-in verification
+- [x] Add Admin Courses → Learning Paths tab, creation/assignment and type-step preview
+- [x] Gate standalone professor path setup until admin type assignment; preserve course workflows
+- [x] Run focused automated tests and signed-in verification
 
-- [ ] Allow admin type changes with an explicit warning; preserve existing content
+- [x] Allow admin type changes with an explicit warning; preserve existing content

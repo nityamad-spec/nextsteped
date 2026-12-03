@@ -39,6 +39,9 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import CourseProfileDialog from "@/components/admin/CourseProfileDialog";
 import CourseRequestsCard from "@/components/admin/CourseRequestsCard";
+import LearningPathsPanel from "@/components/admin/LearningPathsPanel";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { useSearchParams } from "react-router-dom";
 
 
 interface CourseRow {
@@ -65,6 +68,7 @@ interface TeacherOption {
 }
 
 const AdminCourses = () => {
+  const [params, setParams] = useSearchParams();
   const [courses, setCourses] = useState<CourseRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [teachers, setTeachers] = useState<TeacherOption[]>([]);
@@ -352,6 +356,10 @@ const AdminCourses = () => {
 
   return (
     <div className="space-y-6">
+      <Tabs value={params.get("tab") === "learning-paths" ? "learning-paths" : "courses"} onValueChange={value => setParams({ tab: value })}>
+      <TabsList><TabsTrigger value="courses">Courses</TabsTrigger><TabsTrigger value="learning-paths">Learning Paths</TabsTrigger></TabsList>
+      <TabsContent value="learning-paths" className="pt-4"><LearningPathsPanel /></TabsContent>
+      <TabsContent value="courses" className="space-y-6 pt-4">
       <div>
         <h2 className="text-3xl font-bold tracking-tight text-foreground">All Courses</h2>
         <p className="text-muted-foreground">Browse all courses on the platform</p>
@@ -713,6 +721,8 @@ const AdminCourses = () => {
         onOpenChange={(o) => { if (!o) setProfileCourse(null); }}
         onChanged={loadCourses}
       />
+      </TabsContent>
+      </Tabs>
     </div>
 
   );
