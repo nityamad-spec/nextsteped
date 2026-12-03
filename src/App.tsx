@@ -23,6 +23,7 @@ import StudentLayout from "./layouts/StudentLayout";
 import TeacherOnboarding from "./pages/teacher/TeacherOnboarding";
 import CourseCreation from "./pages/teacher/CourseCreation";
 import CourseSetup from "./pages/teacher/CourseSetup";
+import CapstoneProjects from "./pages/teacher/CapstoneProjects";
 import CourseMaterials from "./pages/teacher/CourseMaterials";
 import ExamMode from "./pages/teacher/ExamMode";
 import EnrollmentSettings from "./pages/teacher/EnrollmentSettings";
@@ -369,6 +370,7 @@ const App = () => (
                 <Route path="/teacher/setup/lesson-plan" element={<RequireTeacherPath><CourseCreation /></RequireTeacherPath>} />
                 <Route path="/teacher/setup/diagnostic" element={<RequireTeacherPath><DiagnosticQuestionsSetup /></RequireTeacherPath>} />
                 <Route path="/teacher/setup/exam-mode" element={<RequireTeacherPath><ExamMode /></RequireTeacherPath>} />
+                <Route path="/teacher/setup/capstone-projects" element={<RequireTeacherPath><CapstoneProjects /></RequireTeacherPath>} />
                 <Route path="/teacher/setup/enrollment" element={<RequireTeacherPath><EnrollmentSettings /></RequireTeacherPath>} />
                 <Route path="/teacher/assessments" element={<Navigate to="/teacher/setup/exam-mode" replace />} />
                 <Route path="/teacher/teaching-plan" element={<RequireTeacherPath><TeachingPlan /></RequireTeacherPath>} />

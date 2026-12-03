@@ -897,6 +897,106 @@ export type Database = {
           },
         ]
       }
+      course_capstone_project_environments: {
+        Row: {
+          course_id: string
+          external_environment_id: string | null
+          id: string
+          internal_environment: string | null
+          project_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          course_id: string
+          external_environment_id?: string | null
+          id?: string
+          internal_environment?: string | null
+          project_id: string
+        }
+        Update: {
+          course_id?: string
+          external_environment_id?: string | null
+          id?: string
+          internal_environment?: string | null
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_capstone_project_environmen_external_environment_id_fkey"
+            columns: ["external_environment_id"]
+            isOneToOne: false
+            referencedRelation: "external_coding_environments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_capstone_project_environments_project_id_course_id_fkey"
+            columns: ["project_id", "course_id"]
+            isOneToOne: false
+            referencedRelation: "course_capstone_projects"
+            referencedColumns: ["id", "course_id"]
+          },
+        ]
+      }
+      course_capstone_projects: {
+        Row: {
+          course_id: string
+          created_at: string
+          created_by: string | null
+          deliverables: string[]
+          description: string
+          difficulty: string | null
+          estimated_hours: number | null
+          id: string
+          rubric: NonNullable<Json>
+          starter_repository_url: string | null
+          status: string
+          summary: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          course_id: string
+          created_at?: string
+          created_by?: string | null
+          deliverables?: string[]
+          description: string
+          difficulty?: string | null
+          estimated_hours?: number | null
+          id?: string
+          rubric?: NonNullable<Json>
+          starter_repository_url?: string | null
+          status?: string
+          summary?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          course_id?: string
+          created_at?: string
+          created_by?: string | null
+          deliverables?: string[]
+          description?: string
+          difficulty?: string | null
+          estimated_hours?: number | null
+          id?: string
+          rubric?: NonNullable<Json>
+          starter_repository_url?: string | null
+          status?: string
+          summary?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_capstone_projects_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       course_exams: {
         Row: {
           approved: boolean
@@ -3500,6 +3600,16 @@ export type Database = {
           msg_id: number
           read_ct: number
         }[]
+      }
+      save_course_capstone: {
+        Args: {
+          _course_id: string
+          _external: string[]
+          _internal: string[]
+          _project: Json
+          _project_id: string
+        }
+        Returns: string
       }
       teacher_can_view_student: {
         Args: { _student_id: string; _teacher_id: string }

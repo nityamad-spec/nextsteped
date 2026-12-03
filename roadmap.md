@@ -31,3 +31,8 @@
 - [x] Admin Coding Environment tab in Course Profile dialog (internal Judge0/GPU multi-select, external environments per entry)
 - [x] Adopt internal/external coding environment names across admin UI and active database access while preserving deprecated compatibility copies
 - [ ] Learning-path external environment configuration — waits on a learning-path admin screen (none exists yet)
+
+- [x] Add optional employment capstone setup, course-scoped projects and approved environment bindings
+- [x] Validate capstone schema constraints in rollback-only fixtures and pass eight capstone rule tests
+- [ ] Fix and rerun three capstone screen tests — awaiting approval to correct loading waits and missing test-browser support
+- [ ] Verify a live professor capstone save — current available session belongs to a student

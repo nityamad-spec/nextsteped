@@ -211,6 +211,20 @@
       "when": 1796269959807,
       "tag": "0029_shared_coding_environments_rename",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796270714526,
+      "tag": "0030_course_capstone_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796270818938,
+      "tag": "0031_capstone_validation_and_binding_index",
+      "breakpoints": true
     }
   ]
 }

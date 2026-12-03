@@ -25,6 +25,7 @@ import { useCourseType } from "@/hooks/useCourseType";
 import { supabase } from "@/integrations/supabase/client";
 // lesson plan completion is derived from the courses row, not storage
 import { fetchStepProgress, markStepOpened, markStepCompleted, clearStepCompleted } from "@/lib/setupProgress";
+import { capstoneStepStatus } from "@/lib/capstone";
 
 type Status = "Not Started" | "In Progress" | "Complete";
 
@@ -183,6 +184,9 @@ const CourseSetup = () => {
           .maybeSingle();
         const examDone = !!(ta?.exam_enabled || ta?.exam_approved);
         next["exam-mode"] = examDone ? "Complete" : opened["exam-mode"] ? "In Progress" : "Not Started";
+        const { count: projectCount } = await supabase.from("course_capstone_projects")
+          .select("id", { count: "exact", head: true }).eq("course_id", courseId);
+        next["capstone-projects"] = capstoneStepStatus(projectCount ?? 0, !!opened["capstone-projects"]);
       } else {
         if (opened["concept-review"]) next["concept-review"] = "In Progress";
         if (opened.diagnostic) next.diagnostic = "In Progress";
@@ -246,7 +250,9 @@ const CourseSetup = () => {
     navigate(path);
   };
 
-  const visibleCards = CARDS;
+  const visibleCards: CardDef[] = typeReady && isEmployment
+    ? [...CARDS.slice(0, 5), { id: "capstone-projects", title: "Capstone Projects", description: "Project descriptions, grading criteria, deliverables, and approved coding environments.", icon: Briefcase, path: "/teacher/setup/capstone-projects", optional: true }, ...CARDS.slice(5)]
+    : CARDS;
 
   return (
     <CourseApprovalGate courseId={courseId}>
@@ -260,7 +266,7 @@ const CourseSetup = () => {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visibleCards.map((c, idx) => {
-          const status = statuses[c.id];
+          const status = statuses[c.id] ?? "Not Started";
           const locked = isCardLocked(c.id);
           const Icon = c.icon;
           return (
@@ -282,6 +288,7 @@ const CourseSetup = () => {
                   </div>
                   <span className="flex items-center gap-1.5">
                     {c.isNew && <Badge className="px-1.5 py-0 text-[10px]">New</Badge>}
+                    {c.optional && <Badge variant="outline" className="text-[10px]">Optional</Badge>}
                     <span className="text-xs font-mono text-muted-foreground">Step {idx + 1}</span>
                   </span>
                 </div>

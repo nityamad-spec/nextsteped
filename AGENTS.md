@@ -10,3 +10,5 @@
 - Admin coding environment configuration lives in the Course Profile dialog (CourseCodingEnvironmentSection); learning-path module external environments need a path admin UI that does not exist yet.
 
 - External environment master switch lives on courses.external_coding_environments_enabled (admin-only trigger); the internal switch is internal_coding_environments.internal_coding_environments_enabled — keeps environment choices when toggled off. The pre-0029 tables and courses.project_labs_enabled are deprecated compatibility copies, not application data sources.
+- Store upskilling capstones in course-scoped projects with multiple environment bindings; save projects and bindings atomically through an invoker RPC, validating course approval and current admin environment choices server-side to prevent partial saves and cross-course assignments.
+- Capstone setup is optional and completed by saved project presence, never a prerequisite for enrollment or existing course setup completion; project publication stores metadata only and does not implement student submissions or compute provisioning.
