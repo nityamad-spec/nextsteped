@@ -43,3 +43,5 @@
 - [ ] Add Admin Courses → Learning Paths tab, creation/assignment and type-step preview
 - [ ] Gate standalone professor path setup until admin type assignment; preserve course workflows
 - [ ] Run focused automated tests and signed-in verification
+
+- [ ] Allow admin type changes with an explicit warning; preserve existing content
