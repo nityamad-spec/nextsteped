@@ -1457,6 +1457,7 @@ export type Database = {
           end_date: string | null
           enrollment_code: string
           enrollment_open: boolean
+          external_coding_environments_enabled: boolean
           final_week: number | null
           graduation_year: string[] | null
           id: string
@@ -1508,6 +1509,7 @@ export type Database = {
           end_date?: string | null
           enrollment_code?: string
           enrollment_open?: boolean
+          external_coding_environments_enabled?: boolean
           final_week?: number | null
           graduation_year?: string[] | null
           id?: string
@@ -1558,6 +1560,7 @@ export type Database = {
           end_date?: string | null
           enrollment_code?: string
           enrollment_open?: boolean
+          external_coding_environments_enabled?: boolean
           final_week?: number | null
           graduation_year?: string[] | null
           id?: string
@@ -2034,6 +2037,120 @@ export type Database = {
             columns: ["student_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      external_coding_environments: {
+        Row: {
+          config: Json | null
+          course_id: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          environment_type: string
+          id: string
+          is_enabled: boolean
+          learning_path_id: string | null
+          module_id: string | null
+          position: number
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          config?: Json | null
+          course_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          environment_type: string
+          id?: string
+          is_enabled?: boolean
+          learning_path_id?: string | null
+          module_id?: string | null
+          position?: number
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          config?: Json | null
+          course_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          environment_type?: string
+          id?: string
+          is_enabled?: boolean
+          learning_path_id?: string | null
+          module_id?: string | null
+          position?: number
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "external_coding_environments_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "external_coding_environments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "external_coding_environments_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "external_coding_environments_module_path_fkey"
+            columns: ["learning_path_id", "module_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_modules"
+            referencedColumns: ["learning_path_id", "id"]
+          },
+        ]
+      }
+      internal_coding_environments: {
+        Row: {
+          config: Json | null
+          course_id: string
+          created_at: string
+          environments: string[]
+          internal_coding_environments_enabled: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          config?: Json | null
+          course_id: string
+          created_at?: string
+          environments?: string[]
+          internal_coding_environments_enabled?: boolean
+          updated_at?: string
+        }
+        Update: {
+          config?: Json | null
+          course_id?: string
+          created_at?: string
+          environments?: string[]
+          internal_coding_environments_enabled?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "internal_coding_environments_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: true
+            referencedRelation: "courses"
             referencedColumns: ["id"]
           },
         ]

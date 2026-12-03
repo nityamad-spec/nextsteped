@@ -24,9 +24,10 @@
 - [x] Coding lab weeks: 3-attempt Submit cap with best-of-3 scoring (80% accuracy + 20% pace), server-enforced, student-facing badges on terminal + Learning Path (2026-09-27)
 - [x] Create shared project environments with three allowed types, nullable configuration without defaults, multiple named entries per course/module, and admin-only management
 - [x] Revoke inherited anonymous privileges and validate environment schema and role access with rollback-only regression fixtures
-- [x] Create academic-only single-row course lab settings with admin-managed environment arrays and nullable configuration
-- [x] Validate course lab constraints and role access using rollback-only fixtures; verify schema and existing tests
+- [x] Create single-row internal coding environment settings for academic and employment courses, with admin-managed Judge0/Serverless GPU multi-select and nullable configuration
+- [x] Validate internal environment constraints and role access using rollback-only fixtures; verify schema and existing tests
 - [x] Course requests: professors submit course details + type, admin approves/rejects on /admin/courses, setup locked until approved
 - [x] Teacher-level creation permissions (courses, learning paths) on /admin/teachers
-- [x] Admin Labs section in Course Profile dialog (course labs Judge0/GPU, project labs per environment)
-- [ ] Learning-path project lab configuration — waits on a learning-path admin screen (none exists yet)
+- [x] Admin Coding Environment tab in Course Profile dialog (internal Judge0/GPU multi-select, external environments per entry)
+- [x] Adopt internal/external coding environment names across admin UI and active database access while preserving deprecated compatibility copies
+- [ ] Learning-path external environment configuration — waits on a learning-path admin screen (none exists yet)

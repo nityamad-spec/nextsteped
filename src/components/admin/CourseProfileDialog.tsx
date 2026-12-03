@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import CourseAnalyticsView, { type CourseLite } from "@/components/CourseAnalyticsView";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import CourseLabsSection from "@/components/admin/CourseLabsSection";
+import CourseCodingEnvironmentSection from "@/components/admin/CourseCodingEnvironmentSection";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -116,7 +116,7 @@ const CourseProfileDialog = ({ course, open, onOpenChange, onChanged }: Props) =
         <Tabs defaultValue="overview" className="px-6">
           <TabsList>
             <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="labs">Labs</TabsTrigger>
+            <TabsTrigger value="coding-environment">Coding Environment</TabsTrigger>
           </TabsList>
         <TabsContent value="overview" className="mt-3">
         <ScrollArea className="h-[calc(85vh-150px)] pb-6">
@@ -194,9 +194,9 @@ const CourseProfileDialog = ({ course, open, onOpenChange, onChanged }: Props) =
           <CourseAnalyticsView course={open ? course : null} showHeader={false} />
         </ScrollArea>
         </TabsContent>
-        <TabsContent value="labs" className="mt-3">
+        <TabsContent value="coding-environment" className="mt-3">
           <ScrollArea className="h-[calc(85vh-150px)] pb-6">
-            {course?.id && <CourseLabsSection courseId={course.id} courseType={courseType} />}
+            {course?.id && <CourseCodingEnvironmentSection courseId={course.id} />}
           </ScrollArea>
         </TabsContent>
         </Tabs>

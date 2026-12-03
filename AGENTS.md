@@ -3,10 +3,10 @@
 - Keep diagnostics, exam configuration, enrollment, grading, and student progress course-scoped; a course's optional catalog link does not copy content or switch existing queries automatically.
 - Require RAG chunks to match their source file's course/path/module scope and keep file scope immutable, preventing cross-module retrieval provenance drift.
 - Keep schema regression fixtures inside rollback-only migration subtransactions, isolating each expected constraint violation so validation never retains test curriculum rows.
-- Store project environments in a shared course-or-path/module table with a composite module/path foreign key and admin-only writes; this keeps lab configurations reusable without mixing scopes or provisioning compute.
-- Store course lab settings in a separate admin-managed one-to-one course table, guarding academic scope on settings writes and course-type changes; this separates course-wide environment availability from shared project environments without altering grading or provisioning compute.
+- Store external coding environments in a shared course-or-path/module table with a composite module/path foreign key and admin-only writes; this keeps environment configurations reusable without mixing scopes or provisioning compute.
+- Store internal coding environment settings in a separate admin-managed one-to-one course table available to academic and employment courses; this separates course-wide internal environments from shared external environments without altering grading or provisioning compute.
 - Professor-created courses start as pending requests (DB trigger forces approval_status='pending' and blocks self-approval/publishing); Course Setup renders behind CourseApprovalGate, and approval auto-grants can_create_courses — keeps admin review enforced server-side, not just in the UI.
 - Learning-path creation requires teacher_nav_permissions.can_create_learning_paths (enforced in the learning_paths insert policy); admins manage it on /admin/teachers.
-- Admin lab configuration lives in the Course Profile dialog (CourseLabsSection); learning-path module project labs need a path admin UI that does not exist yet.
+- Admin coding environment configuration lives in the Course Profile dialog (CourseCodingEnvironmentSection); learning-path module external environments need a path admin UI that does not exist yet.
 
-- Project lab master switch lives on courses.project_labs_enabled (admin-only trigger); course lab switch is course_lab_settings.course_labs_enabled — keeps env choices when toggled off.
+- External environment master switch lives on courses.external_coding_environments_enabled (admin-only trigger); the internal switch is internal_coding_environments.internal_coding_environments_enabled — keeps environment choices when toggled off. The pre-0029 tables and courses.project_labs_enabled are deprecated compatibility copies, not application data sources.
