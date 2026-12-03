@@ -39,3 +39,7 @@
 - [x] Validate capstone schema constraints in rollback-only fixtures and pass eight capstone rule tests
 - [ ] Fix and rerun three capstone screen tests — awaiting approval to correct loading waits and missing test-browser support
 - [ ] Verify a live professor capstone save — current available session belongs to a student
+
+- [ ] Add Admin Courses → Learning Paths tab, creation/assignment and type-step preview
+- [ ] Gate standalone professor path setup until admin type assignment; preserve course workflows
+- [ ] Run focused automated tests and signed-in verification
