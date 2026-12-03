@@ -2373,6 +2373,85 @@ export type Database = {
           },
         ]
       }
+      learning_path_type_steps: {
+        Row: {
+          created_at: string
+          description: string
+          display_name: string
+          id: string
+          is_required: boolean
+          scope: string
+          sort_order: number
+          step_key: string
+          type_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string
+          display_name: string
+          id?: string
+          is_required?: boolean
+          scope?: string
+          sort_order?: number
+          step_key: string
+          type_id: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          display_name?: string
+          id?: string
+          is_required?: boolean
+          scope?: string
+          sort_order?: number
+          step_key?: string
+          type_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_type_steps_type_id_fkey"
+            columns: ["type_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_types: {
+        Row: {
+          code: string
+          created_at: string
+          description: string
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       learning_paths: {
         Row: {
           created_at: string
@@ -2381,6 +2460,7 @@ export type Database = {
           id: string
           name: string
           status: string
+          type_id: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -2391,6 +2471,7 @@ export type Database = {
           id?: string
           name: string
           status?: string
+          type_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -2400,9 +2481,18 @@ export type Database = {
           id?: string
           name?: string
           status?: string
+          type_id?: string | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "learning_paths_type_id_fkey"
+            columns: ["type_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_types"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       lesson_plan_weeks: {
         Row: {
