@@ -1,6 +1,9 @@
 - [x] Move company interview notes into Student Home target-role examples
 # Roadmap
 
+- [ ] Add learning-path types, type-specific ordered setup steps, and nullable catalog type link without changing existing course workflows
+- [ ] Validate seeded profiles, relationships, constraints and admin-only configuration access; regenerate types
+
 - [x] Add standalone learning-path catalog, ordered modules, and module-scoped setup tracking
 - [x] Extend shared curriculum and RAG schema with consistent path/module relationships; preserve course settings and data
 - [x] Correct the approved rollback-only validation fixture and retry the schema migration
