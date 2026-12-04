@@ -1046,46 +1046,6 @@ export type Database = {
           },
         ]
       }
-      course_capstone_project_environments: {
-        Row: {
-          course_id: string
-          external_environment_id: string | null
-          id: string
-          internal_environment: string | null
-          project_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          course_id: string
-          external_environment_id?: string | null
-          id?: string
-          internal_environment?: string | null
-          project_id: string
-        }
-        Update: {
-          course_id?: string
-          external_environment_id?: string | null
-          id?: string
-          internal_environment?: string | null
-          project_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "course_capstone_project_environmen_external_environment_id_fkey"
-            columns: ["external_environment_id"]
-            isOneToOne: false
-            referencedRelation: "external_coding_environments"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "course_capstone_project_environments_project_id_course_id_fkey"
-            columns: ["project_id", "course_id"]
-            isOneToOne: false
-            referencedRelation: "course_capstone_projects"
-            referencedColumns: ["id", "course_id"]
-          },
-        ]
-      }
       course_capstone_projects: {
         Row: {
           course_id: string
@@ -1212,42 +1172,6 @@ export type Database = {
             columns: ["published_by"]
             isOneToOne: false
             referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      course_lab_settings: {
-        Row: {
-          config: Json | null
-          course_id: string
-          course_labs_enabled: boolean
-          created_at: string
-          environments: string[]
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          config?: Json | null
-          course_id: string
-          course_labs_enabled?: boolean
-          created_at?: string
-          environments?: string[]
-          updated_at?: string
-        }
-        Update: {
-          config?: Json | null
-          course_id?: string
-          course_labs_enabled?: boolean
-          created_at?: string
-          environments?: string[]
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "course_lab_settings_course_id_fkey"
-            columns: ["course_id"]
-            isOneToOne: true
-            referencedRelation: "courses"
             referencedColumns: ["id"]
           },
         ]
@@ -2326,84 +2250,6 @@ export type Database = {
           },
         ]
       }
-      external_coding_environments: {
-        Row: {
-          config: Json | null
-          course_id: string | null
-          created_at: string
-          created_by: string | null
-          description: string | null
-          environment_type: string
-          id: string
-          is_enabled: boolean
-          learning_path_id: string | null
-          module_id: string | null
-          position: number
-          title: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          config?: Json | null
-          course_id?: string | null
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          environment_type: string
-          id?: string
-          is_enabled?: boolean
-          learning_path_id?: string | null
-          module_id?: string | null
-          position?: number
-          title: string
-          updated_at?: string
-        }
-        Update: {
-          config?: Json | null
-          course_id?: string | null
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          environment_type?: string
-          id?: string
-          is_enabled?: boolean
-          learning_path_id?: string | null
-          module_id?: string | null
-          position?: number
-          title?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "external_coding_environments_course_id_fkey"
-            columns: ["course_id"]
-            isOneToOne: false
-            referencedRelation: "courses"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "external_coding_environments_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "external_coding_environments_learning_path_id_fkey"
-            columns: ["learning_path_id"]
-            isOneToOne: false
-            referencedRelation: "learning_paths"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "external_coding_environments_module_path_fkey"
-            columns: ["learning_path_id", "module_id"]
-            isOneToOne: false
-            referencedRelation: "learning_path_modules"
-            referencedColumns: ["learning_path_id", "id"]
-          },
-        ]
-      }
       global_environment_templates: {
         Row: {
           category: string
@@ -2448,42 +2294,6 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      internal_coding_environments: {
-        Row: {
-          config: Json | null
-          course_id: string
-          created_at: string
-          environments: string[]
-          internal_coding_environments_enabled: boolean
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          config?: Json | null
-          course_id: string
-          created_at?: string
-          environments?: string[]
-          internal_coding_environments_enabled?: boolean
-          updated_at?: string
-        }
-        Update: {
-          config?: Json | null
-          course_id?: string
-          created_at?: string
-          environments?: string[]
-          internal_coding_environments_enabled?: boolean
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "internal_coding_environments_course_id_fkey"
-            columns: ["course_id"]
-            isOneToOne: true
-            referencedRelation: "courses"
             referencedColumns: ["id"]
           },
         ]
@@ -3121,84 +2931,6 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "universities"
             referencedColumns: ["id"]
-          },
-        ]
-      }
-      project_environments: {
-        Row: {
-          config: Json | null
-          course_id: string | null
-          created_at: string
-          created_by: string | null
-          description: string | null
-          environment_type: string
-          id: string
-          is_enabled: boolean
-          learning_path_id: string | null
-          module_id: string | null
-          position: number
-          title: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          config?: Json | null
-          course_id?: string | null
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          environment_type: string
-          id?: string
-          is_enabled?: boolean
-          learning_path_id?: string | null
-          module_id?: string | null
-          position?: number
-          title: string
-          updated_at?: string
-        }
-        Update: {
-          config?: Json | null
-          course_id?: string | null
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          environment_type?: string
-          id?: string
-          is_enabled?: boolean
-          learning_path_id?: string | null
-          module_id?: string | null
-          position?: number
-          title?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "project_environments_course_id_fkey"
-            columns: ["course_id"]
-            isOneToOne: false
-            referencedRelation: "courses"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "project_environments_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "project_environments_learning_path_id_fkey"
-            columns: ["learning_path_id"]
-            isOneToOne: false
-            referencedRelation: "learning_paths"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "project_environments_module_path_fkey"
-            columns: ["learning_path_id", "module_id"]
-            isOneToOne: false
-            referencedRelation: "learning_path_modules"
-            referencedColumns: ["learning_path_id", "id"]
           },
         ]
       }

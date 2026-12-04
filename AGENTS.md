@@ -9,7 +9,7 @@
 - Learning-path creation requires teacher_nav_permissions.can_create_learning_paths (enforced in the learning_paths insert policy); admins manage it on /admin/teachers.
 - Share EnvironmentWorkspace between the central admin Project Environments page and Course Profile; a single configurator prevents settings drift.
 
-- Keep both course environment master switches on courses with admin-only guards; configured module environments use individual switches. Legacy environment tables remain deprecated compatibility records, not application data sources.
+- Keep both course environment master switches on courses with admin-only guards; configured module environments use individual switches. Legacy environment tables were dropped in migration 0039; configured_environments is the only environment store.
 - Bind course capstones to configured environment IDs through course_capstone_configured_environments; save atomically using save_configured_capstone and validate course scope plus current template, instance and master-switch availability server-side.
 - Capstone setup is optional and completed by saved project presence, never a prerequisite for enrollment or existing course setup completion; project publication stores metadata only and does not implement student submissions or compute provisioning.
 - Classify standalone catalogs through nullable learning_paths.type_id referencing learning_path_types, with ordered learning_path_type_steps managed only by admins; definitions are metadata and do not move course-scoped runtime settings or alter setup UI automatically.
