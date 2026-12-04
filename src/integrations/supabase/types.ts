@@ -2288,6 +2288,43 @@ export type Database = {
           },
         ]
       }
+      learning_path_collaborators: {
+        Row: {
+          created_at: string
+          learning_path_id: string
+          role: string
+          teacher_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          learning_path_id: string
+          role?: string
+          teacher_id: string
+        }
+        Update: {
+          created_at?: string
+          learning_path_id?: string
+          role?: string
+          teacher_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_collaborators_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_collaborators_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learning_path_modules: {
         Row: {
           created_at: string
@@ -2349,6 +2386,39 @@ export type Database = {
             foreignKeyName: "learning_path_modules_learning_path_id_fkey"
             columns: ["learning_path_id"]
             isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_navigation_rules: {
+        Row: {
+          collaborator_allowed_sections: string[]
+          enabled_sections: string[]
+          learning_path_id: string
+          owner_allowed_sections: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          collaborator_allowed_sections?: string[]
+          enabled_sections?: string[]
+          learning_path_id: string
+          owner_allowed_sections?: string[]
+          updated_at?: string
+        }
+        Update: {
+          collaborator_allowed_sections?: string[]
+          enabled_sections?: string[]
+          learning_path_id?: string
+          owner_allowed_sections?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_navigation_rules_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: true
             referencedRelation: "learning_paths"
             referencedColumns: ["id"]
           },
@@ -3621,6 +3691,14 @@ export type Database = {
         Args: { _scope: string; _scope_id: string }
         Returns: number
       }
+      can_access_learning_path_section: {
+        Args: { _path_id: string; _section: string }
+        Returns: boolean
+      }
+      can_edit_learning_path_step: {
+        Args: { _path_id: string; _step: string }
+        Returns: boolean
+      }
       course_dashboard_stats: {
         Args: { _course_id: string }
         Returns: {
@@ -3676,6 +3754,10 @@ export type Database = {
         Returns: boolean
       }
       is_learning_path_owner: { Args: { _path_id: string }; Returns: boolean }
+      is_learning_path_teacher: {
+        Args: { _path_id: string; _user_id: string }
+        Returns: boolean
+      }
       match_rag_chunks: {
         Args: {
           _course_id: string

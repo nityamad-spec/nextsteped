@@ -16,8 +16,8 @@ export default function PathNavigationMatrix({ rules, steps, saving, onChange, o
     ...steps.map(step => ({ key: `step:${step.step_key}`, title: step.display_name, group: "Setup Steps" })),
   ];
   return <section className="space-y-5 py-4">
-    <div className="overflow-x-auto"><table className="w-full min-w-[430px] table-fixed text-sm">
-      <thead><tr className="border-b text-muted-foreground"><th className="w-[40%] py-3 text-left font-medium">Section</th>{labels.map(label => <th key={label} className="px-1 font-medium break-words">{label}</th>)}</tr></thead>
+    <div className="min-w-0"><table className="w-full table-fixed text-xs sm:text-sm">
+      <thead><tr className="border-b text-muted-foreground"><th className="w-[37%] py-3 text-left font-medium">Section</th>{labels.map(label => <th key={label} className="px-1 font-medium break-words">{label}</th>)}</tr></thead>
       <tbody>{rows.map((row, index) => {
         const enabled = rules.enabled_sections.includes(row.key);
         return <tr key={row.key} className="border-b"><th className="py-3 pr-2 text-left font-medium">

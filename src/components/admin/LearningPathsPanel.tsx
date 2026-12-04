@@ -14,6 +14,9 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import PathCollaborators from "@/components/teacher/PathCollaborators";
+import PathNavigationSection from "./PathNavigationSection";
 
 export default function LearningPathsPanel() {
   const query = useLearningPaths(true);
@@ -71,12 +74,15 @@ export default function LearningPathsPanel() {
           <TableCell>{data.types.find(type => type.id === path.requested_type_id)?.name ?? "—"}</TableCell>
           <TableCell><Badge variant={path.type_id ? "outline" : "secondary"}>{data.types.find(type => type.id === path.type_id)?.name ?? "Unassigned"}</Badge></TableCell>
           <TableCell className="capitalize">{path.requested_type_id && !path.type_id ? "Pending admin approval" : path.status}</TableCell><TableCell>{path.type_id ? "Ready" : "Locked"}</TableCell>
-          <TableCell className="text-right"><Button variant="outline" size="sm" onClick={() => configure(path)} aria-label={`Configure type for ${path.name}`}><Settings2 />{path.requested_type_id && !path.type_id ? "Review Request" : "Configure Type"}</Button></TableCell>
+          <TableCell className="text-right"><Button variant="outline" size="sm" onClick={() => configure(path)} aria-label={`Configure type for ${path.name}`}><Settings2 />{path.requested_type_id && !path.type_id ? "Review Request" : "Configure"}</Button></TableCell>
         </TableRow>;
       })}</TableBody>
     </Table>}
-    <Dialog open={open} onOpenChange={value => { if (!saving) setOpen(value); }}><DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
-      <DialogHeader><DialogTitle>{editing ? "Configure Learning Path Type" : "Create Learning Path"}</DialogTitle><DialogDescription>{editing?.name ?? "Assign a professor and learning path type."}</DialogDescription></DialogHeader>
+    <Dialog open={open} onOpenChange={value => { if (!saving) setOpen(value); }}><DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+      <DialogHeader><DialogTitle>{editing ? "Configure Learning Path" : "Create Learning Path"}</DialogTitle><DialogDescription>{editing?.name ?? "Assign a professor and learning path type."}</DialogDescription></DialogHeader>
+      <Tabs key={editing?.id ?? "new"} defaultValue="overview" className="min-w-0">
+      {editing && <TabsList className="grid h-auto w-full grid-cols-3"><TabsTrigger value="overview" className="whitespace-normal">Overview & Track</TabsTrigger><TabsTrigger value="collaborators" className="whitespace-normal">Collaborators</TabsTrigger><TabsTrigger value="navigation" className="whitespace-normal">Navigation Access</TabsTrigger></TabsList>}
+      <TabsContent value="overview">
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); void save(); }}>
         {editing?.requested_type_id && <p className="text-sm">Requested track: <strong>{data?.types.find(type => type.id === editing.requested_type_id)?.name ?? "Unavailable track"}</strong></p>}
         {!editing && <>
@@ -89,6 +95,9 @@ export default function LearningPathsPanel() {
         {warning && <div role="alert" className="space-y-3 border-l-4 border-warning bg-warning/10 p-4 text-sm"><div className="flex gap-2 font-medium"><AlertTriangle className="h-4 w-4 shrink-0 text-warning" />Changing type changes the professor’s setup steps.</div><p>Existing modules, units and materials are preserved. They are not automatically remapped, and previous setup work may not match the new steps. Linked course settings are unchanged.</p><div className="flex items-start gap-2"><Checkbox id="confirm-path-type" checked={confirmed} onCheckedChange={value => setConfirmed(value === true)} /><Label htmlFor="confirm-path-type">I understand and want to change this path’s type.</Label></div></div>}
         <DialogFooter><Button type="button" variant="outline" disabled={saving} onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={saving || (editing ? !typeId : !name.trim() || !teacherId) || Boolean(warning && !confirmed)}>{saving ? "Saving…" : editing?.requested_type_id && !editing.type_id ? "Approve & Confirm Type" : "Save"}</Button></DialogFooter>
       </form>
+      </TabsContent>
+      {editing && <><TabsContent value="collaborators"><PathCollaborators pathId={editing.id} ownerId={editing.created_by} /></TabsContent><TabsContent value="navigation"><PathNavigationSection key={`${editing.id}-${editing.type_id}`} pathId={editing.id} steps={orderedPathSteps(data?.steps ?? [], editing.type_id)} /></TabsContent></>}
+      </Tabs>
     </DialogContent></Dialog>
   </section>;
 }

@@ -108,8 +108,9 @@ function TeacherRedirect() {
       supabase.from("course_teachers").select("course_id").eq("teacher_id", user.id),
       supabase.from("profiles").select("needs_password_setup, active_course_id").eq("id", user.id).maybeSingle(),
       supabase.from("learning_paths").select("id").eq("created_by", user.id).limit(1),
-    ]).then(([ownedRes, collabRes, profileRes, pathsRes]) => {
-      setHasLearningPaths(Boolean(pathsRes.data?.length));
+      supabase.from("learning_path_collaborators").select("learning_path_id").eq("teacher_id", user.id).limit(1),
+    ]).then(([ownedRes, collabRes, profileRes, pathsRes, pathMembersRes]) => {
+      setHasLearningPaths(Boolean(pathsRes.data?.length || pathMembersRes.data?.length));
       const owned = ownedRes.data ?? [];
       const collab = collabRes.data ?? [];
       const collabOnly = owned.length === 0 && collab.length > 0;
@@ -345,7 +346,7 @@ const App = () => (
               <Route path="/teacher" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><TeacherRedirect /></RoleGuard></ProtectedRoute>} />
               <Route path="/teacher/onboarding" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><TeacherOnboarding /></RoleGuard></ProtectedRoute>} />
               <Route path="/teacher/courses/new" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><RequireCourseCreate><NewCoursePage /></RequireCourseCreate></RoleGuard></ProtectedRoute>} />
-              <Route path="/teacher/learning-paths/:pathId/setup" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><LearningPathSetup /></RoleGuard></ProtectedRoute>} />
+              <Route path="/teacher/learning-paths/:pathId/:section/*" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><LearningPathSetup /></RoleGuard></ProtectedRoute>} />
               <Route path="/teacher/learning-paths" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><main className="mx-auto max-w-5xl p-6 md:p-10"><LearningPathsList /></main></RoleGuard></ProtectedRoute>} />
               {/* Teacher dashboard + setup modules (all share TeacherLayout) */}
               <Route element={<ProtectedRoute><RoleGuard allow={["teacher"]}><TeacherLayout /></RoleGuard></ProtectedRoute>}>

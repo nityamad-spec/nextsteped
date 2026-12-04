@@ -20,3 +20,5 @@
 
 - Academic teacher navigation uses course_navigation_rules intersected with server-read ownership/membership; route guards and navigation share one query keyed by user and active course, while teacher_nav_permissions stores creation capabilities only. This prevents course switches and unfinished setup from bypassing course rules.
 - Missing academic navigation rows preserve full default access for assigned teachers; fetch failures deny page rendering, and all-disabled courses retain the course switcher without an unauthorized Support fallback. This avoids redirect loops and accidental access grants.
+- Standalone pathways use learning_path_collaborators and learning_path_navigation_rules independently of courses; UI and server-side module/unit writes require both setup and the role-approved step, preventing direct-API bypass and cross-course editor reuse.
+- Keep pathway portal URLs scoped by path ID; unavailable pathway-only sections remain unavailable instead of opening academic course consumers, preserving separate catalog/runtime boundaries.
