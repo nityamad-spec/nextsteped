@@ -3,7 +3,7 @@ import { buildLearningPathRequest, REQUESTABLE_PATH_TRACKS, canBeginPathSetup, n
 
 describe("admin-configured learning paths", () => {
   it("queues only requested, unconfirmed paths oldest first without altering the catalog", () => {
-    const path = (id: string, requested_type_id: string | null, type_id: string | null, created_at: string): LearningPath => ({ id, name: id, description: "", created_by: "professor", requested_type_id, type_id, created_at, updated_at: created_at, status: "draft" });
+    const path = (id: string, requested_type_id: string | null, type_id: string | null, created_at: string): LearningPath => ({ start_date: null, end_date: null, self_paced: false, enrollment_code: null, roster_enforcement: false, id, name: id, description: "", created_by: "professor", requested_type_id, type_id, created_at, updated_at: created_at, status: "draft" });
     const paths = [path("new", "research", null, "2026-12-04"), path("approved", "research", "research", "2026-12-01"), path("unrequested", null, null, "2026-12-01"), path("old", "employment", null, "2026-12-02")];
     expect(pendingLearningPathRequests(paths).map(item => item.id)).toEqual(["old", "new"]);
     expect(paths.map(item => item.id)).toEqual(["new", "approved", "unrequested", "old"]);
