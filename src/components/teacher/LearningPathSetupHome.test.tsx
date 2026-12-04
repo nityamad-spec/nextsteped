@@ -42,9 +42,9 @@ describe("path setup selection", () => {
     state.allowed = ["step:modules_and_units"]; open();
     expect(screen.queryByRole("link", { name: "Open Modules & Units" })).not.toBeInTheDocument();
   });
-  it("does not link unimplemented steps into academic editors", () => {
+  it("links all permitted steps to standalone placeholder pages", () => {
     state.allowed.push("step:lesson_plan"); open();
-    expect(screen.getAllByRole("link")).toHaveLength(1);
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/teacher/learning-paths/first/setup/modules_and_units");
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Open Lesson Plan" })).toHaveAttribute("href", "/teacher/learning-paths/first/setup/lesson_plan");
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LearningPathSetup from "./LearningPathSetup";
@@ -11,10 +11,11 @@ vi.mock("@/hooks/useLearningPathAccess", () => ({ useLearningPathAccess: () => (
   role: state.role, allowed: state.allowed, ready: true, error: state.error,
 }) }));
 vi.mock("@/components/teacher/PathCollaborators", () => ({ default: () => null }));
+vi.mock("@/components/CourseSwitcher", () => ({ default: () => null }));
 vi.mock("@/components/teacher/PathModuleStructure", () => ({ default: ({ pathId }: { pathId: string }) => { state.editor(pathId); return <input aria-label="Module title" />; } }));
 
-function open() {
-  render(<MemoryRouter initialEntries={["/teacher/learning-paths/path/setup"]}><Routes><Route path="/teacher/learning-paths/:pathId/setup" element={<LearningPathSetup />} /></Routes></MemoryRouter>);
+function open(step = "") {
+  render(<MemoryRouter initialEntries={[`/teacher/learning-paths/path/setup${step ? `/${step}` : ""}`]}><Routes><Route path="/teacher/learning-paths/:pathId/:section/*" element={<LearningPathSetup />} /><Route path="/teacher/setup" element={<div data-testid="overview" />} /></Routes></MemoryRouter>);
 }
 beforeEach(() => {
   state.editor.mockClear();
@@ -34,28 +35,30 @@ describe("professor setup gate", () => {
     expect(screen.queryByLabelText("Module title")).not.toBeInTheDocument();
     expect(state.editor).not.toHaveBeenCalled();
   });
-  it("mounts module setup after admin assignment", () => {
+  it("opens an assigned step without mounting the module editor", () => {
     state.data.paths[0].type_id = "employment";
-    open();
-    expect(screen.getByLabelText("Module title")).toBeInTheDocument();
-    expect(state.editor).toHaveBeenCalledWith("path");
+    open("modules_and_units");
+    expect(screen.getByRole("link", { name: "Finish Setup" })).toHaveAttribute("href", "/teacher/setup?tab=learning-paths&path=path");
+    expect(state.editor).not.toHaveBeenCalled();
   });
   it("never mounts setup when the path is not accessible", () => {
     state.data.paths = [];
     open();
     expect(state.editor).not.toHaveBeenCalled();
   });
-  it("allows assigned collaborators to edit when both levels are enabled", () => {
+  it("allows assigned collaborators to open permitted placeholders", () => {
     state.data.paths[0].type_id = "employment";
     state.role = "collaborator";
-    open();
-    expect(state.editor).toHaveBeenCalledWith("path");
+    open("modules_and_units");
+    fireEvent.click(screen.getByRole("link", { name: "Back to Pathway Setup" }));
+    expect(screen.getByTestId("overview")).toBeInTheDocument();
   });
   it("never mounts an admin-disabled step", () => {
     state.data.paths[0].type_id = "employment";
     state.allowed = ["setup"];
-    open();
+    open("modules_and_units");
     expect(state.editor).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Finish Setup" })).not.toBeInTheDocument();
   });
   it("never mounts setup when the parent portal section is denied", () => {
     state.data.paths[0].type_id = "employment";
@@ -68,5 +71,25 @@ describe("professor setup gate", () => {
     state.error = new Error("Unavailable");
     open();
     expect(state.editor).not.toHaveBeenCalled();
+  });
+  it("advances in configured order, skips denied steps, and finishes at the same path overview", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.steps.push(
+      { id: "lesson", step_key: "lesson_plan", display_name: "Lesson Plan", sort_order: 2 },
+      { id: "diagnostic", step_key: "diagnostic", display_name: "Diagnostic", sort_order: 3 },
+    );
+    state.allowed.push("step:diagnostic");
+    open("modules_and_units");
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", "/teacher/learning-paths/path/setup/diagnostic");
+    fireEvent.click(screen.getByRole("link", { name: "Next" }));
+    fireEvent.click(screen.getByRole("link", { name: "Finish Setup" }));
+    expect(screen.getByTestId("overview")).toBeInTheDocument();
+    expect(state.editor).not.toHaveBeenCalled();
+  });
+  it("rejects unknown setup steps even when a matching permission exists", () => {
+    state.data.paths[0].type_id = "employment";
+    state.allowed.push("step:unknown");
+    open("unknown");
+    expect(screen.queryByRole("link", { name: "Finish Setup" })).not.toBeInTheDocument();
   });
 });

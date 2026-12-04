@@ -1,10 +1,10 @@
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Lock, RefreshCw, Layers } from "lucide-react";
+import { ArrowLeft, Lock, RefreshCw } from "lucide-react";
 import { useLearningPathAccess } from "@/hooks/useLearningPathAccess";
 import { canUsePathStep, PATH_PORTAL_SECTIONS } from "@/lib/learningPathNavigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import PathModuleStructure from "@/components/teacher/PathModuleStructure";
+import PathSetupStepPage from "@/components/teacher/PathSetupStepPage";
 import PathCollaborators from "@/components/teacher/PathCollaborators";
 import Support from "./Support";
 import PathSetupCards from "@/components/teacher/PathSetupCards";
@@ -16,8 +16,15 @@ export default function LearningPathSetup() {
   const { path, steps, allowed, role } = access;
   const query = access.paths;
   const type = query.data?.types.find(item => item.id === path?.type_id);
-  const permitted = allowed.includes(section) && (!childStep || (section === "setup" && canUsePathStep(allowed, childStep)));
-  const visibleSteps = steps.filter(step => canUsePathStep(allowed, step.step_key) && (!childStep || childStep === step.step_key));
+  const visibleSteps = steps.filter(step => canUsePathStep(allowed, step.step_key));
+  const currentStep = visibleSteps.find(step => step.step_key === childStep);
+  const permitted = allowed.includes(section) && (!childStep || (section === "setup" && Boolean(currentStep)));
+  if (access.ready && !access.error && path?.type_id && role && type && section === "setup" && currentStep && permitted) {
+    const nextStep = visibleSteps[visibleSteps.indexOf(currentStep) + 1];
+    return <main className="min-h-screen bg-background text-foreground"><div className="mx-auto max-w-5xl p-6 md:p-10">
+      <PathSetupStepPage pathId={path.id} pathName={path.name} step={currentStep} nextStep={nextStep} />
+    </div></main>;
+  }
   return <main className="min-h-screen bg-background text-foreground"><div className="mx-auto max-w-5xl space-y-6 p-6 md:p-10">
     <div className="w-full max-w-xs"><CourseSwitcher /></div>
     <Button variant="ghost" asChild><Link to="/teacher/learning-paths"><ArrowLeft />Learning Paths</Link></Button>
@@ -32,7 +39,6 @@ export default function LearningPathSetup() {
         : <div className="space-y-6">
           {!visibleSteps.length && <p className="text-muted-foreground">No setup steps are enabled for your role.</p>}
           <PathSetupCards pathId={path.id} steps={visibleSteps} allSteps={steps} />
-          {visibleSteps.some(step => step.step_key === "modules_and_units") && <><h2 className="flex items-center gap-2 font-heading text-xl font-semibold"><Layers className="h-5 w-5 text-primary" />Modules & Units</h2><PathModuleStructure key={`${path.id}-${path.type_id}`} pathId={path.id} /></>}
           {role === "owner" && <details className="border-t pt-4"><summary className="cursor-pointer font-semibold">Collaborators</summary><PathCollaborators pathId={path.id} ownerId={path.created_by} /></details>}
         </div>}
     </>}

@@ -1,6 +1,9 @@
 - [x] Move company interview notes into Student Home target-role examples
 # Roadmap
 
+- [x] Replace every permitted learning-path setup step with a blank page, return link and ordered Next/Finish navigation
+- [x] Pass 23 focused tests and verify all six configured steps, Finish and mobile return navigation in the signed-in professor view without changing curriculum
+
 - [x] Remove professor setup course/path tabs and duplicate path dropdown; use only the sidebar-selected entity
 - [x] Pass 16 focused tests and verify signed-in course/path switching, reload and mobile setup without changing curriculum
 
