@@ -46,6 +46,6 @@
 
 - [x] Allow admin type changes with an explicit warning; preserve existing content
 
-- [ ] Add two-level academic-course / standalone learning-path creation with requested track
-- [ ] Show requested track in admin review and require admin type confirmation before path setup
-- [ ] Test request separation, permissions and admin confirmation; verify signed-in screens
+- [x] Add two-level academic-course / standalone learning-path creation with requested track
+- [x] Show requested track in admin review and require admin type confirmation before path setup
+- [x] Test request separation, permissions and admin confirmation; verify signed-in screens
