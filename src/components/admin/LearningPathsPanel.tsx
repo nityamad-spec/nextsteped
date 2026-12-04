@@ -36,7 +36,7 @@ export default function LearningPathsPanel() {
 
   function configure(path: LearningPath | null) {
     setEditing(path); setName(path?.name ?? ""); setDescription(path?.description ?? "");
-    setTeacherId(path?.created_by ?? ""); setTypeId(path?.type_id ?? ""); setConfirmed(false); setOpen(true);
+    setTeacherId(path?.created_by ?? ""); setTypeId(path?.type_id ?? path?.requested_type_id ?? ""); setConfirmed(false); setOpen(true);
   }
 
   async function save() {
@@ -49,7 +49,7 @@ export default function LearningPathsPanel() {
         : await supabase.from("learning_paths").insert({ name: name.trim(), description: description.trim(), created_by: teacherId, type_id: typeId || null }).select("id").single();
       if (result.error) throw result.error;
       await client.invalidateQueries({ queryKey: ["learning-paths"] });
-      setOpen(false); toast.success(editing ? "Learning path type saved" : "Learning path created");
+      setOpen(false); toast.success(editing?.requested_type_id && !editing.type_id ? "Learning path approved and type confirmed" : editing ? "Learning path type saved" : "Learning path created");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save learning path"); }
     finally { setSaving(false); }
   }
@@ -62,21 +62,23 @@ export default function LearningPathsPanel() {
       <div className="flex gap-2"><Button variant="outline" size="icon" aria-label="Refresh learning paths" onClick={() => void query.refetch()}><RefreshCw /></Button><Button onClick={() => configure(null)}><Plus /> Create Learning Path</Button></div>
     </div>
     {!data?.paths.length ? <p className="border-y py-12 text-center text-muted-foreground">No learning paths yet.</p> : <Table>
-      <TableHeader><TableRow><TableHead>Learning Path</TableHead><TableHead>Professor</TableHead><TableHead>Type</TableHead><TableHead>Status</TableHead><TableHead>Setup</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
+      <TableHeader><TableRow><TableHead>Learning Path</TableHead><TableHead>Professor</TableHead><TableHead>Requested Track</TableHead><TableHead>Confirmed Type</TableHead><TableHead>Status</TableHead><TableHead>Setup</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
       <TableBody>{data.paths.map(path => {
         const owner = profiles.data?.find(profile => profile.id === path.created_by);
         return <TableRow key={path.id}>
           <TableCell className="min-w-48"><div className="font-medium">{path.name}</div>{path.description && <p className="mt-1 max-w-sm whitespace-pre-wrap text-sm text-muted-foreground">{path.description}</p>}</TableCell>
           <TableCell><div>{owner?.name ?? "Unknown professor"}</div><div className="text-xs text-muted-foreground">{owner?.email}</div></TableCell>
+          <TableCell>{data.types.find(type => type.id === path.requested_type_id)?.name ?? "—"}</TableCell>
           <TableCell><Badge variant={path.type_id ? "outline" : "secondary"}>{data.types.find(type => type.id === path.type_id)?.name ?? "Unassigned"}</Badge></TableCell>
-          <TableCell className="capitalize">{path.status}</TableCell><TableCell>{path.type_id ? "Ready" : "Waiting for type"}</TableCell>
-          <TableCell className="text-right"><Button variant="outline" size="sm" onClick={() => configure(path)} aria-label={`Configure type for ${path.name}`}><Settings2 /> Configure Type</Button></TableCell>
+          <TableCell className="capitalize">{path.requested_type_id && !path.type_id ? "Pending admin approval" : path.status}</TableCell><TableCell>{path.type_id ? "Ready" : "Locked"}</TableCell>
+          <TableCell className="text-right"><Button variant="outline" size="sm" onClick={() => configure(path)} aria-label={`Configure type for ${path.name}`}><Settings2 />{path.requested_type_id && !path.type_id ? "Review Request" : "Configure Type"}</Button></TableCell>
         </TableRow>;
       })}</TableBody>
     </Table>}
     <Dialog open={open} onOpenChange={value => { if (!saving) setOpen(value); }}><DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
       <DialogHeader><DialogTitle>{editing ? "Configure Learning Path Type" : "Create Learning Path"}</DialogTitle><DialogDescription>{editing?.name ?? "Assign a professor and learning path type."}</DialogDescription></DialogHeader>
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); void save(); }}>
+        {editing?.requested_type_id && <p className="text-sm">Requested track: <strong>{data?.types.find(type => type.id === editing.requested_type_id)?.name ?? "Unavailable track"}</strong></p>}
         {!editing && <>
           <div className="space-y-2"><Label htmlFor="path-name">Path name</Label><Input id="path-name" required value={name} onChange={event => setName(event.target.value)} /></div>
           <div className="space-y-2"><Label htmlFor="path-description">Description</Label><Textarea id="path-description" value={description} onChange={event => setDescription(event.target.value)} /></div>
@@ -85,7 +87,7 @@ export default function LearningPathsPanel() {
         <div className="space-y-2"><Label htmlFor="path-type">Learning type</Label><Select value={typeId} onValueChange={value => { setTypeId(value); setConfirmed(false); }}><SelectTrigger id="path-type"><SelectValue placeholder="Awaiting admin assignment" /></SelectTrigger><SelectContent>{data?.types.filter(type => type.is_active || type.id === editing?.type_id).map(type => <SelectItem key={type.id} value={type.id}>{type.name}{!type.is_active && " (inactive)"}</SelectItem>)}</SelectContent></Select></div>
         {typeId && <ol className="divide-y border-y">{orderedPathSteps(data?.steps ?? [], typeId).map((step, index) => <li key={step.id} className="flex gap-3 py-3"><span className="text-sm font-medium text-primary">{index + 1}.</span><div className="min-w-0 flex-1"><div className="text-sm font-medium">{step.display_name}</div><div className="text-xs text-muted-foreground">{step.scope === "module" ? "Per module" : "Whole path"} · {step.is_required ? "Required" : "Optional"}</div></div></li>)}</ol>}
         {warning && <div role="alert" className="space-y-3 border-l-4 border-warning bg-warning/10 p-4 text-sm"><div className="flex gap-2 font-medium"><AlertTriangle className="h-4 w-4 shrink-0 text-warning" />Changing type changes the professor’s setup steps.</div><p>Existing modules, units and materials are preserved. They are not automatically remapped, and previous setup work may not match the new steps. Linked course settings are unchanged.</p><div className="flex items-start gap-2"><Checkbox id="confirm-path-type" checked={confirmed} onCheckedChange={value => setConfirmed(value === true)} /><Label htmlFor="confirm-path-type">I understand and want to change this path’s type.</Label></div></div>}
-        <DialogFooter><Button type="button" variant="outline" disabled={saving} onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={saving || (editing ? !typeId : !name.trim() || !teacherId) || Boolean(warning && !confirmed)}>{saving ? "Saving…" : "Save"}</Button></DialogFooter>
+        <DialogFooter><Button type="button" variant="outline" disabled={saving} onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={saving || (editing ? !typeId : !name.trim() || !teacherId) || Boolean(warning && !confirmed)}>{saving ? "Saving…" : editing?.requested_type_id && !editing.type_id ? "Approve & Confirm Type" : "Save"}</Button></DialogFooter>
       </form>
     </DialogContent></Dialog>
   </section>;

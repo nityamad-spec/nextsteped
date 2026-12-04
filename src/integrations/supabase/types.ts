@@ -2459,6 +2459,7 @@ export type Database = {
           description: string
           id: string
           name: string
+          requested_type_id: string | null
           status: string
           type_id: string | null
           updated_at: string
@@ -2470,6 +2471,7 @@ export type Database = {
           description?: string
           id?: string
           name: string
+          requested_type_id?: string | null
           status?: string
           type_id?: string | null
           updated_at?: string
@@ -2480,11 +2482,19 @@ export type Database = {
           description?: string
           id?: string
           name?: string
+          requested_type_id?: string | null
           status?: string
           type_id?: string | null
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "learning_paths_requested_type_id_fkey"
+            columns: ["requested_type_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_types"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "learning_paths_type_id_fkey"
             columns: ["type_id"]

@@ -4,6 +4,14 @@ export type LearningPath = Tables<"learning_paths">;
 export type LearningPathType = Tables<"learning_path_types">;
 export type LearningPathStep = Tables<"learning_path_type_steps">;
 
+export const REQUESTABLE_PATH_TRACKS = ["employment", "academic_specialization", "research"] as const;
+
+export function buildLearningPathRequest(name: string, description: string, requestedTypeId: string, userId: string, types: LearningPathType[]) {
+  const type = types.find(item => item.id === requestedTypeId && item.is_active && REQUESTABLE_PATH_TRACKS.some(code => code === item.code));
+  if (!name.trim() || !userId || !type) throw new Error("Enter a path name and select an active learning path track.");
+  return { name: name.trim(), description: description.trim(), created_by: userId, requested_type_id: type.id, type_id: null };
+}
+
 export function canBeginPathSetup(path: Pick<LearningPath, "created_by" | "type_id">, userId: string | undefined) {
   return Boolean(userId && path.created_by === userId && path.type_id);
 }

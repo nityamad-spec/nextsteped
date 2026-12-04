@@ -20,6 +20,7 @@ export function useTeacherNavPermissions() {
   const [ready, setReady] = useState(false);
   const [allowed, setAllowed] = useState<string[]>([]);
   const [canCreateCourses, setCanCreateCourses] = useState<boolean>(false);
+  const [canCreateLearningPaths, setCanCreateLearningPaths] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -27,6 +28,7 @@ export function useTeacherNavPermissions() {
       setReady(true);
       setAllowed([]);
       setCanCreateCourses(false);
+      setCanCreateLearningPaths(false);
       return;
     }
     let cancelled = false;
@@ -35,7 +37,7 @@ export function useTeacherNavPermissions() {
     (async () => {
       const { data, error } = await supabase
         .from("teacher_nav_permissions")
-        .select("allowed_paths, can_create_courses")
+        .select("allowed_paths, can_create_courses, can_create_learning_paths")
         .eq("teacher_id", user.id)
         .maybeSingle();
       if (cancelled) return;
@@ -44,6 +46,7 @@ export function useTeacherNavPermissions() {
       const merged = Array.from(new Set([...TEACHER_NAV_ALWAYS_ON, ...paths]));
       setAllowed(merged);
       setCanCreateCourses(!error && Boolean(data?.can_create_courses));
+      setCanCreateLearningPaths(!error && Boolean(data?.can_create_learning_paths));
       setLoading(false);
       setReady(true);
     })();
@@ -53,7 +56,7 @@ export function useTeacherNavPermissions() {
   const isAllowed = (path: string) => isTeacherPathAllowed(path, allowed);
   const isExactlyGranted = (path: string) => allowed.includes(path);
 
-  return { loading, ready, allowed, isAllowed, isExactlyGranted, canCreateCourses };
+  return { loading, ready, allowed, isAllowed, isExactlyGranted, canCreateCourses, canCreateLearningPaths };
 }
 
 /**

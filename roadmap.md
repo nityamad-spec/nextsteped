@@ -45,3 +45,7 @@
 - [x] Run focused automated tests and signed-in verification
 
 - [x] Allow admin type changes with an explicit warning; preserve existing content
+
+- [ ] Add two-level academic-course / standalone learning-path creation with requested track
+- [ ] Show requested track in admin review and require admin type confirmation before path setup
+- [ ] Test request separation, permissions and admin confirmation; verify signed-in screens

@@ -1,7 +1,19 @@
 import { describe, it, expect } from "vitest";
-import { canBeginPathSetup, needsTypeChangeWarning, orderedPathSteps, type LearningPathStep } from "./learningPaths";
+import { buildLearningPathRequest, REQUESTABLE_PATH_TRACKS, canBeginPathSetup, needsTypeChangeWarning, orderedPathSteps, type LearningPathStep, type LearningPathType } from "./learningPaths";
 
 describe("admin-configured learning paths", () => {
+  const types = REQUESTABLE_PATH_TRACKS.map(code => ({ id: code, code, name: code, description: "", is_active: true, sort_order: 0, created_at: "", updated_at: "" } satisfies LearningPathType));
+  it.each(["employment", "academic_specialization", "research"])("records %s as requested, never admin-confirmed", track => {
+    const request = buildLearningPathRequest("  New Path  ", "Description", track, "professor", types);
+    expect(request).toEqual({ name: "New Path", description: "Description", created_by: "professor", requested_type_id: track, type_id: null });
+    expect(canBeginPathSetup(request, "professor")).toBe(false);
+    expect(request).not.toHaveProperty("course_type");
+    expect(request).not.toHaveProperty("teacher_id");
+  });
+  it("requires a requested track and rejects inactive tracks", () => {
+    expect(() => buildLearningPathRequest("Path", "", "", "professor", types)).toThrow();
+    expect(() => buildLearningPathRequest("Path", "", "research", "professor", types.map(type => ({ ...type, is_active: false })))).toThrow();
+  });
   it("blocks professor setup until admin assigns a type", () => {
     expect(canBeginPathSetup({ created_by: "professor", type_id: null }, "professor")).toBe(false);
   });

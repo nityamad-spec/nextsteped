@@ -173,7 +173,7 @@ function TeacherRedirect() {
 }
 
 function RequireCourseCreate({ children }: { children: React.ReactNode }) {
-  const { ready, canCreateCourses } = useTeacherNavPermissions();
+  const { ready, canCreateCourses, canCreateLearningPaths } = useTeacherNavPermissions();
   if (!ready) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
@@ -182,7 +182,7 @@ function RequireCourseCreate({ children }: { children: React.ReactNode }) {
     );
   }
   const isFirstRequest = new URLSearchParams(window.location.search).get("first") === "1";
-  if (!canCreateCourses && !isFirstRequest) {
+  if (!canCreateCourses && !canCreateLearningPaths && !isFirstRequest) {
     return <Navigate to="/teacher/support?reason=course-create-restricted" replace />;
   }
   return <>{children}</>;

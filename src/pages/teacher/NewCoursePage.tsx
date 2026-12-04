@@ -11,6 +11,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApp } from "@/contexts/AppContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { useLearningPaths } from "@/hooks/useLearningPaths";
+import { useTeacherNavPermissions } from "@/hooks/useTeacherNavPermissions";
+import { buildLearningPathRequest, orderedPathSteps, REQUESTABLE_PATH_TRACKS } from "@/lib/learningPaths";
 
 import { toast } from "sonner";
 
@@ -32,6 +36,9 @@ const NewCoursePage = () => {
   const [searchParams] = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   const { setCurrentCourse } = useApp();
+  const paths = useLearningPaths();
+  const client = useQueryClient();
+  const permissions = useTeacherNavPermissions();
 
   // If this is the *first* course (no courses exist yet), allow navigation
   // back to landing only via Sign Out — otherwise show "Cancel" back to
@@ -41,7 +48,9 @@ const NewCoursePage = () => {
   const [courseName, setCourseName] = useState("");
   const [courseCode, setCourseCode] = useState("");
   const [term, setTerm] = useState("");
-  const [courseType, setCourseType] = useState<"academic" | "employment" | "">("");
+  const [courseType, setCourseType] = useState<"academic" | "learning_path" | "">("");
+  const [requestedTypeId, setRequestedTypeId] = useState("");
+  const [pathDescription, setPathDescription] = useState("");
   const [graduationYear, setGraduationYear] = useState("");
   const [learningObjective, setLearningObjective] = useState("");
   const [saving, setSaving] = useState(false);
@@ -53,13 +62,16 @@ const NewCoursePage = () => {
     if (!authLoading && !user) navigate("/", { replace: true });
   }, [authLoading, user, navigate]);
 
-  const isValid =
+  const isPath = courseType === "learning_path";
+  const allowed = permissions.ready && (isPath ? permissions.canCreateLearningPaths : permissions.canCreateCourses || isFirstCourse);
+  const selectedType = paths.data?.types.find(type => type.id === requestedTypeId && type.is_active && REQUESTABLE_PATH_TRACKS.some(code => code === type.code));
+  const isValid = allowed && (isPath ? Boolean(courseName.trim() && selectedType) : Boolean(
     courseName.trim() &&
     courseCode.trim() &&
     term &&
     courseType &&
     graduationYear &&
-    learningObjective.trim();
+    learningObjective.trim()));
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,6 +79,15 @@ const NewCoursePage = () => {
     setSaving(true);
 
     try {
+      if (isPath) {
+        const payload = buildLearningPathRequest(courseName, pathDescription, requestedTypeId, user.id, paths.data?.types ?? []);
+        const { error } = await supabase.from("learning_paths").insert(payload).select("id").single();
+        if (error) throw error;
+        await client.invalidateQueries({ queryKey: ["learning-paths"] });
+        toast.success(`Request for "${payload.name}" sent to admin`);
+        navigate("/teacher/learning-paths", { replace: true });
+        return;
+      }
       const { data, error } = await supabase
         .from("courses")
         .insert({
@@ -74,7 +95,7 @@ const NewCoursePage = () => {
           name: courseName.trim(),
           course_code: courseCode.trim(),
           term,
-          course_type: courseType || "academic",
+          course_type: "academic",
           graduation_year: [graduationYear],
           objectives: learningObjective.split("\n").filter(Boolean),
         })
@@ -114,20 +135,20 @@ const NewCoursePage = () => {
     <div className="min-h-screen bg-background px-4 py-12">
       <div className="mx-auto w-full max-w-2xl">
         {!isFirstCourse && (
-          <button
+          <Button variant="ghost"
             onClick={() => navigate("/teacher/courses/dashboard")}
             className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" /> Back to Dashboard
-          </button>
+          </Button>
         )}
 
         <div className="mb-8 text-center">
           <h1 className="font-heading text-3xl font-bold tracking-tight">
-            {isFirstCourse ? "Set up your first course" : "Add a new course"}
+            {isFirstCourse ? "Create your first course or learning path" : "Add a course or learning path"}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Send these details to an admin for approval. Course setup unlocks once your request is approved.
+            Pending admin approval
           </p>
         </div>
 
@@ -139,16 +160,37 @@ const NewCoursePage = () => {
                   <BookOpen className="h-5 w-5" />
                 </div>
                 <div>
-                  <CardTitle>Course Details</CardTitle>
-                  <CardDescription>The basics — you can refine everything later</CardDescription>
+                  <CardTitle>{isPath ? "Learning Path Details" : "Course Details"}</CardTitle>
+                  <CardDescription>{isPath ? "Standalone learning path request" : "Academic course request"}</CardDescription>
                 </div>
               </div>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleCreate} className="space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="creation-type">Course Type</Label>
+                  <Select value={courseType} onValueChange={value => { if (value === "academic" || value === "learning_path") setCourseType(value); }}>
+                    <SelectTrigger id="creation-type"><SelectValue placeholder="Select course type" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="academic" disabled={!permissions.ready || (!permissions.canCreateCourses && !isFirstCourse)}>Academic Course</SelectItem>
+                      <SelectItem value="learning_path" disabled={!permissions.ready || !permissions.canCreateLearningPaths}>Learning Path</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {permissions.ready && !permissions.canCreateLearningPaths && <p className="text-xs text-muted-foreground">Learning path creation permission has not been granted by admin.</p>}
+                </div>
+                {isPath && <div className="space-y-2">
+                  <Label htmlFor="requested-track">Learning Path Track</Label>
+                  <Select value={requestedTypeId} onValueChange={setRequestedTypeId}>
+                    <SelectTrigger id="requested-track"><SelectValue placeholder="Select requested track" /></SelectTrigger>
+                    <SelectContent>{paths.data?.types.filter(type => type.is_active && REQUESTABLE_PATH_TRACKS.some(code => code === type.code)).map(type => <SelectItem key={type.id} value={type.id}>{type.code === "employment" ? "Employment Pathway" : type.code === "research" ? "Research Track" : "Academic Specialization"}</SelectItem>)}</SelectContent>
+                  </Select>
+                  {paths.isLoading && <p className="text-sm text-muted-foreground">Loading tracks…</p>}
+                  {paths.isError && <div role="alert"><p>Could not load learning path tracks.</p><Button type="button" variant="outline" onClick={() => void paths.refetch()}>Retry</Button></div>}
+                  {paths.data && !paths.data.types.some(type => type.is_active && REQUESTABLE_PATH_TRACKS.some(code => code === type.code)) && <p role="alert">No active tracks are available.</p>}
+                </div>}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label htmlFor="course-name">Course Name</Label>
+                    <Label htmlFor="course-name">{isPath ? "Path Name" : "Course Name"}</Label>
                     <Input
                       id="course-name"
                       placeholder="e.g. Intro to Python"
@@ -157,7 +199,7 @@ const NewCoursePage = () => {
                       autoFocus
                     />
                   </div>
-                  <div className="space-y-2">
+                  {!isPath && <div className="space-y-2">
                     <Label htmlFor="course-code">Course Code</Label>
                     <Input
                       id="course-code"
@@ -165,10 +207,10 @@ const NewCoursePage = () => {
                       value={courseCode}
                       onChange={(e) => setCourseCode(e.target.value)}
                     />
-                  </div>
+                  </div>}
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                {!isPath && <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label>Semester</Label>
                     <Select value={term} onValueChange={setTerm}>
@@ -197,28 +239,11 @@ const NewCoursePage = () => {
                       </SelectContent>
                     </Select>
                   </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Course Type</Label>
-                  <Select value={courseType} onValueChange={(v) => setCourseType(v as any)}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select course type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="academic">Academic Course</SelectItem>
-                      <SelectItem value="employment">Employment Pathway</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">
-                    Employment pathway courses get a workplace-readiness diagnostic and a Soft Skills
-                    module. This cannot be changed after the course is created.
-                  </p>
-                </div>
+                </div>}
 
 
 
-                <div className="space-y-2">
+                {isPath ? <div className="space-y-2"><Label htmlFor="path-description">Description (optional)</Label><Textarea id="path-description" value={pathDescription} onChange={event => setPathDescription(event.target.value)} /></div> : <div className="space-y-2">
                   <Label htmlFor="objectives">Learning Objectives</Label>
                   <Textarea
                     id="objectives"
@@ -227,7 +252,9 @@ const NewCoursePage = () => {
                     value={learningObjective}
                     onChange={(e) => setLearningObjective(e.target.value)}
                   />
-                </div>
+                </div>}
+
+                {isPath && selectedType && <section className="space-y-2 border-y py-4"><h2 className="font-semibold">{selectedType.name} · Setup steps</h2><ol className="space-y-2">{orderedPathSteps(paths.data?.steps ?? [], selectedType.id).map((step, index) => <li key={step.id} className="flex gap-3 text-sm"><span className="text-primary">{index + 1}.</span><span>{step.display_name}</span></li>)}</ol></section>}
 
                 <div className="flex flex-col items-end gap-2 pt-2">
                   <Button type="submit" disabled={!isValid || saving} size="lg" className="gap-2">
