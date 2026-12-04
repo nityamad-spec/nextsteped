@@ -2934,6 +2934,40 @@ export type Database = {
           },
         ]
       }
+      provider_connections: {
+        Row: {
+          account_summary: Json | null
+          checked_by: string | null
+          last_checked_at: string | null
+          last_error: string | null
+          provider: string
+          secret_name: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_summary?: Json | null
+          checked_by?: string | null
+          last_checked_at?: string | null
+          last_error?: string | null
+          provider: string
+          secret_name: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_summary?: Json | null
+          checked_by?: string | null
+          last_checked_at?: string | null
+          last_error?: string | null
+          provider?: string
+          secret_name?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       rag_chunks: {
         Row: {
           chunk_index: number

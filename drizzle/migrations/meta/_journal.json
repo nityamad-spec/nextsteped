@@ -281,6 +281,13 @@
       "when": 1796399705980,
       "tag": "0039_drop_legacy_environment_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796402310976,
+      "tag": "0040_runpod_provider_connection",
+      "breakpoints": true
     }
   ]
 }
