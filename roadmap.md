@@ -1,5 +1,10 @@
-- [x] Move company interview notes into Student Home target-role examples
 # Roadmap
+
+- [x] RunPod connection: secure key, admin Test connection card, status record
+- [x] RunPod settings on external environments (hardware, image/startup, storage/idle pause, Git repo) with browser + database validation
+- [ ] Later: launching, pausing and deleting RunPod machines (not in this plan)
+
+- [x] Move company interview notes into Student Home target-role examples
 
 - [x] Replace every permitted learning-path setup step with a blank page, return link and ordered Next/Finish navigation
 - [x] Pass 23 focused tests and verify all six configured steps, Finish and mobile return navigation in the signed-in professor view without changing curriculum
