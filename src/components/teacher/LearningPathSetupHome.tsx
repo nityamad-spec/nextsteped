@@ -1,4 +1,3 @@
-import { useSearchParams } from "react-router-dom";
 import { Lock, Plus, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useLearningPaths } from "@/hooks/useLearningPaths";
@@ -7,7 +6,6 @@ import { useTeacherNavPermissions } from "@/hooks/useTeacherNavPermissions";
 import { canUsePathStep } from "@/lib/learningPathNavigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import PathSetupCards from "./PathSetupCards";
 import { useTeacherPathSelection } from "@/hooks/useTeacherPathSelection";
 
@@ -32,10 +30,10 @@ function SelectedPathSetup({ pathId }: { pathId: string }) {
 export default function LearningPathSetupHome() {
   const query = useLearningPaths();
   const { canCreateLearningPaths } = useTeacherNavPermissions();
-  const [params, setParams] = useSearchParams();
   const { pathId } = useTeacherPathSelection();
   const paths = query.data?.paths ?? [];
-  const selectedId = paths.find(path => path.id === (params.get("path") ?? pathId))?.id ?? paths[0]?.id;
+  const selectedPath = paths.find(path => path.id === pathId);
+  const selectedId = selectedPath?.id;
   return <section>
     <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
       <h1 className="font-heading text-3xl font-bold">Learning Path Setup</h1>
@@ -43,9 +41,9 @@ export default function LearningPathSetupHome() {
     </div>
     {query.isLoading ? <p className="py-8 text-muted-foreground">Loading learning paths…</p>
       : query.isError ? <div role="alert" className="space-y-3"><p>Could not load learning paths.</p><Button variant="outline" onClick={() => void query.refetch()}><RefreshCw />Retry</Button></div>
-      : !selectedId ? <p className="border-y py-8 text-muted-foreground">No learning paths assigned yet.</p>
+      : !selectedId ? <p className="border-y py-8 text-muted-foreground">{paths.length ? "Learning path not found or not assigned to you." : "No learning paths assigned yet."}</p>
       : <>
-        <div className="mb-6 w-full max-w-md"><label id="path-selector-label" className="mb-2 block text-sm font-medium">Learning path</label><Select value={selectedId} onValueChange={value => setParams(previous => { const next = new URLSearchParams(previous); next.set("tab", "learning-paths"); next.set("path", value); return next; })}><SelectTrigger aria-labelledby="path-selector-label" className="h-auto min-h-10 [&>span]:whitespace-normal [&>span]:text-left"><SelectValue /></SelectTrigger><SelectContent>{paths.map(path => <SelectItem key={path.id} value={path.id} className="whitespace-normal">{path.name}</SelectItem>)}</SelectContent></Select></div>
+        <h2 className="mb-6 font-heading text-xl font-semibold">{selectedPath?.name}</h2>
         <SelectedPathSetup key={selectedId} pathId={selectedId} />
       </>}
   </section>;
