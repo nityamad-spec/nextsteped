@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { COURSE_NAV_PATHS } from "@/lib/courseNavigation";
 import { supabase } from "@/integrations/supabase/client";
 
 // Paths always visible/reachable regardless of admin config.
@@ -37,14 +38,12 @@ export function useTeacherNavPermissions() {
     (async () => {
       const { data, error } = await supabase
         .from("teacher_nav_permissions")
-        .select("allowed_paths, can_create_courses, can_create_learning_paths")
+        .select("can_create_courses, can_create_learning_paths")
         .eq("teacher_id", user.id)
         .maybeSingle();
       if (cancelled) return;
-      // On error or missing row → most restrictive default: Support only.
-      const paths = !error && data?.allowed_paths ? (data.allowed_paths as string[]) : [];
-      const merged = Array.from(new Set([...TEACHER_NAV_ALWAYS_ON, ...paths]));
-      setAllowed(merged);
+      // Navigation is course-scoped; this hook retains creation capabilities only.
+      setAllowed([...COURSE_NAV_PATHS]);
       setCanCreateCourses(!error && Boolean(data?.can_create_courses));
       setCanCreateLearningPaths(!error && Boolean(data?.can_create_learning_paths));
       setLoading(false);

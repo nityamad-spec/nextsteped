@@ -7,8 +7,9 @@ import { AppProvider, useApp } from "@/contexts/AppContext";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { useStudentStatus } from "@/hooks/useStudentStatus";
 import { useTeacherSetupStatus } from "@/hooks/useTeacherSetupStatus";
-import { useTeacherNavPermissions, isTeacherPathAllowed } from "@/hooks/useTeacherNavPermissions";
+import { useTeacherNavPermissions } from "@/hooks/useTeacherNavPermissions";
 
+import { useCourseNavPermissions } from "@/hooks/useCourseNavPermissions";
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
 import Landing from "./pages/Landing";
@@ -188,36 +189,14 @@ function RequireCourseCreate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-/**
- * Per-route guard for teacher pages. Blocks direct URL access to routes the
- * admin has not granted, closing the URL-typing / race-window bypass that a
- * layout-level useEffect redirect cannot prevent (the child route renders and
- * fetches data before the redirect fires).
- *
- * `forceSetup` (owner with an unfinished course) keeps `/teacher/setup*`
- * reachable so a teacher cannot be stranded mid-onboarding.
- */
+/** Blocks page rendering before course-level role access has been resolved. */
 function RequireTeacherPath({ children }: { children: React.ReactNode }) {
   const location = useLocation();
-  const { ready: permReady, allowed } = useTeacherNavPermissions();
-  const { loading: setupLoading, isComplete: setupComplete, ownsAnyCourse } = useTeacherSetupStatus();
-
-  if (!permReady || setupLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="text-muted-foreground">Loading...</div>
-      </div>
-    );
-  }
-
-  const path = location.pathname;
-  const forceSetup = !setupComplete && ownsAnyCourse;
-  const isSetupPath = path === "/teacher/setup" || path.startsWith("/teacher/setup/");
-  const permitted =
-    isTeacherPathAllowed(path, allowed) || (forceSetup && isSetupPath);
-
-  if (!permitted) {
-    return <Navigate to="/teacher/support?reason=nav-restricted" replace />;
+  const { ready, isAllowed, fallback, error } = useCourseNavPermissions();
+  if (!ready) return <div className="p-6 text-muted-foreground">Loading...</div>;
+  if (!isAllowed(location.pathname)) {
+    if (fallback) return <Navigate to={fallback} replace />;
+    return <div className="p-6"><h1 className="text-xl font-semibold">Course access unavailable</h1><p className="mt-2 text-sm text-muted-foreground">{error ? "Course access could not be loaded. Please try again." : "No sections are available for your role in this course."}</p></div>;
   }
   return <>{children}</>;
 }
@@ -385,7 +364,7 @@ const App = () => (
                 <Route path="/teacher/chat" element={<RequireTeacherPath><TeacherChat /></RequireTeacherPath>} />
                 <Route path="/teacher/content-library" element={<RequireTeacherPath><ContentLibrary /></RequireTeacherPath>} />
                 <Route path="/teacher/analytics" element={<RequireTeacherPath><CourseAnalytics /></RequireTeacherPath>} />
-                <Route path="/teacher/support" element={<Support />} />
+                <Route path="/teacher/support" element={<RequireTeacherPath><Support /></RequireTeacherPath>} />
               </Route>
 
               {/* Student routes */}

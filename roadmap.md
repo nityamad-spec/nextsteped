@@ -49,3 +49,7 @@
 - [x] Add two-level academic-course / standalone learning-path creation with requested track
 - [x] Show requested track in admin review and require admin type confirmation before path setup
 - [x] Test request separation, permissions and admin confirmation; verify signed-in screens
+
+- [x] Move academic navigation to course-level owner/collaborator controls and retire teacher navigation controls
+- [x] Pass 17 focused permission/save tests and signed-in desktop/mobile admin checks; no live course settings changed
+- [ ] Live professor navigation verification — needs a professor session; role resolution and course switching covered by automated tests

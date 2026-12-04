@@ -1209,6 +1209,39 @@ export type Database = {
           },
         ]
       }
+      course_navigation_rules: {
+        Row: {
+          collaborator_allowed_sections: string[]
+          course_id: string
+          enabled_sections: string[]
+          owner_allowed_sections: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          collaborator_allowed_sections?: string[]
+          course_id: string
+          enabled_sections?: string[]
+          owner_allowed_sections?: string[]
+          updated_at?: string
+        }
+        Update: {
+          collaborator_allowed_sections?: string[]
+          course_id?: string
+          enabled_sections?: string[]
+          owner_allowed_sections?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_navigation_rules_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: true
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       course_roster_allowlist: {
         Row: {
           added_by: string | null

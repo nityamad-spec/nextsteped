@@ -19,8 +19,6 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Users, BookOpen, Plus, Trash2, ArrowUpDown, ShieldCheck } from "lucide-react";
-import { TEACHER_NAV } from "@/config/teacherNav";
-import { TEACHER_NAV_ALWAYS_ON } from "@/hooks/useTeacherNavPermissions";
 
 interface TeacherLite {
   id: string;
@@ -50,7 +48,6 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [courses, setCourses] = useState<CourseRow[]>([]);
-  const [allowedPaths, setAllowedPaths] = useState<string[]>([]);
   const [canCreateCourses, setCanCreateCourses] = useState<boolean>(false);
   const [canCreatePaths, setCanCreatePaths] = useState<boolean>(false);
   const [savingPerms, setSavingPerms] = useState(false);
@@ -77,7 +74,7 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
       const [ownedRes, collabRes, permRes, teachersRes] = await Promise.all([
         supabase.from("courses").select("id, name, course_code").eq("teacher_id", teacher.id),
         supabase.from("course_teachers").select("course_id, role, courses:course_id(id, name, course_code)").eq("teacher_id", teacher.id),
-        supabase.from("teacher_nav_permissions").select("allowed_paths, can_create_courses, can_create_learning_paths").eq("teacher_id", teacher.id).maybeSingle(),
+        supabase.from("teacher_nav_permissions").select("can_create_courses, can_create_learning_paths").eq("teacher_id", teacher.id).maybeSingle(),
         supabase.from("profiles").select("id, name, email").eq("role", "teacher").neq("id", teacher.id),
       ]);
 
@@ -103,7 +100,6 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
 
       if (cancelled) return;
       setCourses(merged);
-      setAllowedPaths(((permRes.data?.allowed_paths as string[] | undefined) ?? [...TEACHER_NAV_ALWAYS_ON]));
       setCanCreateCourses(Boolean(permRes.data?.can_create_courses));
       setCanCreatePaths(Boolean(permRes.data?.can_create_learning_paths));
 
@@ -140,22 +136,11 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
     onChanged?.();
   };
 
-  const togglePath = (path: string, checked: boolean) => {
-    setAllowedPaths((prev) => {
-      const set = new Set(prev);
-      if (checked) set.add(path); else set.delete(path);
-      // always-on
-      for (const p of TEACHER_NAV_ALWAYS_ON) set.add(p);
-      return Array.from(set);
-    });
-  };
-
   const savePermissions = async () => {
     if (!teacher || !user) return;
     setSavingPerms(true);
     const payload = {
       teacher_id: teacher.id,
-      allowed_paths: Array.from(new Set([...allowedPaths, ...TEACHER_NAV_ALWAYS_ON])),
       can_create_courses: canCreateCourses,
       can_create_learning_paths: canCreatePaths,
       updated_by: user.id,
@@ -170,7 +155,7 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
       toast({ title: "Save failed", description: error.message, variant: "destructive" });
       return;
     }
-    toast({ title: "Navigation access updated" });
+    toast({ title: "Creation permissions updated" });
   };
 
   // --- Course role/remove handlers ---
@@ -289,7 +274,7 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
           <Tabs defaultValue="courses" className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <TabsList>
               <TabsTrigger value="courses"><BookOpen className="h-4 w-4 mr-1.5" />Courses</TabsTrigger>
-              <TabsTrigger value="access"><ShieldCheck className="h-4 w-4 mr-1.5" />Navigation Access</TabsTrigger>
+              <TabsTrigger value="access"><ShieldCheck className="h-4 w-4 mr-1.5" />Creation Permissions</TabsTrigger>
             </TabsList>
 
             <TabsContent value="courses" className="flex-1 min-h-0 overflow-auto space-y-3">
@@ -358,10 +343,6 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
             </TabsContent>
 
             <TabsContent value="access" className="flex-1 min-h-0 overflow-auto space-y-3">
-              <div className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
-                Unchecked pages are hidden entirely from this teacher&apos;s sidebar and blocked from direct URL access.
-                Course Setup and Support are always visible.
-              </div>
               <div className="space-y-2">
 
                 <label
@@ -394,36 +375,11 @@ export default function TeacherProfileDialog({ teacher, open, onOpenChange, onCh
                     </div>
                   </div>
                 </label>
-                {TEACHER_NAV.map((item) => {
-                  const forced = item.alwaysVisible === true;
 
-                  const checked = forced || allowedPaths.includes(item.path);
-                  return (
-                    <label key={item.path}
-                      className="flex items-center gap-3 rounded-lg border p-3 cursor-pointer hover:bg-muted/40">
-                      <Checkbox
-                        checked={checked}
-                        disabled={forced || savingPerms}
-                        onCheckedChange={(v) => togglePath(item.path, !!v)}
-                      />
-                      <item.icon className="h-4 w-4 text-muted-foreground" />
-                      <div className="flex-1">
-                        <div className="text-sm font-medium">{item.title}</div>
-                        <div className="text-xs text-muted-foreground">{item.path}</div>
-                        {item.path === "/teacher/setup" && !forced && (
-                          <div className="text-[11px] text-muted-foreground/80 mt-1">
-                            Automatically shown while any of this teacher&apos;s courses still needs setup.
-                          </div>
-                        )}
-                      </div>
-                      {forced && <Badge variant="outline" className="text-[10px]">Always visible</Badge>}
-                    </label>
-                  );
-                })}
               </div>
               <div className="flex justify-end">
                 <Button onClick={savePermissions} disabled={savingPerms}>
-                  {savingPerms ? "Saving…" : "Save access"}
+                  {savingPerms ? "Saving…" : "Save permissions"}
                 </Button>
               </div>
             </TabsContent>

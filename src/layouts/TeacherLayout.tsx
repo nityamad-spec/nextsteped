@@ -1,71 +1,23 @@
-import { Outlet, useNavigate, useLocation } from "react-router-dom";
-import { useEffect } from "react";
+import { Outlet } from "react-router-dom";
 import { Lock } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { NavLink } from "@/components/NavLink";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTeacherSetupStatus } from "@/hooks/useTeacherSetupStatus";
-import { useTeacherNavPermissions } from "@/hooks/useTeacherNavPermissions";
+import { useCourseNavPermissions } from "@/hooks/useCourseNavPermissions";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import CourseSwitcher from "@/components/CourseSwitcher";
 import { TEACHER_NAV, type TeacherNavItem } from "@/config/teacherNav";
 
-// Routes that remain accessible regardless of setup completion. Anything
-// else inside TeacherLayout is gated until setup is fully complete.
-const ALWAYS_OPEN_PATHS = [
-  "/teacher/setup",
-  "/teacher/support",
-];
-
 const TeacherLayout = () => {
   const { currentCourse } = useApp();
-  const navigate = useNavigate();
-  const location = useLocation();
   const isMobile = useIsMobile();
-  const { loading: setupLoading, isComplete: setupComplete, ownsAnyCourse } = useTeacherSetupStatus();
-  const { ready: permReady, isAllowed } = useTeacherNavPermissions();
-
-  // Course Setup must stay reachable while the teacher owns a course whose
-  // setup isn't finished — otherwise a teacher whose admin hid Setup would be
-  // stranded on Support with a half-created course they can't finish.
-  const forceSetup = !setupComplete && ownsAnyCourse;
-  const effectiveAllowed = (path: string) =>
-    isAllowed(path) || (forceSetup && (path === "/teacher/setup" || path.startsWith("/teacher/setup/")));
-
-  // Render nav only after permissions are fetched. Support is the sole item
-  // that may render eagerly (it is unconditionally granted for every teacher).
-  // Any other nav item shown before `permReady` would leak un-granted UI.
-  const teacherNav = permReady
-    ? TEACHER_NAV.filter((item) => effectiveAllowed(item.path))
-    : TEACHER_NAV.filter((item) => item.path === "/teacher/support");
-
-  // Hard gate: if the professor lands on a non-setup route while setup is
-  // incomplete, force them back to /teacher/setup — UNLESS admin has
-  // explicitly granted that path (admin permission overrides the setup gate).
-  useEffect(() => {
-    if (setupLoading || !permReady) return;
-    if (setupComplete) return;
-    const path = location.pathname;
-    const alwaysOpen = ALWAYS_OPEN_PATHS.some((p) => path === p || path.startsWith(p + "/"));
-    if (alwaysOpen) return;
-    if (isAllowed(path)) return;
-    navigate("/teacher/setup", { replace: true });
-  }, [setupLoading, setupComplete, permReady, isAllowed, location.pathname, navigate]);
-
-  // Admin-controlled nav permissions: redirect to /teacher/support if visiting a hidden page.
-  useEffect(() => {
-    if (!permReady || setupLoading) return;
-    if (!effectiveAllowed(location.pathname)) {
-      navigate("/teacher/support", { replace: true });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permReady, setupLoading, forceSetup, isAllowed, location.pathname, navigate]);
-
-  // A nav item is locked when setup is incomplete, UNLESS it's marked
-  // alwaysUnlocked OR admin has explicitly granted it (permission overrides gate).
+  const { isComplete: setupComplete } = useTeacherSetupStatus();
+  const { ready: permReady, isAllowed } = useCourseNavPermissions();
+  const teacherNav = permReady ? TEACHER_NAV.filter((item) => isAllowed(item.path)) : [];
+  // Course access is authoritative, including when setup is incomplete.
   const isLocked = (item: TeacherNavItem) =>
     !item.alwaysUnlocked && !setupComplete && !isAllowed(item.path);
-
 
 
   if (isMobile) {
@@ -80,7 +32,7 @@ const TeacherLayout = () => {
         <main className="flex-1 overflow-auto">
           <Outlet />
         </main>
-        <nav className="flex border-t bg-card">
+        <nav className="flex overflow-x-auto border-t bg-card">
           {teacherNav.map((item) => {
             const locked = isLocked(item);
             if (locked) {

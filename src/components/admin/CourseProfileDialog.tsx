@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import CourseAnalyticsView, { type CourseLite } from "@/components/CourseAnalyticsView";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import CourseNavigationSection from "@/components/admin/CourseNavigationSection";
 import CourseCodingEnvironmentSection from "@/components/admin/CourseCodingEnvironmentSection";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -101,7 +102,7 @@ const CourseProfileDialog = ({ course, open, onOpenChange, onChanged }: Props) =
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[85vh] p-0 overflow-hidden">
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-4xl max-h-[85vh] min-w-0 p-0 overflow-hidden">
         <DialogHeader className="px-6 pt-6 pb-2">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
@@ -113,10 +114,11 @@ const CourseProfileDialog = ({ course, open, onOpenChange, onChanged }: Props) =
             </div>
           </div>
         </DialogHeader>
-        <Tabs defaultValue="overview" className="px-6">
-          <TabsList>
+        <Tabs defaultValue="overview" className="min-w-0 px-4 sm:px-6">
+          <TabsList className="h-auto flex flex-wrap justify-start">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="coding-environment">Coding Environment</TabsTrigger>
+            {courseType === "academic" && <TabsTrigger value="navigation-access">Navigation Access</TabsTrigger>}
           </TabsList>
         <TabsContent value="overview" className="mt-3">
         <ScrollArea className="h-[calc(85vh-150px)] pb-6">
@@ -199,6 +201,11 @@ const CourseProfileDialog = ({ course, open, onOpenChange, onChanged }: Props) =
             {course?.id && <CourseCodingEnvironmentSection courseId={course.id} />}
           </ScrollArea>
         </TabsContent>
+        {courseType === "academic" && <TabsContent value="navigation-access" className="mt-3">
+          <ScrollArea className="h-[calc(85vh-150px)] pb-6">
+            {course?.id && <CourseNavigationSection key={course.id} courseId={course.id} />}
+          </ScrollArea>
+        </TabsContent>}
         </Tabs>
       </DialogContent>
     </Dialog>

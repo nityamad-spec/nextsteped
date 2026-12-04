@@ -17,3 +17,6 @@
 - Keep standalone professor path setup separate from course editors; only module/unit structure is currently editable and unsupported type-defined steps remain unavailable, preventing accidental writes to a selected course.
 - Professor creation branches into academic courses or standalone learning_paths requests with requested_type_id; only admin confirmation sets type_id and unlocks setup, preserving course context and existing curriculum.
 - Admin type changes require explicit confirmation and update only type_id; existing curriculum and linked course settings must remain intact.
+
+- Academic teacher navigation uses course_navigation_rules intersected with server-read ownership/membership; route guards and navigation share one query keyed by user and active course, while teacher_nav_permissions stores creation capabilities only. This prevents course switches and unfinished setup from bypassing course rules.
+- Missing academic navigation rows preserve full default access for assigned teachers; fetch failures deny page rendering, and all-disabled courses retain the course switcher without an unauthorized Support fallback. This avoids redirect loops and accidental access grants.
