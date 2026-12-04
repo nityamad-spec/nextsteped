@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import PathCollaborators from "@/components/teacher/PathCollaborators";
 import PathNavigationSection from "./PathNavigationSection";
+import LearningPathRequestsCard from "./LearningPathRequestsCard";
 
 export default function LearningPathsPanel() {
   const query = useLearningPaths(true);
@@ -64,6 +65,7 @@ export default function LearningPathsPanel() {
       <h2 className="flex items-center gap-2 font-heading text-xl font-semibold"><Route className="h-5 w-5 text-primary" />Learning Paths <Badge variant="secondary">{data?.paths.length ?? 0}</Badge></h2>
       <div className="flex gap-2"><Button variant="outline" size="icon" aria-label="Refresh learning paths" onClick={() => void query.refetch()}><RefreshCw /></Button><Button onClick={() => configure(null)}><Plus /> Create Learning Path</Button></div>
     </div>
+    <LearningPathRequestsCard paths={data?.paths ?? []} types={data?.types ?? []} professors={profiles.data ?? []} onReview={configure} />
     {!data?.paths.length ? <p className="border-y py-12 text-center text-muted-foreground">No learning paths yet.</p> : <Table>
       <TableHeader><TableRow><TableHead>Learning Path</TableHead><TableHead>Professor</TableHead><TableHead>Requested Track</TableHead><TableHead>Confirmed Type</TableHead><TableHead>Status</TableHead><TableHead>Setup</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
       <TableBody>{data.paths.map(path => {

@@ -22,3 +22,4 @@
 - Missing academic navigation rows preserve full default access for assigned teachers; fetch failures deny page rendering, and all-disabled courses retain the course switcher without an unauthorized Support fallback. This avoids redirect loops and accidental access grants.
 - Standalone pathways use learning_path_collaborators and learning_path_navigation_rules independently of courses; UI and server-side module/unit writes require both setup and the role-approved step, preventing direct-API bypass and cross-course editor reuse.
 - Keep pathway portal URLs scoped by path ID; unavailable pathway-only sections remain unavailable instead of opening academic course consumers, preserving separate catalog/runtime boundaries.
+- Derive the learning-path requests queue from the existing catalog query and open its shared Configure dialog for review; this avoids duplicate fetching or a separate approval write path.

@@ -1,6 +1,9 @@
 - [x] Move company interview notes into Student Home target-role examples
 # Roadmap
 
+- [x] Show pending learning path requests above the Learning Paths list; open Configure for review before approval
+- [x] Test request filtering and review-only behavior; verify the admin screen without changing live paths
+
 - [x] Add learning-path types, type-specific ordered setup steps, and nullable catalog type link without changing existing course workflows
 - [x] Validate seeded profiles, relationships, constraints and admin-only configuration access; regenerate types
 

@@ -6,6 +6,11 @@ export type LearningPathStep = Tables<"learning_path_type_steps">;
 
 export const REQUESTABLE_PATH_TRACKS = ["employment", "academic_specialization", "research"] as const;
 
+export function pendingLearningPathRequests(paths: LearningPath[]) {
+  return paths.filter(path => Boolean(path.requested_type_id) && path.type_id === null)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
 export function buildLearningPathRequest(name: string, description: string, requestedTypeId: string, userId: string, types: LearningPathType[]) {
   const type = types.find(item => item.id === requestedTypeId && item.is_active && REQUESTABLE_PATH_TRACKS.some(code => code === item.code));
   if (!name.trim() || !userId || !type) throw new Error("Enter a path name and select an active learning path track.");

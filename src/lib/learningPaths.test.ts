@@ -1,7 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { buildLearningPathRequest, REQUESTABLE_PATH_TRACKS, canBeginPathSetup, needsTypeChangeWarning, orderedPathSteps, type LearningPathStep, type LearningPathType } from "./learningPaths";
+import { buildLearningPathRequest, REQUESTABLE_PATH_TRACKS, canBeginPathSetup, needsTypeChangeWarning, orderedPathSteps, pendingLearningPathRequests, type LearningPath, type LearningPathStep, type LearningPathType } from "./learningPaths";
 
 describe("admin-configured learning paths", () => {
+  it("queues only requested, unconfirmed paths oldest first without altering the catalog", () => {
+    const path = (id: string, requested_type_id: string | null, type_id: string | null, created_at: string): LearningPath => ({ id, name: id, description: "", created_by: "professor", requested_type_id, type_id, created_at, updated_at: created_at, status: "draft" });
+    const paths = [path("new", "research", null, "2026-12-04"), path("approved", "research", "research", "2026-12-01"), path("unrequested", null, null, "2026-12-01"), path("old", "employment", null, "2026-12-02")];
+    expect(pendingLearningPathRequests(paths).map(item => item.id)).toEqual(["old", "new"]);
+    expect(paths.map(item => item.id)).toEqual(["new", "approved", "unrequested", "old"]);
+  });
   const types = REQUESTABLE_PATH_TRACKS.map(code => ({ id: code, code, name: code, description: "", is_active: true, sort_order: 0, created_at: "", updated_at: "" } satisfies LearningPathType));
   it.each(["employment", "academic_specialization", "research"])("records %s as requested, never admin-confirmed", track => {
     const request = buildLearningPathRequest("  New Path  ", "Description", track, "professor", types);
