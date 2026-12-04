@@ -2,6 +2,7 @@
 
 - [x] RunPod connection: secure key, admin Test connection card, status record
 - [x] RunPod settings on external environments (hardware, image/startup, storage/idle pause, Git repo) with browser + database validation
+- [x] Move provider connections into a third Project Environments tab
 - [ ] Later: launching, pausing and deleting RunPod machines (not in this plan)
 
 - [x] Move company interview notes into Student Home target-role examples
