@@ -53,3 +53,7 @@
 - [x] Move academic navigation to course-level owner/collaborator controls and retire teacher navigation controls
 - [x] Pass 17 focused permission/save tests and signed-in desktop/mobile admin checks; no live course settings changed
 - [ ] Live professor navigation verification — needs a professor session; role resolution and course switching covered by automated tests
+
+- [ ] Add separate pathway navigation rules and collaborator membership with server-enforced setup permissions
+- [ ] Add Configure dialog tabs and professor pathway navigation/collaborator controls without opening course editors
+- [ ] Test owner/collaborator access, denial, persistence and mobile layout
