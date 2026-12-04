@@ -267,6 +267,13 @@
       "when": 1796396861740,
       "tag": "0037_learning_path_enrollment",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796396862740,
+      "tag": "0038_global_templates_configured_environments",
+      "breakpoints": true
     }
   ]
 }

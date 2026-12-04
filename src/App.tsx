@@ -55,6 +55,7 @@ import Unsubscribe from "./pages/Unsubscribe";
 import AdminLayout from "./layouts/AdminLayout";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminCourses from "./pages/admin/AdminCourses";
+import ProjectEnvironments from "./pages/admin/ProjectEnvironments";
 import AdminStudents from "./pages/admin/AdminStudents";
 import AdminTeachers from "./pages/admin/AdminTeachers";
 import AdminSetupDebug from "./pages/admin/AdminSetupDebug";
@@ -394,6 +395,7 @@ const App = () => (
                 <Route index element={<AdminDashboard />} />
                 <Route path="dashboard" element={<AdminDashboard />} />
                 <Route path="courses" element={<AdminCourses />} />
+                <Route path="project-environments" element={<ProjectEnvironments />} />
                 <Route path="students" element={<AdminStudents />} />
                 <Route path="teachers" element={<AdminTeachers />} />
                 <Route path="setup-debug" element={<AdminSetupDebug />} />

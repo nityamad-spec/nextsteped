@@ -1,5 +1,5 @@
 import { Outlet } from "react-router-dom";
-import { Shield, LayoutDashboard, BookOpen, GraduationCap, Users, Bug, GitBranch, Activity } from "lucide-react";
+import { Shield, LayoutDashboard, BookOpen, GraduationCap, Users, Bug, GitBranch, Activity, Server } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -18,6 +18,7 @@ import { NavLink } from "@/components/NavLink";
 const navItems = [
   { title: "Dashboard", url: "/admin/dashboard", icon: LayoutDashboard },
   { title: "Courses and Learning Paths", url: "/admin/courses", icon: BookOpen },
+  { title: "Project Environments", url: "/admin/project-environments", icon: Server },
   { title: "Students", url: "/admin/students", icon: GraduationCap },
   { title: "Teachers", url: "/admin/teachers", icon: Users },
   { title: "Setup Debug", url: "/admin/setup-debug", icon: Bug },

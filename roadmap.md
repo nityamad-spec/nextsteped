@@ -73,3 +73,9 @@
 - [x] Add Configure dialog tabs and professor pathway navigation/collaborator controls without opening course editors
 - [x] Test owner/collaborator access, denial, persistence and mobile layout — 30 tests and temporary-account browser checks passed; test data removed
 - [x] Correct approved rollback-only permission fixture and rerun pathway schema migration
+
+# Project Environment Integration
+- [x] Add global templates and unified template-derived environments, with scoped access and external uniqueness.
+- [x] Add admin catalog and course/module configuration; update course dialog and capstone bindings.
+- [x] Verify rules and signed-in admin workflows, then commit.
+- [x] Update approved screen-test mocks and ResizeObserver setup, then rerun affected tests.
