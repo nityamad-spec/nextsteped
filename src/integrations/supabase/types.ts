@@ -2424,6 +2424,48 @@ export type Database = {
           },
         ]
       }
+      learning_path_roster: {
+        Row: {
+          added_by: string | null
+          created_at: string
+          email: string
+          full_name: string | null
+          id: string
+          learning_path_id: string
+          source: string
+          university: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          added_by?: string | null
+          created_at?: string
+          email: string
+          full_name?: string | null
+          id?: string
+          learning_path_id: string
+          source?: string
+          university?: string | null
+        }
+        Update: {
+          added_by?: string | null
+          created_at?: string
+          email?: string
+          full_name?: string | null
+          id?: string
+          learning_path_id?: string
+          source?: string
+          university?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_roster_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learning_path_setup_progress: {
         Row: {
           completed_at: string | null
@@ -2560,9 +2602,14 @@ export type Database = {
           created_at: string
           created_by: string
           description: string
+          end_date: string | null
+          enrollment_code: string | null
           id: string
           name: string
           requested_type_id: string | null
+          roster_enforcement: boolean
+          self_paced: boolean
+          start_date: string | null
           status: string
           type_id: string | null
           updated_at: string
@@ -2572,9 +2619,14 @@ export type Database = {
           created_at?: string
           created_by: string
           description?: string
+          end_date?: string | null
+          enrollment_code?: string | null
           id?: string
           name: string
           requested_type_id?: string | null
+          roster_enforcement?: boolean
+          self_paced?: boolean
+          start_date?: string | null
           status?: string
           type_id?: string | null
           updated_at?: string
@@ -2583,9 +2635,14 @@ export type Database = {
           created_at?: string
           created_by?: string
           description?: string
+          end_date?: string | null
+          enrollment_code?: string | null
           id?: string
           name?: string
           requested_type_id?: string | null
+          roster_enforcement?: boolean
+          self_paced?: boolean
+          start_date?: string | null
           status?: string
           type_id?: string | null
           updated_at?: string
@@ -3825,6 +3882,16 @@ export type Database = {
           _project_id: string
         }
         Returns: string
+      }
+      save_learning_path_enrollment: {
+        Args: {
+          _end: string
+          _enforce: boolean
+          _path_id: string
+          _self_paced: boolean
+          _start: string
+        }
+        Returns: undefined
       }
       teacher_can_view_student: {
         Args: { _student_id: string; _teacher_id: string }

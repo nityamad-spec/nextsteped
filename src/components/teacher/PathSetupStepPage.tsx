@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { LearningPathStep } from "@/lib/learningPaths";
+import PathEnrollmentSettings from "./PathEnrollmentSettings";
 
 export default function PathSetupStepPage({ pathId, pathName, step, nextStep }: {
   pathId: string;
@@ -18,7 +19,7 @@ export default function PathSetupStepPage({ pathId, pathName, step, nextStep }: 
         <h1 className="font-heading text-2xl font-semibold md:text-3xl">{step.display_name}</h1>
       </div>
     </header>
-    <div className="min-h-64 flex-1" />
+    <div className="min-h-64 flex-1">{step.step_key === "enrollment" && <PathEnrollmentSettings pathId={pathId} />}</div>
     <footer className="flex justify-end border-t pt-6">
       <Button asChild><Link to={nextStep ? `/teacher/learning-paths/${pathId}/setup/${nextStep.step_key}` : overview}>
         {nextStep ? <>Next<ArrowRight /></> : <>Finish Setup<Check /></>}
