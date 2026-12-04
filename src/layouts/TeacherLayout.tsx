@@ -1,5 +1,5 @@
-import { Outlet } from "react-router-dom";
-import { Lock } from "lucide-react";
+import { Outlet, useLocation } from "react-router-dom";
+import { Lock, Route } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { NavLink } from "@/components/NavLink";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -8,8 +8,11 @@ import { useCourseNavPermissions } from "@/hooks/useCourseNavPermissions";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import CourseSwitcher from "@/components/CourseSwitcher";
 import { TEACHER_NAV, type TeacherNavItem } from "@/config/teacherNav";
+import { useTeacherPathSelection } from "@/hooks/useTeacherPathSelection";
+import { useLearningPathAccess } from "@/hooks/useLearningPathAccess";
+import { PATH_PORTAL_SECTIONS } from "@/lib/learningPathNavigation";
 
-const TeacherLayout = () => {
+const CourseTeacherLayout = () => {
   const { currentCourse } = useApp();
   const isMobile = useIsMobile();
   const { isComplete: setupComplete } = useTeacherSetupStatus();
@@ -122,4 +125,24 @@ const TeacherLayout = () => {
   );
 };
 
-export default TeacherLayout;
+function PathTeacherLayout({ pathId }: { pathId: string | null }) {
+  const access = useLearningPathAccess(pathId ?? undefined);
+  const isMobile = useIsMobile();
+  const location = useLocation();
+  const navigation = access.ready && !access.error && pathId ? PATH_PORTAL_SECTIONS.filter(item => access.allowed.includes(item.key)) : [];
+  const links = navigation.map(item => <NavLink key={item.key}
+    to={item.key === "setup" ? `/teacher/setup?tab=learning-paths&path=${pathId}` : `/teacher/learning-paths/${pathId}/${item.key}`}
+    className={isMobile ? "flex shrink-0 items-center gap-2 px-3 py-3 text-xs text-muted-foreground" : "flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent"}
+    activeClassName="bg-sidebar-accent text-primary font-medium"><Route className="h-4 w-4 shrink-0" />{item.title}</NavLink>);
+  const brand = <div><h1 className="font-heading text-xl font-bold">Next<span className="text-primary">Step</span></h1><p className="mt-0.5 text-xs text-muted-foreground">Professor View</p></div>;
+  return <div className={isMobile ? "flex min-h-screen flex-col bg-background" : "flex min-h-screen bg-background"}>
+    {isMobile ? <header className="space-y-3 border-b p-4">{brand}<CourseSwitcher /></header> : <aside className="flex w-60 shrink-0 flex-col border-r bg-sidebar"><div className="space-y-3 border-b p-4">{brand}<CourseSwitcher /></div><nav aria-label="Learning path navigation" className="flex-1 space-y-1 p-3">{links}</nav></aside>}
+    <main key={location.pathname} className="min-w-0 flex-1 overflow-auto"><Outlet /></main>
+    {isMobile && <nav aria-label="Learning path navigation" className="flex overflow-x-auto border-t bg-card">{links}</nav>}
+  </div>;
+}
+
+export default function TeacherLayout() {
+  const { pathId, pathMode } = useTeacherPathSelection();
+  return pathMode ? <PathTeacherLayout pathId={pathId} /> : <CourseTeacherLayout />;
+}

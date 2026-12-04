@@ -24,3 +24,4 @@
 - Keep pathway portal URLs scoped by path ID; unavailable pathway-only sections remain unavailable instead of opening academic course consumers, preserving separate catalog/runtime boundaries.
 - Derive the learning-path requests queue from the existing catalog query and open its shared Configure dialog for review; this avoids duplicate fetching or a separate approval write path.
 - Reuse PathSetupCards for the professor pathway overview and path-scoped setup page; select paths through a URL query parameter without changing academic course context, and show availability rather than inventing completion status.
+- Use one tagged professor switcher list for course and standalone-path assignments; URLs select paths with user-scoped remembered IDs, never writing path IDs into course context, and path navigation reads only path access rules — this preserves curriculum and permission isolation while switching.

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import PathSetupCards from "./PathSetupCards";
+import { useTeacherPathSelection } from "@/hooks/useTeacherPathSelection";
 
 function SelectedPathSetup({ pathId }: { pathId: string }) {
   const access = useLearningPathAccess(pathId);
@@ -32,8 +33,9 @@ export default function LearningPathSetupHome() {
   const query = useLearningPaths();
   const { canCreateLearningPaths } = useTeacherNavPermissions();
   const [params, setParams] = useSearchParams();
+  const { pathId } = useTeacherPathSelection();
   const paths = query.data?.paths ?? [];
-  const selectedId = paths.find(path => path.id === params.get("path"))?.id ?? paths[0]?.id;
+  const selectedId = paths.find(path => path.id === (params.get("path") ?? pathId))?.id ?? paths[0]?.id;
   return <section>
     <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
       <h1 className="font-heading text-3xl font-bold">Learning Path Setup</h1>

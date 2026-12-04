@@ -193,6 +193,14 @@ function RequireCourseCreate({ children }: { children: React.ReactNode }) {
 /** Blocks page rendering before course-level role access has been resolved. */
 function RequireTeacherPath({ children }: { children: React.ReactNode }) {
   const location = useLocation();
+  // The standalone overview enforces path membership/type/step access itself.
+  // Academic course permissions must not block access to a separate catalog.
+  if (location.pathname === "/teacher/setup" && new URLSearchParams(location.search).get("tab") === "learning-paths") return <>{children}</>;
+  return <RequireAcademicTeacherPath>{children}</RequireAcademicTeacherPath>;
+}
+
+function RequireAcademicTeacherPath({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
   const { ready, isAllowed, fallback, error } = useCourseNavPermissions();
   if (!ready) return <div className="p-6 text-muted-foreground">Loading...</div>;
   if (!isAllowed(location.pathname)) {

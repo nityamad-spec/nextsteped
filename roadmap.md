@@ -1,6 +1,9 @@
 - [x] Move company interview notes into Student Home target-role examples
 # Roadmap
 
+- [x] Add one professor dropdown for assigned courses and standalone learning paths, preserving separate context and permissions
+- [x] Pass 29 focused tests; verify signed-in path selection, reload, module navigation, course return and mobile layout without changing live curriculum
+
 - [x] Match professor Learning Paths setup to the course step-card format with the confirmed top dropdown
 - [x] Pass 17 focused tests and verify the signed-in teacher dropdown, module editor and mobile layout without changing live curriculum
 

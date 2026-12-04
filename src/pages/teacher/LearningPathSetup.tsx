@@ -8,6 +8,7 @@ import PathModuleStructure from "@/components/teacher/PathModuleStructure";
 import PathCollaborators from "@/components/teacher/PathCollaborators";
 import Support from "./Support";
 import PathSetupCards from "@/components/teacher/PathSetupCards";
+import CourseSwitcher from "@/components/CourseSwitcher";
 
 export default function LearningPathSetup() {
   const { pathId, section = "setup", "*": childStep } = useParams();
@@ -18,6 +19,7 @@ export default function LearningPathSetup() {
   const permitted = allowed.includes(section) && (!childStep || (section === "setup" && canUsePathStep(allowed, childStep)));
   const visibleSteps = steps.filter(step => canUsePathStep(allowed, step.step_key) && (!childStep || childStep === step.step_key));
   return <main className="min-h-screen bg-background text-foreground"><div className="mx-auto max-w-5xl space-y-6 p-6 md:p-10">
+    <div className="w-full max-w-xs"><CourseSwitcher /></div>
     <Button variant="ghost" asChild><Link to="/teacher/learning-paths"><ArrowLeft />Learning Paths</Link></Button>
     {!access.ready ? <p>Loading learning path…</p> : access.error ? <div role="alert"><p>Could not load this learning path’s access.</p><Button variant="outline" onClick={access.retry}><RefreshCw />Retry</Button></div> : !path || !role ? <h1 className="text-xl font-semibold">Learning path not found or not assigned to you.</h1> : <>
       <header className="space-y-3 border-b pb-6"><h1 className="font-heading text-3xl font-bold">{path.name}</h1>{path.description && <p className="whitespace-pre-wrap text-muted-foreground">{path.description}</p>}{type && <Badge variant="outline">{type.name}</Badge>}</header>
