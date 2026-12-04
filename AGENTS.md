@@ -23,3 +23,4 @@
 - Standalone pathways use learning_path_collaborators and learning_path_navigation_rules independently of courses; UI and server-side module/unit writes require both setup and the role-approved step, preventing direct-API bypass and cross-course editor reuse.
 - Keep pathway portal URLs scoped by path ID; unavailable pathway-only sections remain unavailable instead of opening academic course consumers, preserving separate catalog/runtime boundaries.
 - Derive the learning-path requests queue from the existing catalog query and open its shared Configure dialog for review; this avoids duplicate fetching or a separate approval write path.
+- Reuse PathSetupCards for the professor pathway overview and path-scoped setup page; select paths through a URL query parameter without changing academic course context, and show availability rather than inventing completion status.

@@ -1,6 +1,9 @@
 - [x] Move company interview notes into Student Home target-role examples
 # Roadmap
 
+- [x] Match professor Learning Paths setup to the course step-card format with the confirmed top dropdown
+- [x] Pass 17 focused tests and verify the signed-in teacher dropdown, module editor and mobile layout without changing live curriculum
+
 - [x] Show pending learning path requests above the Learning Paths list; open Configure for review before approval
 - [x] Test request filtering and review-only behavior; verify the admin screen without changing live paths
 

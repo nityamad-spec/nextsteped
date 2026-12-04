@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import PathModuleStructure from "@/components/teacher/PathModuleStructure";
 import PathCollaborators from "@/components/teacher/PathCollaborators";
 import Support from "./Support";
+import PathSetupCards from "@/components/teacher/PathSetupCards";
 
 export default function LearningPathSetup() {
   const { pathId, section = "setup", "*": childStep } = useParams();
@@ -28,7 +29,7 @@ export default function LearningPathSetup() {
         : !type || !steps.length ? <p role="alert">No setup steps are available for the assigned type. Contact your administrator.</p>
         : <div className="space-y-6">
           {!visibleSteps.length && <p className="text-muted-foreground">No setup steps are enabled for your role.</p>}
-          <ol className="divide-y border-y">{visibleSteps.map(step => <li key={step.id} className="flex flex-wrap items-center gap-4 py-4"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium">{steps.indexOf(step) + 1}</span><div className="min-w-0 flex-1"><h2 className="font-semibold">{step.display_name}</h2><p className="text-xs text-muted-foreground">{step.scope === "module" ? "Per module" : "Whole path"} · {step.is_required ? "Required" : "Optional"}</p></div><Badge variant={step.step_key === "modules_and_units" ? "outline" : "secondary"}>{step.step_key === "modules_and_units" ? "Available" : "Not yet available"}</Badge></li>)}</ol>
+          <PathSetupCards pathId={path.id} steps={visibleSteps} allSteps={steps} />
           {visibleSteps.some(step => step.step_key === "modules_and_units") && <><h2 className="flex items-center gap-2 font-heading text-xl font-semibold"><Layers className="h-5 w-5 text-primary" />Modules & Units</h2><PathModuleStructure key={`${path.id}-${path.type_id}`} pathId={path.id} /></>}
           {role === "owner" && <details className="border-t pt-4"><summary className="cursor-pointer font-semibold">Collaborators</summary><PathCollaborators pathId={path.id} ownerId={path.created_by} /></details>}
         </div>}
