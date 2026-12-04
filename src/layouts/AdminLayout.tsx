@@ -17,7 +17,7 @@ import { NavLink } from "@/components/NavLink";
 
 const navItems = [
   { title: "Dashboard", url: "/admin/dashboard", icon: LayoutDashboard },
-  { title: "Courses", url: "/admin/courses", icon: BookOpen },
+  { title: "Courses and Learning Paths", url: "/admin/courses", icon: BookOpen },
   { title: "Students", url: "/admin/students", icon: GraduationCap },
   { title: "Teachers", url: "/admin/teachers", icon: Users },
   { title: "Setup Debug", url: "/admin/setup-debug", icon: Bug },
@@ -38,10 +38,10 @@ function AdminSidebar() {
             <SidebarMenu>
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild>
+                  <SidebarMenuButton asChild className={item.url === "/admin/courses" && !collapsed ? "h-auto min-h-8" : undefined}>
                     <NavLink to={item.url} end className="hover:bg-muted/50" activeClassName="bg-muted text-primary font-medium">
                       <item.icon className="mr-2 h-4 w-4" />
-                      {!collapsed && <span>{item.title}</span>}
+                      {!collapsed && <span className="whitespace-normal">{item.title}</span>}
                     </NavLink>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
