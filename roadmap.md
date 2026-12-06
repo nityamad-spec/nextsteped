@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Add local-only global template preview modal, simulated controls and template configuration tabs
+- [x] Pass 14 focused tests and signed-in preview checks for all six templates at desktop, tablet and mobile sizes without changing saved environments
+
 - [x] RunPod connection: secure key, admin Test connection card, status record
 - [x] RunPod settings on external environments (hardware, image/startup, storage/idle pause, Git repo) with browser + database validation
 - [x] Move provider connections into a third Project Environments tab
