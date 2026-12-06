@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { judge0ConnectionSettings, probeJudge0 } from '../../supabase/functions/_shared/judge0Connection';
+
+// The edge runtime provides AbortSignal.timeout; jsdom does not.
+beforeEach(() => vi.stubGlobal('AbortSignal', { timeout: () => new AbortController().signal }));
+afterEach(() => vi.unstubAllGlobals());
 
 describe('Judge0 provider connection', () => {
   it('uses existing RapidAPI authentication headers', () => {
