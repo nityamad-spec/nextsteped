@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Add Judge0 to Provider Connections with an admin-only handshake using existing credentials
+- [ ] Verify Judge0 handshake tests and signed-in connection status persistence without submitting code — awaiting approval to adapt four tests to the test browser's missing AbortSignal.timeout support; live connection remains unverified
+
 - [x] Add local-only global template preview modal, simulated controls and template configuration tabs
 - [x] Pass 14 focused tests and signed-in preview checks for all six templates at desktop, tablet and mobile sizes without changing saved environments
 
