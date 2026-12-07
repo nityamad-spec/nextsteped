@@ -40,14 +40,16 @@ export default function TemplatePreviewDialog({ template, onClose }: { template:
     ['Startup commands', 'Configured per environment'],
   ];
 
+  const fullscreenPad = fullscreen ? 'md:px-[10%] lg:px-[12%]' : '';
+
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className={fullscreen ? 'flex h-[100dvh] w-screen max-w-none max-h-none flex-col overflow-y-auto rounded-none p-4 sm:rounded-none sm:p-6' : 'max-w-4xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6'}>
-      <DialogHeader className="relative pr-16 text-left">
+      <DialogHeader className={`relative pr-16 text-left ${fullscreenPad}`}>
         <Button type="button" variant="ghost" size="icon" className="absolute right-6 -top-1 h-8 w-8" aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={() => setFullscreen(v => !v)}>{fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</Button>
         <DialogTitle className="flex items-center gap-2 min-w-0"><Server className="h-5 w-5 shrink-0 text-primary" /><span className="break-words min-w-0">{template.title} — Preview</span></DialogTitle>
         <DialogDescription className="sr-only">{template.title} environment preview</DialogDescription>
       </DialogHeader>
-      {isNotebook ? (fullscreen ? <div className="w-full md:px-[10%] lg:px-[12%]"><PythonNotebookPreview /></div> : <PythonNotebookPreview />) : <>
+      {isNotebook ? (fullscreen ? <div className={`w-full ${fullscreenPad}`}><PythonNotebookPreview /></div> : <PythonNotebookPreview />) : <>
       <div className="flex flex-wrap items-center gap-2 border-b pb-4">
         <Badge variant="outline" className="capitalize">{template.category}</Badge>
         <Badge variant="secondary" className="break-all">{provider}</Badge>
