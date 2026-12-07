@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAcademicDashboard, masteryBand, masteryBreakdown, type DashboardRawData } from "./academicDashboard";
+import { buildAcademicDashboard, codingMasteryBreakdown, masteryBand, masteryBreakdown, type DashboardRawData } from "./academicDashboard";
 
 const NOW = new Date("2026-12-07T12:00:00Z").getTime();
 const RECENT = "2026-12-06T12:00:00Z";
@@ -15,6 +15,36 @@ function raw(overrides: Partial<DashboardRawData> = {}): DashboardRawData {
 }
 
 describe("academic course dashboard metrics", () => {
+  it("classifies coding students into four tiers using their best test accuracy, not pace-weighted scores", () => {
+    const ids = ["beginner", "developing", "proficient", "expert", "unassessed"];
+    const model = buildAcademicDashboard(raw({
+      enrollments: ids.map((student_id) => ({ student_id, section: "A", suspended_at: null })),
+      exercises: [{ id: "e1", title: "Loops", week_number: 2, published: true }],
+      attempts: ids.slice(0, 4).flatMap((student_id, index) => [
+        { student_id, exercise_id: "e1", passed: false, cases_passed: index + 1, cases_total: 4, score: 10, created_at: OLD },
+        { student_id, exercise_id: "e1", passed: false, cases_passed: 0, cases_total: 4, score: 99, created_at: RECENT },
+      ]),
+    }));
+    const rows = codingMasteryBreakdown(model.coding.students, ["e1"]);
+    ids.forEach((id, index) => expect(rows.find((row) => row.student.id === id)).toMatchObject({ score: index === 4 ? null : (index + 1) / 4, band: index === 4 ? null : id }));
+    expect(model.coding.units[0].problems[0]).toMatchObject({ average: 0.625, assessedCount: 4 });
+  });
+
+  it("averages attempted coding problems once per student and separates missing test results and other sections", () => {
+    const model = buildAcademicDashboard(raw({
+      enrollments: [{ student_id: "s1", section: "A", suspended_at: null }, { student_id: "s2", section: "B", suspended_at: null }],
+      exercises: ["e1", "e2", "e3"].map((id) => ({ id, title: id, week_number: 2, published: true })),
+      attempts: [
+        { student_id: "s1", exercise_id: "e1", passed: false, cases_passed: 1, cases_total: 4, score: 90, created_at: RECENT },
+        { student_id: "s1", exercise_id: "e2", passed: true, cases_passed: 4, cases_total: 4, score: 90, created_at: RECENT },
+        { student_id: "s1", exercise_id: "e3", passed: false, cases_passed: null, cases_total: 0, score: 90, created_at: RECENT },
+        { student_id: "s2", exercise_id: "e1", passed: true, cases_passed: 4, cases_total: 4, score: 100, created_at: RECENT },
+      ],
+    }), "A");
+    expect(codingMasteryBreakdown(model.coding.students, ["e1", "e2", "e3"])[0]).toMatchObject({ score: 0.625, band: "proficient", assessedCount: 2, totalConcepts: 3 });
+    expect(model.coding.averageMastery).toBe(0.625);
+    expect(model.coding.units[0].problems[2].average).toBeNull();
+  });
   it.each([[0.25, "beginner"], [0.5, "developing"], [0.75, "proficient"], [0.76, "expert"]] as const)("classifies mastery %s as %s at the platform boundaries", (score, band) => {
     expect(masteryBand(score)).toBe(band);
   });

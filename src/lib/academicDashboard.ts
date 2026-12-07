@@ -35,7 +35,7 @@ export interface CodingStudent {
   solved: number;
   solveRate: number | null;
   averageAttempts: number | null;
-  exercises: { id: string; title: string; weekNumber: number; attempts: number; solved: boolean; bestScore: number | null; bestCasesPassed: number; casesTotal: number | null; lastSubmittedAt: string | null }[];
+  exercises: { id: string; title: string; weekNumber: number; attempts: number; solved: boolean; bestScore: number | null; bestTestAccuracy: number | null; bestCasesPassed: number; casesTotal: number | null; lastSubmittedAt: string | null }[];
 }
 
 export interface AcademicDashboardModel {
@@ -53,7 +53,8 @@ export interface AcademicDashboardModel {
     problemsSolved: number;
     solveRate: number | null;
     averageAttempts: number | null;
-    units: { id: string; label: string; attempted: number; solved: number; passRate: number | null }[];
+    averageMastery: number | null;
+    units: { id: string; label: string; attempted: number; solved: number; passRate: number | null; average: number | null; problems: { id: string; name: string; average: number | null; assessedCount: number }[] }[];
     students: CodingStudent[];
   };
 }
@@ -72,6 +73,15 @@ export function masteryBreakdown(students: TheoryStudent[], conceptIds: string[]
   const ids = new Set(conceptIds);
   return students.map((student) => {
     const scores = student.concepts.filter((concept) => ids.has(concept.id)).flatMap((concept) => concept.score === null ? [] : [concept.score]);
+    const score = average(scores);
+    return { student, score, band: score === null ? null : masteryBand(score), assessedCount: scores.length, totalConcepts: ids.size };
+  });
+}
+
+export function codingMasteryBreakdown(students: CodingStudent[], exerciseIds: string[]) {
+  const ids = new Set(exerciseIds);
+  return students.map((student) => {
+    const scores = student.exercises.filter((exercise) => ids.has(exercise.id)).flatMap((exercise) => exercise.bestTestAccuracy === null ? [] : [exercise.bestTestAccuracy]);
     const score = average(scores);
     return { student, score, band: score === null ? null : masteryBand(score), assessedCount: scores.length, totalConcepts: ids.size };
   });
@@ -208,23 +218,30 @@ export function buildAcademicDashboard(raw: DashboardRawData, section = "all", n
     const studentAttempts = relevantAttempts.filter((attempt) => attempt.student_id === studentId);
     const exerciseIds = [...new Set(studentAttempts.map((attempt) => attempt.exercise_id))];
     const solved = exerciseIds.filter((exerciseId) => solvedPairs.has(`${studentId}:${exerciseId}`)).length;
-    const exercises = exerciseIds.map((exerciseId) => {
-      const exercise = exerciseById.get(exerciseId)!;
+    const exercises = exerciseIds.flatMap((exerciseId) => {
+      const exercise = exerciseById.get(exerciseId);
+      if (!exercise) return [];
       const attempts = (attemptGroups.get(`${studentId}:${exerciseId}`) ?? []).slice().sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? ""));
       const bestCasesPassed = Math.max(0, ...attempts.map((attempt) => attempt.cases_passed ?? 0));
-      const exerciseScores = attempts.flatMap((attempt) => numeric(attempt.score) === null ? [] : [numeric(attempt.score)!]);
+      const exerciseScores = attempts.flatMap((attempt) => { const score = numeric(attempt.score); return score === null ? [] : [score]; });
       const bestScore = exerciseScores.length ? Math.max(...exerciseScores) : null;
-      return {
+      const accuracies = attempts.flatMap((attempt) => {
+        const total = numeric(attempt.cases_total);
+        const passed = numeric(attempt.cases_passed);
+        return total !== null && total > 0 && passed !== null ? [Math.max(0, Math.min(1, passed / total))] : [];
+      });
+      return [{
         id: exerciseId,
         title: exercise.title,
         weekNumber: exercise.week_number,
         attempts: attempts.length,
         solved: solvedPairs.has(`${studentId}:${exerciseId}`),
         bestScore,
+        bestTestAccuracy: accuracies.length ? Math.max(...accuracies) : null,
         bestCasesPassed,
         casesTotal: attempts.reduce<number | null>((latest, attempt) => attempt.cases_total ?? latest, null),
         lastSubmittedAt: attempts[attempts.length - 1]?.created_at ?? null,
-      };
+      }];
     }).sort((a, b) => a.weekNumber - b.weekNumber || a.title.localeCompare(b.title));
     return {
       id: studentId,
@@ -249,6 +266,12 @@ export function buildAcademicDashboard(raw: DashboardRawData, section = "all", n
       attempted: keys.length,
       solved,
       passRate: keys.length ? solved / keys.length : null,
+      average: average(codingMasteryBreakdown(codingStudents, exercises.map((exercise) => exercise.id)).flatMap((row) => row.score === null ? [] : [row.score])),
+      problems: exercises.map((exercise) => {
+        const rows = codingMasteryBreakdown(codingStudents, [exercise.id]);
+        const scores = rows.flatMap((row) => row.score === null ? [] : [row.score]);
+        return { id: exercise.id, name: exercise.title, average: average(scores), assessedCount: scores.length };
+      }),
     };
   });
 
@@ -279,6 +302,7 @@ export function buildAcademicDashboard(raw: DashboardRawData, section = "all", n
       problemsSolved: solvedPairs.size,
       solveRate: attemptGroups.size ? solvedPairs.size / attemptGroups.size : null,
       averageAttempts: attemptGroups.size ? relevantAttempts.length / attemptGroups.size : null,
+      averageMastery: average(codingMasteryBreakdown(codingStudents, publishedExercises.map((exercise) => exercise.id)).flatMap((row) => row.score === null ? [] : [row.score])),
       units: codingUnits,
       students: codingStudents,
     },

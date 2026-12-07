@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Align academic Theory/Coding mastery layouts, collapsible sections and compact tiles; add four-tier coding problem/unit drawers without database changes
+- [x] Pass 16 dashboard tests; verify real signed-in theory drilldowns and coding empty state, plus populated coding groups/search/detail links and desktop/mobile collapse with preview-only fixtures (coding-enabled live courses have no published problems)
+
 - [x] Add academic unit/concept heatmap and side drawer with student mastery groups; make both student performance tables collapsible
 - [x] Pass 14 mastery tests; verify real student concept/unit drilldowns, student detail links and mobile layout, and both theory/coding collapse controls using read-only signed-in academic courses
 
