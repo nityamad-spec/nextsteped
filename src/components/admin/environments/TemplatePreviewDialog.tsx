@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
+import PythonNotebookPreview from './PythonNotebookPreview';
 
 type Template = Tables<'global_environment_templates'>;
 type PreviewStatus = 'standby' | 'running' | 'stopped';
@@ -14,6 +15,7 @@ type PreviewStatus = 'standby' | 'running' | 'stopped';
 export default function TemplatePreviewDialog({ template, onClose }: { template: Template; onClose: () => void }) {
   const [status, setStatus] = useState<PreviewStatus>('standby');
   const [logs, setLogs] = useState<string[]>([]);
+  const isNotebook = template.slug === 'python-notebook';
   const config = template.integration_config;
   const provider = config && typeof config === 'object' && !Array.isArray(config) && typeof config.provider === 'string'
     ? config.provider : 'Not configured';
@@ -41,8 +43,9 @@ export default function TemplatePreviewDialog({ template, onClose }: { template:
     <DialogContent className="max-w-4xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
       <DialogHeader className="pr-6 text-left">
         <DialogTitle className="flex items-center gap-2 min-w-0"><Server className="h-5 w-5 shrink-0 text-primary" /><span className="break-words min-w-0">{template.title} — Preview</span></DialogTitle>
-        <DialogDescription>Placeholder only. No live environment, code execution, or provider charges.</DialogDescription>
+        <DialogDescription>{isNotebook ? 'Local browser session · no provider machines or charges. Closing clears cells and variables. Python runtime downloads on first load.' : 'Placeholder only. No live environment, code execution, or provider charges.'}</DialogDescription>
       </DialogHeader>
+      {isNotebook ? <PythonNotebookPreview template={template} /> : <>
       <div className="flex flex-wrap items-center gap-2 border-b pb-4">
         <Badge variant="outline" className="capitalize">{template.category}</Badge>
         <Badge variant="secondary" className="break-all">{provider}</Badge>
@@ -72,6 +75,7 @@ export default function TemplatePreviewDialog({ template, onClose }: { template:
         </TabsContent>
         <TabsContent value="config"><pre className="h-72 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted p-4 font-mono text-xs leading-6">{JSON.stringify(config ?? {}, null, 2)}</pre></TabsContent>
       </Tabs>
+      </>}
       <footer className="flex justify-end border-t pt-4"><Button variant="outline" onClick={onClose}>Close preview</Button></footer>
     </DialogContent>
   </Dialog>;

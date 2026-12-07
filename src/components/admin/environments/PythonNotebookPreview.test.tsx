@@ -1,0 +1,49 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import type { Tables } from '@/integrations/supabase/types';
+import PythonNotebookPreview from './PythonNotebookPreview';
+
+const runtime = vi.hoisted(() => ({ status: 'ready', error: '', start: vi.fn(), stop: vi.fn(), execute: vi.fn() }));
+vi.mock('@/hooks/useNotebookRuntime', () => ({ useNotebookRuntime: () => runtime }));
+const template: Tables<'global_environment_templates'> = { id: 'notebook', title: 'Python Notebook', slug: 'python-notebook', category: 'internal', description: null, integration_config: null, is_active: true, created_by: null, created_at: '', updated_at: '' };
+const open = () => render(<TooltipProvider><PythonNotebookPreview template={template} /></TooltipProvider>);
+beforeEach(() => { vi.clearAllMocks(); runtime.status = 'ready'; runtime.execute.mockResolvedValue({ stdout: '42\n', stderr: '', result: '' }); });
+afterEach(cleanup);
+describe('Multi-cell Python notebook', () => {
+  it('runs edited Python code and displays the returned output', async () => {
+    open();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Python code cell 1' }), { target: { value: 'print(6 * 7)' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run cell 1' }));
+    await waitFor(() => expect(screen.getByRole('log', { name: 'Output cell 1' })).toHaveTextContent('42'));
+    expect(runtime.execute).toHaveBeenCalledWith('print(6 * 7)');
+  });
+  it('executes demo cells in order and stops Run all on a Python error', async () => {
+    runtime.execute.mockResolvedValueOnce({ stdout: 'hello', stderr: '', result: '1024' }).mockResolvedValueOnce({ stdout: '', stderr: '', result: '', error: 'NameError: scores' });
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Run all' }));
+    await waitFor(() => expect(screen.getByRole('log', { name: 'Output cell 2' })).toHaveTextContent('NameError'));
+    expect(runtime.execute).toHaveBeenCalledTimes(2);
+    expect(runtime.execute.mock.calls[0][0]).toContain('2 ** 10');
+    expect(runtime.execute.mock.calls[1][0]).toContain('scores =');
+  });
+  it('adds, reorders and deletes independently editable cells', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Add cell' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Python code cell 4' }), { target: { value: 'x = 42' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Move cell 4 up' }));
+    expect(screen.getByRole('textbox', { name: 'Python code cell 3' })).toHaveValue('x = 42');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete cell 3' }));
+    expect(screen.getAllByRole('textbox')).toHaveLength(3);
+  });
+  it('clears output on restart while preserving edited code', async () => {
+    open();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Python code cell 1' }), { target: { value: 'print(42)' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run cell 1' }));
+    await screen.findByRole('log');
+    fireEvent.click(screen.getByRole('button', { name: 'Restart Python' }));
+    expect(runtime.start).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('log')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Python code cell 1' })).toHaveValue('print(42)');
+  });
+});

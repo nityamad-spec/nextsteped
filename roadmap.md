@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Build Python Notebook template preview with multi-cell browser execution and sample demo cells
+- [x] Pass 11 focused tests; verify real Python, shared variables, errors, cell controls, restart/stop, reopen and signed-in desktop/tablet/mobile layouts without changing saved environments
+
 - [x] Add Judge0 to Provider Connections with an admin-only handshake using existing credentials
 - [x] Apply approved test-browser timeout support; all 17 focused tests passed
 - [x] Verify signed-in Judge0 connection test and saved status on reload, tablet/mobile layout, and signed-out rejection without submitting code

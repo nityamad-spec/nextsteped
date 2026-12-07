@@ -8,7 +8,7 @@
 - Professor-created courses start as pending requests (DB trigger forces approval_status='pending' and blocks self-approval/publishing); Course Setup renders behind CourseApprovalGate, and approval auto-grants can_create_courses — keeps admin review enforced server-side, not just in the UI.
 - Learning-path creation requires teacher_nav_permissions.can_create_learning_paths (enforced in the learning_paths insert policy); admins manage it on /admin/teachers.
 - Share EnvironmentWorkspace between the central admin Project Environments page and Course Profile; a single configurator prevents settings drift.
-- Keep global-template preview in a local-only modal with explicitly simulated controls and no execution or persistence; instance settings remain separate so inspection cannot provision compute or invent template resources.
+- Dispatch global-template previews by slug: Python Notebook executes locally in a disposable Pyodide Web Worker with a pinned runtime, timeouts and bounded text output; other templates remain explicitly simulated. No preview persists settings or provisions provider compute.
 
 - Keep both course environment master switches on courses with admin-only guards; configured module environments use individual switches. Legacy environment tables were dropped in migration 0039; configured_environments is the only environment store.
 - Bind course capstones to configured environment IDs through course_capstone_configured_environments; save atomically using save_configured_capstone and validate course scope plus current template, instance and master-switch availability server-side.
