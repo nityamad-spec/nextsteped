@@ -34,7 +34,11 @@ export function orderedPathSteps(steps: LearningPathStep[], typeId: string | nul
     id: `employment-diagnostic:${typeId}`, type_id: typeId, step_key: "diagnostic", display_name: "Diagnostic",
     sort_order: 3, description: "Baseline question bank and assessment draft", scope: "path", is_required: true, created_at: "",
   };
-  const pipeline = ordered.filter(step => step.step_key !== "diagnostic");
-  pipeline.splice(pipeline.findIndex(step => step.step_key === "lesson_plan") + 1, 0, diagnostic);
+  const academic = ordered.find(step => step.step_key === "academic_profile") ?? {
+    id: `employment-academic-profile:${typeId}`, type_id: typeId, step_key: "academic_profile", display_name: "Student Academic Profile",
+    sort_order: 4, description: "Marks, technical skills and certifications students submit after the diagnostic", scope: "path", is_required: false, created_at: "",
+  };
+  const pipeline = ordered.filter(step => step.step_key !== "diagnostic" && step.step_key !== "academic_profile");
+  pipeline.splice(pipeline.findIndex(step => step.step_key === "lesson_plan") + 1, 0, diagnostic, academic);
   return pipeline.map((step, index) => ({ ...step, sort_order: index + 1 }));
 }

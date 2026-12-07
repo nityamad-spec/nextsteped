@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import StudentAcademicProfileGate from "@/components/pathway/StudentAcademicProfileGate";
 
 const db = supabase as any;
 type Q = { id: string; format: string; difficulty: string; prompt: string; options: string[] };
@@ -39,6 +40,7 @@ const PathwayDiagnostics = () => {
           <Card key={p.pathId}>
             <CardHeader><CardTitle>{p.pathTitle}</CardTitle></CardHeader>
             <CardContent className="space-y-2">
+              <StudentAcademicProfileGate pathId={p.pathId} completedRounds={p.rounds.filter((r) => r.status === "completed").length}>
               {p.rounds.map((r) => (
                 <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
                   <div>
@@ -51,6 +53,7 @@ const PathwayDiagnostics = () => {
                     : <Button size="sm" onClick={() => start(r.id)}>{r.status === "in_progress" ? "Resume" : "Start"}</Button>}
                 </div>
               ))}
+              </StudentAcademicProfileGate>
             </CardContent>
           </Card>
         ))}

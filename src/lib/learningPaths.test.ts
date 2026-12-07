@@ -46,7 +46,7 @@ describe("admin-configured learning paths", () => {
     const keys = ["modules_and_units", "lesson_plan", "job_listings", "capstone_project", "communication", "enrollment"];
     const definitions = keys.map((key, index) => ({ id: key, type_id: "employment-id", step_key: key, display_name: key, sort_order: index + 1, description: "", scope: "path", is_required: true, created_at: "" } satisfies LearningPathStep));
     const steps = orderedPathSteps(definitions, "employment-id", "employment");
-    expect(steps.map(step => step.step_key)).toEqual(["modules_and_units", "lesson_plan", "diagnostic", "job_listings", "capstone_project", "communication", "enrollment"]);
+    expect(steps.map(step => step.step_key)).toEqual(["modules_and_units", "lesson_plan", "diagnostic", "academic_profile", "job_listings", "capstone_project", "communication", "enrollment"]);
     expect(steps[2].sort_order).toBe(3);
     expect(definitions).toHaveLength(6);
     expect(orderedPathSteps(definitions, "employment-id", "research")).toHaveLength(6);

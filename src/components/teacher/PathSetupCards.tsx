@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { LearningPathStep } from "@/lib/learningPaths";
 
 const icons: Record<string, typeof Layers> = {
-  modules_and_units: Layers, lesson_plan: ClipboardList, diagnostic: Brain,
+  modules_and_units: Layers, lesson_plan: ClipboardList, diagnostic: Brain, academic_profile: GraduationCap,
   job_listings: Briefcase, capstone_project: Briefcase, communication: MessageSquare,
   enrollment: UserPlus, exam_mode: GraduationCap, literature_review: BookOpen,
   research_methodology: FlaskConical, thesis_milestones: ListChecks, advisor_settings: Users,

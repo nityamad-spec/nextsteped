@@ -39,9 +39,10 @@
 - Render pathway analytics within TeacherLayout and keep its dashboard header inside EmploymentPathDashboard; reuse academic presentation patterns without course consumers or duplicate portal navigation.
 - Inject Employment Diagnostic after Lesson Plan in the shared step resolver for professor/admin views without changing type definitions or existing grants; older saved navigation rules require explicit admin enablement for the new step.
 - Mount all pathway portal pages in TeacherLayout; pathway assistant reads only authorized catalog curriculum and uses user/path-keyed device history, never academic chats.
-- Pathway material services validate section and Lesson Plan write grants before storage access; keep module scope immutable and new uploads unindexed until path-aware ingestion exists.
+- Pathway materials check section + Lesson Plan grants before storage; module scope immutable; uploads unindexed.
 
-- Pathway lesson plans show admin-configured module environments through the read-only path_environment_choices RPC (owners, collaborators, admins) and reuse TemplatePreviewDialog; templates stay admin-only to read directly.
+- Pathway lesson plans show module environments via read-only path_environment_choices RPC; templates stay admin-only.
 - Employment diagnostics: learning_path_diagnostics* tables, saved via save_employment_diagnostics; never course tables.
-- Employment diagnostic attempts (0045): students use roster-email-gated RPCs only, no answer keys; rounds >1 need admin access grants.
-- Pathway diagnostic AI generation: theory formats only, admin/diagnostic editors, results load into the unsaved draft for review.
+- Pathway diagnostic attempts (0045): roster-gated RPCs, no answer keys; rounds >1 need admin grants.
+- Pathway diagnostic AI generation: theory only; results load into the unsaved draft.
+- Employment academic profile (0047): step after Diagnostic; own-row roster-gated student writes, filled after a completed round; admins review beside results.

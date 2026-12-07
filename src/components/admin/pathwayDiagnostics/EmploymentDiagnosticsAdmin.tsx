@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { formatScore } from "@/lib/academicProfile";
 import { buildRoundRows, type RoundRow } from "@/lib/pathwayDiagnosticGating";
 
 const db = supabase as any;
@@ -25,7 +26,7 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
   const [readiness, setReadiness] = useState("all");
   const [selected, setSelected] = useState<Record<string, Set<string>>>({});
   const [busy, setBusy] = useState(false);
-  const [detail, setDetail] = useState<{ attemptId: string; name: string; transcript: any[] } | null>(null);
+  const [detail, setDetail] = useState<{ attemptId: string | null; name: string; transcript: any[]; profile?: any } | null>(null);
 
   const paths = useQuery({
     queryKey: ["admin-employment-paths"],
@@ -41,17 +42,19 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
     queryKey: ["admin-path-diagnostics", pathId],
     enabled: !!pathId,
     queryFn: async () => {
-      const [rounds, roster, attempts, access] = await Promise.all([
+      const [rounds, roster, attempts, access, profiles] = await Promise.all([
         db.from("learning_path_diagnostics").select("id,round_order,title,kind").eq("learning_path_id", pathId).order("round_order"),
         db.from("learning_path_roster").select("email,full_name").eq("learning_path_id", pathId).order("email"),
         db.from("learning_path_diagnostic_attempts").select("*").eq("learning_path_id", pathId),
         db.from("learning_path_diagnostic_access").select("diagnostic_id,student_id,status").eq("learning_path_id", pathId),
+        db.from("learning_path_academic_profiles").select("*").eq("learning_path_id", pathId),
       ]);
-      for (const r of [rounds, roster, attempts, access]) if (r.error) throw r.error;
-      return { rounds: rounds.data, roster: roster.data, attempts: attempts.data, access: access.data };
+      for (const r of [rounds, roster, attempts, access, profiles]) if (r.error) throw r.error;
+      return { rounds: rounds.data, roster: roster.data, attempts: attempts.data, access: access.data, profiles: profiles.data as any[] };
     },
   });
 
+  const profileBy = useMemo(() => new Map((cohort.data?.profiles ?? []).map((p) => [p.student_id, p])), [cohort.data]);
   const rows = useMemo(() => {
     const all = cohort.data ? buildRoundRows(cohort.data) : [];
     const q = search.trim().toLowerCase();
@@ -96,11 +99,11 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
         : cohort.isLoading ? <Skeleton className="h-48 w-full" />
         : cohort.error ? <p className="text-sm text-destructive">Could not load this pathway's diagnostics.</p>
         : rows.length === 0 ? <p className="text-sm text-muted-foreground">This pathway has no saved diagnostic rounds yet.</p>
-        : rows.map((round) => <RoundCard key={round.id} round={round} selected={selected[round.id] ?? new Set()} busy={busy}
+        : rows.map((round) => <RoundCard key={round.id} round={round} profileBy={profileBy} selected={selected[round.id] ?? new Set()} busy={busy}
             onToggle={(sid) => toggle(round.id, sid)}
             onSelectAll={(ids) => setSelected((s) => ({ ...s, [round.id]: new Set(ids) }))}
             onAccess={(ids, open) => setAccess(round.id, ids, open)}
-            onDetail={(st) => st.attemptId && setDetail({ attemptId: st.attemptId, name: st.name, transcript: st.transcript })} />)}
+            onDetail={(st) => setDetail({ attemptId: st.attemptId, name: st.name, transcript: st.attemptId ? st.transcript : [], profile: st.studentId ? profileBy.get(st.studentId) : undefined })} />)}
 
       <AttemptSheet detail={detail} onClose={() => setDetail(null)} />
     </div>
@@ -109,8 +112,8 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
 
 const statusBadge = (s: string) => s === "completed" ? <Badge>Completed</Badge> : s === "in_progress" ? <Badge variant="secondary">In progress</Badge> : <Badge variant="outline">Not started</Badge>;
 
-const RoundCard = ({ round, selected, busy, onToggle, onSelectAll, onAccess, onDetail }: {
-  round: RoundRow; selected: Set<string>; busy: boolean; onToggle: (id: string) => void; onSelectAll: (ids: string[]) => void;
+const RoundCard = ({ round, profileBy, selected, busy, onToggle, onSelectAll, onAccess, onDetail }: {
+  round: RoundRow; profileBy: Map<string, any>; selected: Set<string>; busy: boolean; onToggle: (id: string) => void; onSelectAll: (ids: string[]) => void;
   onAccess: (ids: string[], open: boolean) => void; onDetail: (s: RoundRow["students"][number]) => void;
 }) => {
   const gated = round.order > 1;
@@ -140,20 +143,24 @@ const RoundCard = ({ round, selected, busy, onToggle, onSelectAll, onAccess, onD
             {gated && <TableHead className="w-8"><Checkbox aria-label="Select all eligible" checked={selectable.length > 0 && sel.length === selectable.length} onCheckedChange={(c) => onSelectAll(c ? selectable : [])} /></TableHead>}
             <TableHead>Student</TableHead>
             {gated && <TableHead>Round {round.order - 1}</TableHead>}
-            <TableHead>Status</TableHead><TableHead>Tier</TableHead><TableHead>Technical score</TableHead><TableHead>Readiness</TableHead>
+            <TableHead>Status</TableHead><TableHead>Tier</TableHead><TableHead>Technical score</TableHead><TableHead>Readiness</TableHead><TableHead>B.Tech</TableHead><TableHead>Skills</TableHead>
             {gated && <TableHead>Access</TableHead>}
           </TableRow></TableHeader>
           <TableBody>
             {round.students.map((s) => (
               <TableRow key={s.email}>
                 {gated && <TableCell><Checkbox disabled={!s.eligible} checked={!!s.studentId && selected.has(s.studentId)} onCheckedChange={() => s.studentId && onToggle(s.studentId)} aria-label={`Select ${s.name}`} /></TableCell>}
-                <TableCell><button className="text-left hover:underline disabled:no-underline" disabled={!s.attemptId} onClick={() => onDetail(s)}>
+                <TableCell><button className="text-left hover:underline disabled:no-underline" disabled={!s.attemptId && !(s.studentId && profileBy.has(s.studentId))} onClick={() => onDetail(s)}>
                   <span className="font-medium">{s.name}</span><span className="block text-xs text-muted-foreground">{s.email}</span></button></TableCell>
                 {gated && <TableCell>{s.priorScore != null ? `${s.priorScore}%` : statusBadge(s.priorStatus)}</TableCell>}
                 <TableCell><Badge variant={s.access === "revoked" ? "destructive" : s.status === "completed" ? "default" : "outline"} className="whitespace-nowrap">{s.label}</Badge></TableCell>
                 <TableCell className="capitalize">{s.tier ?? "—"}</TableCell>
                 <TableCell>{s.score != null ? `${s.score}%` : s.status === "completed" ? "Needs review" : "—"}</TableCell>
                 <TableCell className="capitalize">{s.readiness ?? "—"}</TableCell>
+                {(() => { const pr = s.studentId ? profileBy.get(s.studentId) : null; return <>
+                  <TableCell className="whitespace-nowrap">{pr ? formatScore(pr.btech_score, pr.btech_scale) : <span className="text-xs text-muted-foreground">No profile</span>}</TableCell>
+                  <TableCell className="max-w-48 truncate text-xs" title={pr?.technical_skills?.join(", ")}>{pr?.technical_skills?.length ? pr.technical_skills.slice(0, 3).join(", ") + (pr.technical_skills.length > 3 ? ` +${pr.technical_skills.length - 3}` : "") : "—"}</TableCell>
+                </>; })()}
                 {gated && <TableCell>{!s.eligible ? <span className="text-xs text-muted-foreground">Held</span> : s.open
                   ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAccess([s.studentId!], false)}><Lock className="mr-1 h-3 w-3" />Suspend</Button>
                   : <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAccess([s.studentId!], true)}><Unlock className="mr-1 h-3 w-3" />Unlock</Button>}</TableCell>}
@@ -167,10 +174,10 @@ const RoundCard = ({ round, selected, busy, onToggle, onSelectAll, onAccess, onD
   );
 };
 
-const AttemptSheet = ({ detail, onClose }: { detail: { attemptId: string; name: string; transcript: any[] } | null; onClose: () => void }) => {
+const AttemptSheet = ({ detail, onClose }: { detail: { attemptId: string | null; name: string; transcript: any[]; profile?: any } | null; onClose: () => void }) => {
   const responses = useQuery({
     queryKey: ["admin-path-diag-responses", detail?.attemptId],
-    enabled: !!detail,
+    enabled: !!detail?.attemptId,
     queryFn: async () => {
       const { data, error } = await db.from("learning_path_diagnostic_responses")
         .select("id,difficulty,format,response,is_correct,learning_path_diagnostic_questions(prompt,answer)").eq("attempt_id", detail!.attemptId);
@@ -183,7 +190,9 @@ const AttemptSheet = ({ detail, onClose }: { detail: { attemptId: string; name: 
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader><SheetTitle>{detail?.name}</SheetTitle></SheetHeader>
         <div className="mt-4 space-y-3">
-          {responses.isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+          <AcademicProfileSummary profile={detail?.profile} />
+          {detail?.attemptId && <h3 className="pt-2 font-semibold">Diagnostic answers</h3>}
+          {detail?.attemptId && responses.isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
           {(responses.data ?? []).map((r) => (
             <div key={r.id} className="rounded-md border p-3 text-sm">
               <div className="mb-1 flex gap-2"><Badge variant="outline" className="capitalize">{r.difficulty}</Badge><Badge variant="outline">{r.format}</Badge>
@@ -204,3 +213,18 @@ const AttemptSheet = ({ detail, onClose }: { detail: { attemptId: string; name: 
 };
 
 export default EmploymentDiagnosticsAdmin;
+
+const AcademicProfileSummary = ({ profile: p }: { profile?: any }) => (
+  <div className="rounded-md border p-3 text-sm">
+    <h3 className="mb-2 font-semibold">Academic &amp; skills profile</h3>
+    {!p ? <p className="text-muted-foreground">Not submitted yet.</p> : <div className="space-y-2">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        <dt className="text-muted-foreground">10th grade</dt><dd>{formatScore(p.tenth_score, p.tenth_scale)}</dd>
+        <dt className="text-muted-foreground">{p.intermediate_kind === "diploma" ? "Diploma" : "Intermediate"}</dt><dd>{formatScore(p.intermediate_score, p.intermediate_scale)}</dd>
+        <dt className="text-muted-foreground">B.Tech</dt><dd>{formatScore(p.btech_score, p.btech_scale)}</dd>
+      </dl>
+      <div className="flex flex-wrap gap-1">{(p.technical_skills ?? []).map((k: string) => <Badge key={k} variant="secondary">{k}</Badge>)}</div>
+      {(p.certifications ?? []).length > 0 && <ul className="list-disc pl-5">{p.certifications.map((c: any, i: number) => <li key={i}>{c.name}{c.issuer && ` · ${c.issuer}`}{c.year && ` (${c.year})`}</li>)}</ul>}
+    </div>}
+  </div>
+);

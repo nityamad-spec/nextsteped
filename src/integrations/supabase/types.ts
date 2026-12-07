@@ -2298,6 +2298,108 @@ export type Database = {
           },
         ]
       }
+      learning_path_academic_profile_settings: {
+        Row: {
+          instructions: string
+          learning_path_id: string
+          require_btech: boolean
+          require_certifications: boolean
+          require_intermediate: boolean
+          require_skills: boolean
+          require_tenth: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          instructions?: string
+          learning_path_id: string
+          require_btech?: boolean
+          require_certifications?: boolean
+          require_intermediate?: boolean
+          require_skills?: boolean
+          require_tenth?: boolean
+          updated_at?: string
+        }
+        Update: {
+          instructions?: string
+          learning_path_id?: string
+          require_btech?: boolean
+          require_certifications?: boolean
+          require_intermediate?: boolean
+          require_skills?: boolean
+          require_tenth?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_academic_profile_settings_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: true
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_academic_profiles: {
+        Row: {
+          btech_scale: string | null
+          btech_score: number | null
+          certifications: NonNullable<Json>
+          id: string
+          intermediate_kind: string | null
+          intermediate_scale: string | null
+          intermediate_score: number | null
+          learning_path_id: string
+          student_id: string
+          submitted_at: string
+          technical_skills: string[]
+          tenth_scale: string | null
+          tenth_score: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          btech_scale?: string | null
+          btech_score?: number | null
+          certifications?: NonNullable<Json>
+          id?: string
+          intermediate_kind?: string | null
+          intermediate_scale?: string | null
+          intermediate_score?: number | null
+          learning_path_id: string
+          student_id: string
+          submitted_at?: string
+          technical_skills?: string[]
+          tenth_scale?: string | null
+          tenth_score?: number | null
+          updated_at?: string
+        }
+        Update: {
+          btech_scale?: string | null
+          btech_score?: number | null
+          certifications?: NonNullable<Json>
+          id?: string
+          intermediate_kind?: string | null
+          intermediate_scale?: string | null
+          intermediate_score?: number | null
+          learning_path_id?: string
+          student_id?: string
+          submitted_at?: string
+          technical_skills?: string[]
+          tenth_scale?: string | null
+          tenth_score?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_academic_profiles_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learning_path_collaborators: {
         Row: {
           created_at: string
@@ -4212,6 +4314,10 @@ export type Database = {
           source_queue: string
         }
         Returns: number
+      }
+      path_academic_profile_required: {
+        Args: { _path_id: string }
+        Returns: boolean
       }
       path_environment_choices: {
         Args: { _path_id: string }
