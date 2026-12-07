@@ -15,6 +15,7 @@ import CourseCollaborators from "@/components/CourseCollaborators";
 import CourseStatusBanner from "@/components/CourseStatusBanner";
 import TargetRoleCard from "@/components/teacher/TargetRoleCard";
 import { useCourseType } from "@/hooks/useCourseType";
+import AcademicCourseDashboard from "@/components/teacher/AcademicCourseDashboard";
 
 /* ── Mastery band thresholds (mirror update-mastery / DB CHECK constraint) ── */
 function bandFor(score: number): "beginner" | "developing" | "proficient" | "expert" {
@@ -42,7 +43,7 @@ function timeAgo(iso: string): string {
   return `${days}d ago`;
 }
 
-const CourseDashboard = () => {
+const LegacyCourseDashboard = () => {
   const { currentCourse } = useApp();
   const { user } = useAuth();
   const courseId = useTeacherCourseId();
@@ -638,6 +639,17 @@ const CourseDashboard = () => {
       </div>
     </div>
   );
+};
+
+const CourseDashboard = () => {
+  const courseId = useTeacherCourseId();
+  const { ready, isAcademic } = useCourseType(courseId);
+
+  if (courseId && !ready) {
+    return <div className="p-6"><div className="h-8 w-64 animate-pulse rounded bg-muted" /><div className="mt-6 h-40 animate-pulse rounded-lg bg-muted" /></div>;
+  }
+  if (courseId && isAcademic) return <AcademicCourseDashboard courseId={courseId} />;
+  return <LegacyCourseDashboard />;
 };
 
 export default CourseDashboard;

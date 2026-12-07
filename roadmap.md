@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Rebuild the academic Course Dashboard with conditional Theory/Coding tabs, section-filtered existing-data metrics, real student names, searchable tables and detail panels; no database changes
+- [x] Pass nine focused metric tests and verify signed-in academic desktop/mobile views, tab switching, search, unit expansion and student details without modifying live course data
+
 - [x] Add disposable Markdown text cells with Edit/Preview alongside Python cells; preserve reorder and restart, and exclude text from execution
 - [x] Pass 13 focused tests and verify signed-in Markdown edit/preview, tables, safe HTML handling, reorder, real mixed Run all and restart across tablet/mobile/desktop
 
