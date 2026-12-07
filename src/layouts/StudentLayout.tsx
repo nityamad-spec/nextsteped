@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
-import { Home, Route, MessageSquare, MessageSquareHeart } from "lucide-react";
+import { Home, Route, MessageSquare, MessageSquareHeart, ClipboardCheck } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { NavLink } from "@/components/NavLink";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -16,6 +16,7 @@ const studentNav: { title: string; path: string; icon: typeof Home; sub?: boolea
   { title: "Learning Path", path: "/student/learning-path", icon: Route },
   { title: "Teaching Assistant", path: "/student/chat", icon: MessageSquare },
   { title: "Feedback", path: "/student/feedback", icon: MessageSquareHeart },
+  { title: "Pathway Diagnostics", path: "/student/pathway-diagnostics", icon: ClipboardCheck },
 ];
 
 

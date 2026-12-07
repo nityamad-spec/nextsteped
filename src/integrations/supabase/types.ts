@@ -2335,6 +2335,116 @@ export type Database = {
           },
         ]
       }
+      learning_path_diagnostic_access: {
+        Row: {
+          created_at: string
+          diagnostic_id: string
+          granted_by: string | null
+          id: string
+          learning_path_id: string
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          diagnostic_id: string
+          granted_by?: string | null
+          id?: string
+          learning_path_id: string
+          student_id: string
+        }
+        Update: {
+          created_at?: string
+          diagnostic_id?: string
+          granted_by?: string | null
+          id?: string
+          learning_path_id?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_diagnostic_access_diagnostic_id_fkey"
+            columns: ["diagnostic_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostics"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_diagnostic_access_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_diagnostic_attempts: {
+        Row: {
+          completed_at: string | null
+          correct_count: number
+          diagnostic_id: string
+          gradable_count: number
+          id: string
+          learning_path_id: string
+          standard_score: number | null
+          started_at: string
+          status: string
+          student_email: string
+          student_id: string
+          technical_score: number | null
+          tier: string | null
+          voice_transcript: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          correct_count?: number
+          diagnostic_id: string
+          gradable_count?: number
+          id?: string
+          learning_path_id: string
+          standard_score?: number | null
+          started_at?: string
+          status?: string
+          student_email?: string
+          student_id: string
+          technical_score?: number | null
+          tier?: string | null
+          voice_transcript?: NonNullable<Json>
+        }
+        Update: {
+          completed_at?: string | null
+          correct_count?: number
+          diagnostic_id?: string
+          gradable_count?: number
+          id?: string
+          learning_path_id?: string
+          standard_score?: number | null
+          started_at?: string
+          status?: string
+          student_email?: string
+          student_id?: string
+          technical_score?: number | null
+          tier?: string | null
+          voice_transcript?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_diagnostic_attempts_diagnostic_id_fkey"
+            columns: ["diagnostic_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostics"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_diagnostic_attempts_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learning_path_diagnostic_questions: {
         Row: {
           answer: string
@@ -2395,6 +2505,58 @@ export type Database = {
             columns: ["module_id"]
             isOneToOne: false
             referencedRelation: "learning_path_modules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_diagnostic_responses: {
+        Row: {
+          attempt_id: string
+          created_at: string
+          difficulty: string
+          format: string
+          id: string
+          is_correct: boolean | null
+          learning_path_id: string
+          question_id: string | null
+          response: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          created_at?: string
+          difficulty: string
+          format: string
+          id?: string
+          is_correct?: boolean | null
+          learning_path_id: string
+          question_id?: string | null
+          response?: string
+        }
+        Update: {
+          attempt_id?: string
+          created_at?: string
+          difficulty?: string
+          format?: string
+          id?: string
+          is_correct?: boolean | null
+          learning_path_id?: string
+          question_id?: string | null
+          response?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_diagnostic_responses_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostic_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_diagnostic_responses_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostic_questions"
             referencedColumns: ["id"]
           },
         ]
@@ -3957,6 +4119,22 @@ export type Database = {
         Args: { _path_id: string; _user_id: string }
         Returns: boolean
       }
+      is_path_roster_student: { Args: { _path_id: string }; Returns: boolean }
+      lpd_is_correct: {
+        Args: {
+          _q: Omit<
+            Database["public"]["Tables"]["learning_path_diagnostic_questions"]["Row"],
+            Database["public"]["Tables"]["learning_path_diagnostic_questions"]["ComputedFields"]
+          >
+          _resp: string
+        }
+        Returns: boolean
+      }
+      lpd_question_json: { Args: { _d: string; _tier: string }; Returns: Json }
+      lpd_save_responses: {
+        Args: { _attempt: string; _d: string; _path: string; _responses: Json }
+        Returns: undefined
+      }
       match_rag_chunks: {
         Args: {
           _course_id: string
@@ -4028,6 +4206,10 @@ export type Database = {
           read_ct: number
         }[]
       }
+      route_path_diagnostic: {
+        Args: { _attempt_id: string; _responses: Json }
+        Returns: Json
+      }
       save_configured_capstone: {
         Args: {
           _course_id: string
@@ -4060,6 +4242,15 @@ export type Database = {
           _start: string
         }
         Returns: undefined
+      }
+      start_path_diagnostic: { Args: { _diagnostic_id: string }; Returns: Json }
+      student_path_diagnostics: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      submit_path_diagnostic: {
+        Args: { _attempt_id: string; _responses: Json; _voice: Json }
+        Returns: Json
       }
       teacher_can_view_student: {
         Args: { _student_id: string; _teacher_id: string }

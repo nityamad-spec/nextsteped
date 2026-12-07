@@ -54,6 +54,8 @@ import NotFound from "./pages/NotFound";
 import Unsubscribe from "./pages/Unsubscribe";
 import AdminLayout from "./layouts/AdminLayout";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import AdminDiagnosticsPage from "./pages/admin/AdminDiagnosticsPage";
+import PathwayDiagnostics from "./pages/student/PathwayDiagnostics";
 import AdminCourses from "./pages/admin/AdminCourses";
 import ProjectEnvironments from "./pages/admin/ProjectEnvironments";
 import AdminStudents from "./pages/admin/AdminStudents";
@@ -383,6 +385,7 @@ const App = () => (
               <Route path="/student/onboarding" element={<RoleGuard allow={["student"]} allowAnonymous><StudentOnboarding /></RoleGuard>} />
               <Route path="/student/verify-email" element={<RoleGuard allow={["student"]} allowAnonymous><VerifyEmail /></RoleGuard>} />
               <Route path="/student/diagnostic" element={<ProtectedRoute><RoleGuard allow={["student"]}><DiagnosticQuiz /></RoleGuard></ProtectedRoute>} />
+              <Route path="/student/pathway-diagnostics" element={<ProtectedRoute><RoleGuard allow={["student"]}><div className="min-h-screen bg-background p-4 md:p-8"><PathwayDiagnostics /></div></RoleGuard></ProtectedRoute>} />
               <Route element={<ProtectedRoute><RoleGuard allow={["student"]}><StudentLayout /></RoleGuard></ProtectedRoute>}>
                 <Route path="/student/home" element={<StudentHome />} />
                 <Route path="/student/learning-path" element={<StudentLearningPath />} />
@@ -395,6 +398,7 @@ const App = () => (
               <Route path="/admin" element={<ProtectedRoute><RoleGuard allow={["admin"]}><AdminLayout /></RoleGuard></ProtectedRoute>}>
                 <Route index element={<AdminDashboard />} />
                 <Route path="dashboard" element={<AdminDashboard />} />
+                <Route path="dashboard/diagnostics" element={<AdminDiagnosticsPage />} />
                 <Route path="courses" element={<AdminCourses />} />
                 <Route path="project-environments" element={<ProjectEnvironments />} />
                 <Route path="students" element={<AdminStudents />} />

@@ -1,0 +1,145 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Lock, CheckCircle2, Mic, MicOff, Loader2, Clock } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const db = supabase as any;
+type Q = { id: string; format: string; difficulty: string; prompt: string; options: string[] };
+type Round = { id: string; order: number; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; status: string; unlocked: boolean; score: number | null };
+type Session = { attemptId: string; startedAt: string; tier: string | null; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; standard: Q[]; adaptive: Q[]; voiceQuestions: { id: string; prompt: string; competency: string }[] };
+
+const PathwayDiagnostics = () => {
+  const qc = useQueryClient();
+  const [session, setSession] = useState<Session | null>(null);
+  const list = useQuery({
+    queryKey: ["student-path-diagnostics"],
+    queryFn: async () => { const { data, error } = await db.rpc("student_path_diagnostics"); if (error) throw error; return data as { pathId: string; pathTitle: string; rounds: Round[] }[]; },
+  });
+  const start = async (id: string) => {
+    const { data, error } = await db.rpc("start_path_diagnostic", { _diagnostic_id: id });
+    if (error) return toast.error(error.message);
+    setSession(data);
+  };
+  if (session) return <Runner session={session} onDone={() => { setSession(null); qc.invalidateQueries({ queryKey: ["student-path-diagnostics"] }); }} />;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-4">
+      <h1 className="text-2xl font-bold">Pathway diagnostics</h1>
+      {list.isLoading ? <Skeleton className="h-32" /> : list.error ? <p className="text-destructive">Could not load your diagnostics.</p>
+        : !list.data?.length ? <p className="text-muted-foreground">You have no pathway diagnostics yet.</p>
+        : list.data.map((p) => (
+          <Card key={p.pathId}>
+            <CardHeader><CardTitle>{p.pathTitle}</CardTitle></CardHeader>
+            <CardContent className="space-y-2">
+              {p.rounds.map((r) => (
+                <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
+                  <div>
+                    <p className="font-medium">Round {r.order}: {r.title}</p>
+                    <p className="text-xs capitalize text-muted-foreground">{r.kind} · {r.kind === "behavioral" ? r.voiceMinutes : r.timeLimitMinutes} min</p>
+                  </div>
+                  {r.status === "completed" ? <Badge className="gap-1"><CheckCircle2 className="h-3 w-3" />Submitted — under review</Badge>
+                    : !r.unlocked ? <Badge variant="outline" className="gap-1"><Lock className="h-3 w-3" />Opens after instructor review</Badge>
+                    : <Button size="sm" onClick={() => start(r.id)}>{r.status === "in_progress" ? "Resume" : "Start"}</Button>}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        ))}
+    </div>
+  );
+};
+
+const Runner = ({ session, onDone }: { session: Session; onDone: () => void }) => {
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [adaptive, setAdaptive] = useState<Q[]>(session.adaptive);
+  const [phase, setPhase] = useState<"standard" | "adaptive" | "voice">(session.kind === "behavioral" ? "voice" : session.tier ? "adaptive" : "standard");
+  const [voice, setVoice] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const minutes = (session.kind === "behavioral" ? 0 : session.timeLimitMinutes) + (session.kind === "technical" ? 0 : session.voiceMinutes);
+  const deadline = new Date(session.startedAt).getTime() + minutes * 60000;
+  const [now, setNow] = useState(Date.now());
+  const submitted = useRef(false);
+
+  const submit = async () => {
+    if (submitted.current) return; submitted.current = true; setBusy(true);
+    const transcript = session.voiceQuestions.map((v) => ({ id: v.id, prompt: v.prompt, transcript: voice[v.id] ?? "" }));
+    const { error } = await db.rpc("submit_path_diagnostic", { _attempt_id: session.attemptId, _responses: answers, _voice: transcript });
+    setBusy(false);
+    if (error) { submitted.current = false; return toast.error(error.message); }
+    toast.success("Round submitted. Your instructor will review it.");
+    onDone();
+  };
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { if (now >= deadline) submit(); }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const next = async () => {
+    if (phase === "standard") {
+      setBusy(true);
+      const { data, error } = await db.rpc("route_path_diagnostic", { _attempt_id: session.attemptId, _responses: answers });
+      setBusy(false);
+      if (error) return toast.error(error.message);
+      setAdaptive(data.adaptive); setPhase("adaptive"); return;
+    }
+    if (phase === "adaptive" && session.kind === "combination") return setPhase("voice");
+    submit();
+  };
+  const left = Math.max(0, Math.round((deadline - now) / 1000));
+  const qs = phase === "standard" ? session.standard : adaptive;
+  const isLast = phase === "voice" || (phase === "adaptive" && session.kind !== "combination");
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">{session.title}</h1>
+        <Badge variant="outline" className="gap-1"><Clock className="h-3 w-3" />{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</Badge>
+      </div>
+      <p className="text-sm text-muted-foreground">{phase === "standard" ? "Part 1 · shared questions" : phase === "adaptive" ? "Part 2 · questions matched to your level" : "Voice interview"}</p>
+      {phase !== "voice" ? qs.map((q, i) => (
+        <Card key={q.id}><CardHeader className="pb-2"><CardDescription>Question {i + 1}</CardDescription><CardTitle className="whitespace-pre-wrap text-base font-medium">{q.prompt}</CardTitle></CardHeader>
+          <CardContent>
+            {q.format === "mcq" || q.format === "true_false" ? (
+              <RadioGroup value={answers[q.id] ?? ""} onValueChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))}>
+                {(q.format === "true_false" ? ["True", "False"] : q.options).map((o) => (
+                  <div key={o} className="flex items-center gap-2"><RadioGroupItem value={o} id={q.id + o} /><Label htmlFor={q.id + o}>{o}</Label></div>))}
+              </RadioGroup>
+            ) : <Textarea rows={q.format === "coding" ? 10 : 4} className={q.format === "coding" ? "font-mono text-sm" : ""} value={answers[q.id] ?? ""} onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))} placeholder={q.format === "coding" ? "Write your code here" : "Your answer"} />}
+          </CardContent></Card>
+      )) : session.voiceQuestions.map((v, i) => <VoiceQuestion key={v.id} index={i} prompt={v.prompt} value={voice[v.id] ?? ""} onChange={(t) => setVoice((s) => ({ ...s, [v.id]: t }))} />)}
+      {phase !== "voice" && qs.length === 0 && <p className="text-sm text-muted-foreground">No questions in this part.</p>}
+      <Button onClick={next} disabled={busy}>{busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}{isLast ? "Submit round" : "Continue"}</Button>
+    </div>
+  );
+};
+
+const VoiceQuestion = ({ index, prompt, value, onChange }: { index: number; prompt: string; value: string; onChange: (t: string) => void }) => {
+  const [listening, setListening] = useState(false);
+  const rec = useRef<any>(null);
+  const SR = typeof window !== "undefined" ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) : null;
+  const base = useRef("");
+  const toggle = () => {
+    if (listening) { rec.current?.stop(); return; }
+    const r = new SR(); r.continuous = true; r.interimResults = true; base.current = value ? value + " " : "";
+    r.onresult = (e: any) => onChange(base.current + Array.from(e.results).map((x: any) => x[0].transcript).join(" "));
+    r.onend = () => setListening(false); r.onerror = () => { setListening(false); toast.error("Microphone not available"); };
+    rec.current = r; r.start(); setListening(true);
+  };
+  useEffect(() => () => rec.current?.stop(), []);
+  return (
+    <Card><CardHeader className="pb-2"><CardDescription>Interview question {index + 1}</CardDescription><CardTitle className="text-base font-medium">{prompt}</CardTitle></CardHeader>
+      <CardContent className="space-y-2">
+        {SR ? <Button type="button" size="sm" variant={listening ? "destructive" : "outline"} onClick={toggle}>{listening ? <><MicOff className="mr-1 h-4 w-4" />Stop</> : <><Mic className="mr-1 h-4 w-4" />Answer by voice</>}</Button>
+          : <p className="text-xs text-muted-foreground">Voice capture isn't supported in this browser; type your answer instead.</p>}
+        <Textarea rows={4} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Your spoken answer appears here" />
+      </CardContent></Card>
+  );
+};
+
+export default PathwayDiagnostics;

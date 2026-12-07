@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -272,6 +273,7 @@ const AdminDashboard = () => {
         </TabsList>
 
         <TabsContent value="diagnostics" className="space-y-4">
+          <div className="flex justify-end"><Button variant="outline" size="sm" asChild><Link to="/admin/dashboard/diagnostics">Open full diagnostics view (courses & pathways)</Link></Button></div>
           <DiagnosticsAnalytics />
         </TabsContent>
 

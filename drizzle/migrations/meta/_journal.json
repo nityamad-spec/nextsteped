@@ -316,6 +316,13 @@
       "when": 1796655363610,
       "tag": "0044_employment_path_diagnostics",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796657160298,
+      "tag": "0045_employment_diagnostic_attempts",
+      "breakpoints": true
     }
   ]
 }
