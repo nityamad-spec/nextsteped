@@ -124,24 +124,35 @@ const Runner = ({ session, onDone }: { session: Session; onDone: () => void }) =
 };
 
 const VoiceQuestion = ({ index, prompt, value, onChange }: { index: number; prompt: string; value: string; onChange: (t: string) => void }) => {
-  const [listening, setListening] = useState(false);
+  // One take only: once recording stops (or a typed answer is locked in) the answer can't be changed.
+  const [state, setState] = useState<"idle" | "recording" | "done">(value ? "done" : "idle");
+  const [draft, setDraft] = useState("");
   const rec = useRef<any>(null);
   const SR = typeof window !== "undefined" ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) : null;
-  const base = useRef("");
-  const toggle = () => {
-    if (listening) { rec.current?.stop(); return; }
-    const r = new SR(); r.continuous = true; r.interimResults = true; base.current = value ? value + " " : "";
-    r.onresult = (e: any) => onChange(base.current + Array.from(e.results).map((x: any) => x[0].transcript).join(" "));
-    r.onend = () => setListening(false); r.onerror = () => { setListening(false); toast.error("Microphone not available"); };
-    rec.current = r; r.start(); setListening(true);
+  const start = () => {
+    const r = new SR(); r.continuous = true; r.interimResults = true;
+    r.onresult = (e: any) => onChange(Array.from(e.results).map((x: any) => x[0].transcript).join(" "));
+    r.onend = () => setState("done");
+    r.onerror = (e: any) => { if (e?.error === "not-allowed" || e?.error === "audio-capture") { setState("idle"); toast.error("Microphone not available"); } };
+    rec.current = r; r.start(); setState("recording");
   };
   useEffect(() => () => rec.current?.stop(), []);
+  const done = state === "done";
   return (
-    <Card><CardHeader className="pb-2"><CardDescription>Interview question {index + 1}</CardDescription><CardTitle className="text-base font-medium">{prompt}</CardTitle></CardHeader>
+    <Card><CardHeader className="pb-2"><div className="flex items-center justify-between gap-2"><CardDescription>Interview question {index + 1}</CardDescription>
+      <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{done ? "Response recorded · 1/1 take used" : "Single take · 1 attempt only"}</span></div>
+      <CardTitle className="text-base font-medium">{prompt}</CardTitle></CardHeader>
       <CardContent className="space-y-2">
-        {SR ? <Button type="button" size="sm" variant={listening ? "destructive" : "outline"} onClick={toggle}>{listening ? <><MicOff className="mr-1 h-4 w-4" />Stop</> : <><Mic className="mr-1 h-4 w-4" />Answer by voice</>}</Button>
-          : <p className="text-xs text-muted-foreground">Voice capture isn't supported in this browser; type your answer instead.</p>}
-        <Textarea rows={4} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Your spoken answer appears here" />
+        {SR ? (<>
+          {state === "idle" && <Button type="button" size="sm" variant="outline" onClick={start}><Mic className="mr-1 h-4 w-4" />Start recording</Button>}
+          {state === "recording" && <Button type="button" size="sm" variant="destructive" onClick={() => rec.current?.stop()}><MicOff className="mr-1 h-4 w-4" />Stop and lock answer</Button>}
+          <div className="min-h-[5rem] whitespace-pre-wrap rounded-md border bg-muted/30 p-3 text-sm">{value || <span className="text-muted-foreground">{state === "recording" ? "Listening…" : "Your spoken answer appears here. You can record only once."}</span>}</div>
+        </>) : (<>
+          <p className="text-xs text-muted-foreground">Voice capture isn't supported in this browser; type your answer and lock it in. You can submit it only once.</p>
+          {done ? <div className="whitespace-pre-wrap rounded-md border bg-muted/30 p-3 text-sm">{value}</div> : <>
+            <Textarea rows={4} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Your answer" />
+            <Button type="button" size="sm" variant="outline" disabled={!draft.trim()} onClick={() => { onChange(draft.trim()); setState("done"); }}>Lock answer</Button></>}
+        </>)}
       </CardContent></Card>
   );
 };
