@@ -2342,7 +2342,9 @@ export type Database = {
           granted_by: string | null
           id: string
           learning_path_id: string
+          status: string
           student_id: string
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
@@ -2351,7 +2353,9 @@ export type Database = {
           granted_by?: string | null
           id?: string
           learning_path_id: string
+          status?: string
           student_id: string
+          updated_at?: string
         }
         Update: {
           created_at?: string
@@ -2359,7 +2363,9 @@ export type Database = {
           granted_by?: string | null
           id?: string
           learning_path_id?: string
+          status?: string
           student_id?: string
+          updated_at?: string
         }
         Relationships: [
           {
@@ -2380,12 +2386,15 @@ export type Database = {
       }
       learning_path_diagnostic_attempts: {
         Row: {
+          behavioral_score: number | null
           completed_at: string | null
           correct_count: number
           diagnostic_id: string
           gradable_count: number
           id: string
           learning_path_id: string
+          overall_readiness: string | null
+          round_order: number | null
           standard_score: number | null
           started_at: string
           status: string
@@ -2397,12 +2406,15 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          behavioral_score?: number | null
           completed_at?: string | null
           correct_count?: number
           diagnostic_id: string
           gradable_count?: number
           id?: string
           learning_path_id: string
+          overall_readiness?: string | null
+          round_order?: number | null
           standard_score?: number | null
           started_at?: string
           status?: string
@@ -2413,12 +2425,15 @@ export type Database = {
           voice_transcript?: NonNullable<Json>
         }
         Update: {
+          behavioral_score?: number | null
           completed_at?: string | null
           correct_count?: number
           diagnostic_id?: string
           gradable_count?: number
           id?: string
           learning_path_id?: string
+          overall_readiness?: string | null
+          round_order?: number | null
           standard_score?: number | null
           started_at?: string
           status?: string
@@ -2518,8 +2533,11 @@ export type Database = {
           id: string
           is_correct: boolean | null
           learning_path_id: string
+          points: number
           question_id: string | null
           response: string
+          test_results: NonNullable<Json>
+          time_spent_seconds: number | null
         }
         ComputedFields: never
         Insert: {
@@ -2530,8 +2548,11 @@ export type Database = {
           id?: string
           is_correct?: boolean | null
           learning_path_id: string
+          points?: number
           question_id?: string | null
           response?: string
+          test_results?: NonNullable<Json>
+          time_spent_seconds?: number | null
         }
         Update: {
           attempt_id?: string
@@ -2541,8 +2562,11 @@ export type Database = {
           id?: string
           is_correct?: boolean | null
           learning_path_id?: string
+          points?: number
           question_id?: string | null
           response?: string
+          test_results?: NonNullable<Json>
+          time_spent_seconds?: number | null
         }
         Relationships: [
           {
@@ -4047,6 +4071,10 @@ export type Database = {
         Args: { _path_id: string; _step: string }
         Returns: boolean
       }
+      can_student_start_round: {
+        Args: { _diagnostic_id: string; _path_id: string; _student_id: string }
+        Returns: boolean
+      }
       configured_environment_choices: {
         Args: { _course_id: string }
         Returns: {
@@ -4243,6 +4271,15 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_learning_path_diagnostic_access: {
+        Args: {
+          _diagnostic_id: string
+          _path_id: string
+          _status: string
+          _student_ids: string[]
+        }
+        Returns: number
+      }
       start_path_diagnostic: { Args: { _diagnostic_id: string }; Returns: Json }
       student_path_diagnostics: {
         Args: Record<PropertyKey, never>
@@ -4252,9 +4289,25 @@ export type Database = {
         Args: { _attempt_id: string; _responses: Json; _voice: Json }
         Returns: Json
       }
+      suspend_learning_path_diagnostic_rounds: {
+        Args: {
+          _diagnostic_id: string
+          _path_id: string
+          _student_ids: string[]
+        }
+        Returns: number
+      }
       teacher_can_view_student: {
         Args: { _student_id: string; _teacher_id: string }
         Returns: boolean
+      }
+      unlock_learning_path_diagnostic_rounds: {
+        Args: {
+          _diagnostic_id: string
+          _path_id: string
+          _student_ids: string[]
+        }
+        Returns: number
       }
     }
     Enums: {

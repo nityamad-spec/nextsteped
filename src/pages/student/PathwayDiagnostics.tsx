@@ -44,9 +44,10 @@ const PathwayDiagnostics = () => {
                   <div>
                     <p className="font-medium">Round {r.order}: {r.title}</p>
                     <p className="text-xs capitalize text-muted-foreground">{r.kind} · {r.kind === "behavioral" ? r.voiceMinutes : r.timeLimitMinutes} min</p>
+                  {r.status === "completed" && <p className="mt-1 text-sm text-muted-foreground">Round {r.order} completed. Your submission is under review by the instructor.</p>}
                   </div>
                   {r.status === "completed" ? <Badge className="gap-1"><CheckCircle2 className="h-3 w-3" />Submitted — under review</Badge>
-                    : !r.unlocked ? <Badge variant="outline" className="gap-1"><Lock className="h-3 w-3" />Opens after instructor review</Badge>
+                    : !r.unlocked ? <Badge variant="outline" className="gap-1"><Lock className="h-3 w-3" />{(r as any).access === "revoked" ? "Access suspended" : "Opens after instructor review"}</Badge>
                     : <Button size="sm" onClick={() => start(r.id)}>{r.status === "in_progress" ? "Resume" : "Start"}</Button>}
                 </div>
               ))}

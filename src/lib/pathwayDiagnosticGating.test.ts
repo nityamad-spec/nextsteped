@@ -18,4 +18,11 @@ describe("pathway diagnostic gating", () => {
     expect(rows[1].students[0].open).toBe(true);
     expect(rows[1].openCount).toBe(1);
   });
+  it("shows suspended and under-review states", () => {
+    const rows = buildRoundRows({ rounds, roster, attempts: [att("r1", "a@x.com", "u1", "completed"), att("r1", "b@x.com", "u2", "completed")],
+      access: [{ diagnostic_id: "r2", student_id: "u1", status: "revoked" }, { diagnostic_id: "r2", student_id: "u2", status: "locked" }] });
+    expect(rows[1].students[0].open).toBe(false);
+    expect(rows[1].students[0].label).toBe("Round 2 Suspended");
+    expect(rows[1].students[1].label).toBe("Round 2 Under Review");
+  });
 });

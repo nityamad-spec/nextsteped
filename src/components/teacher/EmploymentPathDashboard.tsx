@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import EmploymentDiagnosticsAdmin from "@/components/admin/pathwayDiagnostics/EmploymentDiagnosticsAdmin";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -101,6 +102,7 @@ export default function EmploymentPathDashboard({ pathId, pathName = "Learning p
         </TabsContent>
         <TabsContent value="interviews" className="mt-0 space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"><MetricCard label="Technical readiness" value="—" detail="Awaiting Bolna student evaluations" icon={Code2} /><MetricCard label="Behavioral readiness" value="—" detail="Awaiting Bolna student evaluations" icon={MessageSquare} /><MetricCard label="Evaluated students" value="—" detail="Student interview results unavailable" icon={Users} /></div>
+          <Section title="Diagnostic rounds" description="Review results, then unlock or suspend the next round per student"><EmploymentDiagnosticsAdmin fixedPathId={pathId} /></Section>
           <Section title="Technical interviews" description="Problem solving, technical knowledge and implementation"><EmptyState title="No technical evaluations available" description="Readiness scores and feedback are pending student interview results." /></Section>
           <Section title="Behavioral interviews" description="Communication, STAR responses and collaboration"><EmptyState title="No behavioral evaluations available" description="Readiness scores and feedback are pending student interview results." /></Section>
           <Section title="Student performance" description="Technical and behavioral interview outcomes" count={rosterCount} tools={searchControl}>{studentTable(true)}</Section>

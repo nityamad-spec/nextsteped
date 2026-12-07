@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Lock, Unlock, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/contexts/AuthContext";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -17,17 +17,19 @@ import { buildRoundRows, type RoundRow } from "@/lib/pathwayDiagnosticGating";
 
 const db = supabase as any;
 
-const EmploymentDiagnosticsAdmin = () => {
-  const { user } = useAuth();
+const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = {}) => {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const pathId = params.get("path") ?? "";
+  const pathId = fixedPathId ?? params.get("path") ?? "";
+  const [search, setSearch] = useState("");
+  const [readiness, setReadiness] = useState("all");
   const [selected, setSelected] = useState<Record<string, Set<string>>>({});
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState<{ attemptId: string; name: string; transcript: any[] } | null>(null);
 
   const paths = useQuery({
     queryKey: ["admin-employment-paths"],
+    enabled: !fixedPathId,
     queryFn: async () => {
       const { data, error } = await db.from("learning_paths").select("id,title,learning_path_types!inner(code)").eq("learning_path_types.code", "employment").order("title");
       if (error) throw error;
@@ -43,28 +45,31 @@ const EmploymentDiagnosticsAdmin = () => {
         db.from("learning_path_diagnostics").select("id,round_order,title,kind").eq("learning_path_id", pathId).order("round_order"),
         db.from("learning_path_roster").select("email,full_name").eq("learning_path_id", pathId).order("email"),
         db.from("learning_path_diagnostic_attempts").select("*").eq("learning_path_id", pathId),
-        db.from("learning_path_diagnostic_access").select("diagnostic_id,student_id").eq("learning_path_id", pathId),
+        db.from("learning_path_diagnostic_access").select("diagnostic_id,student_id,status").eq("learning_path_id", pathId),
       ]);
       for (const r of [rounds, roster, attempts, access]) if (r.error) throw r.error;
       return { rounds: rounds.data, roster: roster.data, attempts: attempts.data, access: access.data };
     },
   });
 
-  const rows = useMemo(() => (cohort.data ? buildRoundRows(cohort.data) : []), [cohort.data]);
+  const rows = useMemo(() => {
+    const all = cohort.data ? buildRoundRows(cohort.data) : [];
+    const q = search.trim().toLowerCase();
+    return all.map((r) => ({ ...r, students: r.students.filter((s) =>
+      (!q || s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q)) &&
+      (readiness === "all" || (readiness === "none" ? !s.readiness : s.readiness === readiness))) }));
+  }, [cohort.data, search, readiness]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-path-diagnostics", pathId] });
 
   const setAccess = async (diagnosticId: string, studentIds: string[], open: boolean) => {
     if (!studentIds.length) return;
     setBusy(true);
-    const { error } = open
-      ? await db.from("learning_path_diagnostic_access").upsert(
-          studentIds.map((s) => ({ learning_path_id: pathId, diagnostic_id: diagnosticId, student_id: s, granted_by: user?.id })),
-          { onConflict: "diagnostic_id,student_id", ignoreDuplicates: true })
-      : await db.from("learning_path_diagnostic_access").delete().eq("diagnostic_id", diagnosticId).in("student_id", studentIds);
+    const { error } = await db.rpc(open ? "unlock_learning_path_diagnostic_rounds" : "suspend_learning_path_diagnostic_rounds",
+      { _path_id: pathId, _diagnostic_id: diagnosticId, _student_ids: studentIds });
     setBusy(false);
     if (error) return toast.error(error.message);
-    toast.success(open ? `Reopened for ${studentIds.length} student(s)` : `Suspended ${studentIds.length} student(s)`);
+    toast.success(open ? `Unlocked for ${studentIds.length} student(s)` : `Suspended ${studentIds.length} student(s)`);
     setSelected((s) => ({ ...s, [diagnosticId]: new Set() }));
     refresh();
   };
@@ -75,10 +80,17 @@ const EmploymentDiagnosticsAdmin = () => {
 
   return (
     <div className="space-y-4">
-      <Select value={pathId} onValueChange={(v) => setParams({ scope: "pathways", path: v })}>
+      {!fixedPathId && <Select value={pathId} onValueChange={(v) => setParams({ scope: "pathways", path: v })}>
         <SelectTrigger className="w-full sm:w-80"><SelectValue placeholder={paths.isLoading ? "Loading pathways…" : "Choose an Employment pathway"} /></SelectTrigger>
         <SelectContent>{(paths.data ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.title}</SelectItem>)}</SelectContent>
-      </Select>
+      </Select>}
+      {pathId && <div className="flex flex-col gap-2 sm:flex-row">
+        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search students" aria-label="Search students" className="sm:w-64" />
+        <Select value={readiness} onValueChange={setReadiness}>
+          <SelectTrigger className="sm:w-56" aria-label="Filter by readiness"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="all">All readiness tiers</SelectItem><SelectItem value="expert">Expert (80%+)</SelectItem><SelectItem value="proficient">Proficient (60–79%)</SelectItem><SelectItem value="developing">Developing (40–59%)</SelectItem><SelectItem value="beginner">Beginner (&lt;40%)</SelectItem><SelectItem value="none">Not scored</SelectItem></SelectContent>
+        </Select>
+      </div>}
 
       {!pathId ? <p className="text-sm text-muted-foreground">Pick a pathway to see its diagnostic rounds and students.</p>
         : cohort.isLoading ? <Skeleton className="h-48 w-full" />
@@ -110,12 +122,12 @@ const RoundCard = ({ round, selected, busy, onToggle, onSelectAll, onAccess, onD
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <CardTitle className="text-base">Round {round.order}: {round.title}</CardTitle>
-            <CardDescription className="capitalize">{round.kind} · {round.completed} of {round.students.length} completed
-              {gated && ` · ${round.openCount} reopened`}</CardDescription>
+            <CardDescription><span className="capitalize">{round.kind}</span> · {round.completed} of {round.students.length} completed
+              {gated && ` · ${round.openCount} unlocked`}</CardDescription>
           </div>
           {gated && (
             <div className="flex gap-2">
-              <Button size="sm" disabled={busy || !sel.length} onClick={() => onAccess(sel, true)}><Unlock className="mr-1 h-4 w-4" />Reopen ({sel.length})</Button>
+              <Button size="sm" disabled={busy || !sel.length} onClick={() => onAccess(sel, true)}><Unlock className="mr-1 h-4 w-4" />Unlock Next Round for Selected Students ({sel.length})</Button>
               <Button size="sm" variant="outline" disabled={busy || !sel.length} onClick={() => onAccess(sel, false)}><Lock className="mr-1 h-4 w-4" />Suspend</Button>
             </div>
           )}
@@ -128,7 +140,7 @@ const RoundCard = ({ round, selected, busy, onToggle, onSelectAll, onAccess, onD
             {gated && <TableHead className="w-8"><Checkbox aria-label="Select all eligible" checked={selectable.length > 0 && sel.length === selectable.length} onCheckedChange={(c) => onSelectAll(c ? selectable : [])} /></TableHead>}
             <TableHead>Student</TableHead>
             {gated && <TableHead>Round {round.order - 1}</TableHead>}
-            <TableHead>Status</TableHead><TableHead>Tier</TableHead><TableHead>Technical score</TableHead>
+            <TableHead>Status</TableHead><TableHead>Tier</TableHead><TableHead>Technical score</TableHead><TableHead>Readiness</TableHead>
             {gated && <TableHead>Access</TableHead>}
           </TableRow></TableHeader>
           <TableBody>
@@ -138,15 +150,16 @@ const RoundCard = ({ round, selected, busy, onToggle, onSelectAll, onAccess, onD
                 <TableCell><button className="text-left hover:underline disabled:no-underline" disabled={!s.attemptId} onClick={() => onDetail(s)}>
                   <span className="font-medium">{s.name}</span><span className="block text-xs text-muted-foreground">{s.email}</span></button></TableCell>
                 {gated && <TableCell>{s.priorScore != null ? `${s.priorScore}%` : statusBadge(s.priorStatus)}</TableCell>}
-                <TableCell>{statusBadge(s.status)}</TableCell>
+                <TableCell><Badge variant={s.access === "revoked" ? "destructive" : s.status === "completed" ? "default" : "outline"} className="whitespace-nowrap">{s.label}</Badge></TableCell>
                 <TableCell className="capitalize">{s.tier ?? "—"}</TableCell>
                 <TableCell>{s.score != null ? `${s.score}%` : s.status === "completed" ? "Needs review" : "—"}</TableCell>
+                <TableCell className="capitalize">{s.readiness ?? "—"}</TableCell>
                 {gated && <TableCell>{!s.eligible ? <span className="text-xs text-muted-foreground">Held</span> : s.open
-                  ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAccess([s.studentId!], false)}><Unlock className="mr-1 h-3 w-3" />Open</Button>
-                  : <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAccess([s.studentId!], true)}><Lock className="mr-1 h-3 w-3" />Suspended</Button>}</TableCell>}
+                  ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAccess([s.studentId!], false)}><Lock className="mr-1 h-3 w-3" />Suspend</Button>
+                  : <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAccess([s.studentId!], true)}><Unlock className="mr-1 h-3 w-3" />Unlock</Button>}</TableCell>}
               </TableRow>
             ))}
-            {round.students.length === 0 && <TableRow><TableCell colSpan={7} className="text-sm text-muted-foreground">No students on this pathway's roster.</TableCell></TableRow>}
+            {round.students.length === 0 && <TableRow><TableCell colSpan={9} className="text-sm text-muted-foreground">No students on this pathway's roster.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </CardContent>
