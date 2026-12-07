@@ -3840,6 +3840,19 @@ export type Database = {
         }
         Returns: number
       }
+      path_environment_choices: {
+        Args: { _path_id: string }
+        Returns: {
+          access_type: string
+          description: string
+          id: string
+          module_id: string
+          template_category: string
+          template_slug: string
+          template_title: string
+          title: string
+        }[]
+      }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }
         Returns: {

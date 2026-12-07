@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { toast } from "sonner";
+import PathModuleEnvironments, { usePathEnvironments } from "./PathModuleEnvironments";
 import type { Tables, Json } from "@/integrations/supabase/types";
 
 function LessonUnit({ unit, editable }: { unit: Tables<"lesson_plan_weeks">; editable: boolean }) {
@@ -42,6 +43,7 @@ function LessonUnit({ unit, editable }: { unit: Tables<"lesson_plan_weeks">; edi
 }
 export default function PathLessonPlan({ pathId, editable }: { pathId: string; editable: boolean }) {
   const query = usePathCurriculum(pathId);
+  const envs = usePathEnvironments(pathId);
   if (query.isLoading) return <p className="py-8 text-muted-foreground">Loading lesson plan…</p>;
   if (query.isError) return <div role="alert" className="space-y-3 py-6"><p>Could not load lesson plan.</p><Button variant="outline" onClick={() => void query.refetch()}><RefreshCw />Retry</Button></div>;
   const modules = query.data?.modules ?? [];
@@ -50,6 +52,6 @@ export default function PathLessonPlan({ pathId, editable }: { pathId: string; e
     <div><h2 className="text-lg font-semibold">Module lesson outlines</h2><p className="mt-1 text-sm text-muted-foreground">{query.data?.units.length ?? 0} units</p></div>
     {!editable && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Lock className="h-4 w-4" />Read-only: Modules & Units editing permission is required to save outlines.</p>}
     {!query.data?.units.length && <p className="border-y py-10 text-muted-foreground">No units yet. Add the curriculum in Modules & Units.</p>}
-    {modules.map(module => <section key={module.id} className="space-y-2"><h3 className="break-words font-semibold">Module {module.module_number}: {module.title}</h3><Accordion type="multiple">{units.filter(u => u.module_id === module.id).map(unit => <AccordionItem key={unit.id} value={unit.id}><AccordionTrigger className="gap-3 text-left"><span className="break-words">Unit {unit.unit_number}: {unit.week_name}</span></AccordionTrigger><AccordionContent><LessonUnit key={unit.id} unit={unit} editable={editable} /></AccordionContent></AccordionItem>)}</Accordion></section>)}
+    {modules.map(module => <section key={module.id} className="space-y-3"><h3 className="break-words font-semibold">Module {module.module_number}: {module.title}</h3><PathModuleEnvironments environments={(envs.data ?? []).filter(e => e.module_id === module.id)} error={envs.isError} /><Accordion type="multiple">{units.filter(u => u.module_id === module.id).map(unit => <AccordionItem key={unit.id} value={unit.id}><AccordionTrigger className="gap-3 text-left"><span className="break-words">Unit {unit.unit_number}: {unit.week_name}</span></AccordionTrigger><AccordionContent><LessonUnit key={unit.id} unit={unit} editable={editable} /></AccordionContent></AccordionItem>)}</Accordion></section>)}
   </section>;
 }

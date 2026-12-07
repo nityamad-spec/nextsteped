@@ -40,3 +40,5 @@
 - Inject Employment Diagnostic after Lesson Plan in the shared step resolver for professor/admin views without changing type definitions or existing grants; older saved navigation rules require explicit admin enablement for the new step.
 - Mount all pathway portal pages in TeacherLayout; pathway assistant reads only authorized catalog curriculum and uses user/path-keyed device history, never academic chats.
 - Pathway material services validate section and Lesson Plan write grants before storage access; keep module scope immutable and new uploads unindexed until path-aware ingestion exists.
+
+- Pathway lesson plans show admin-configured module environments through the read-only path_environment_choices RPC (owners, collaborators, admins) and reuse TemplatePreviewDialog; templates stay admin-only to read directly.

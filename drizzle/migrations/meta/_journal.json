@@ -302,6 +302,13 @@
       "when": 1796566069328,
       "tag": "0042_judge0_provider_connection",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796644771034,
+      "tag": "0043_path_environment_choices",
+      "breakpoints": true
     }
   ]
 }
