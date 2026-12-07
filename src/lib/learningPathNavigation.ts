@@ -1,8 +1,8 @@
 export const PATH_PORTAL_SECTIONS = [
+  { key: "analytics", title: "Pathway Dashboard" },
   { key: "setup", title: "Pathway Setup" },
   { key: "assistant", title: "AI Assistant" },
   { key: "content", title: "Content Library" },
-  { key: "analytics", title: "Pathway Analytics" },
   { key: "support", title: "Support" },
 ] as const;
 
