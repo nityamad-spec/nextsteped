@@ -7,7 +7,7 @@ export class PathwayError extends Error {
 export function pathResponse(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
-export async function requirePathAccess(req: Request, pathId: string, section: "assistant" | "content", write = false) {
+export async function requirePathAccess(req: Request, pathId: string, section: "assistant" | "content" | "setup", write = false) {
   const authorization = req.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) throw new PathwayError(401, "Please sign in again.");
   const url = Deno.env.get("SUPABASE_URL");

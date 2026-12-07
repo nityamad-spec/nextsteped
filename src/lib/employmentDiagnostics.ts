@@ -147,3 +147,17 @@ export function adjustFormatMix(mix: Record<TechFormat, number>, format: TechFor
   }
   return next;
 }
+
+export const AI_FORMATS = ["mcq", "true_false", "short_answer"] as const;
+export type AiFormat = typeof AI_FORMATS[number];
+export interface GenerationRequest { tier: Difficulty; mcq: number; true_false: number; short_answer: number }
+
+/** Theory-format questions still missing per tier, from the pool size and format mix. Coding is never generated. */
+export function generationPlan(round: DiagnosticRound, tiers: Difficulty[] = ["standard", "easy", "medium", "hard"]): GenerationRequest[] {
+  const pool = adaptivePool(round.questionCount);
+  return tiers.map(tier => {
+    const target = allocate(pool[tier], round.formatMix);
+    const have = (f: TechFormat) => round.questions.filter(q => q.difficulty === tier && q.format === f).length;
+    return { tier, mcq: Math.max(0, target.mcq - have("mcq")), true_false: Math.max(0, target.true_false - have("true_false")), short_answer: Math.max(0, target.short_answer - have("short_answer")) };
+  }).filter(r => r.mcq + r.true_false + r.short_answer > 0);
+}

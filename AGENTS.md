@@ -44,3 +44,4 @@
 - Pathway lesson plans show admin-configured module environments through the read-only path_environment_choices RPC (owners, collaborators, admins) and reuse TemplatePreviewDialog; templates stay admin-only to read directly.
 - Employment diagnostics: learning_path_diagnostics* tables, saved via save_employment_diagnostics; never course tables.
 - Employment diagnostic attempts (0045): students use roster-email-gated RPCs only, no answer keys; rounds >1 need admin access grants.
+- Pathway diagnostic AI generation: theory formats only, admin/diagnostic editors, results load into the unsaved draft for review.

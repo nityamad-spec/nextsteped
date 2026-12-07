@@ -7,7 +7,7 @@ import { usePathCurriculum } from "@/hooks/usePathCurriculum";
 import { unitConceptLabels } from "@/lib/pathCurriculum";
 import {
   adaptivePool, adjustFormatMix, allocate, CSV_TEMPLATE, DIFFICULTY_LABELS, draftKey, FORMAT_LABELS, hasBehavioral, hasTechnical, newRound,
-  parseQuestionUpload, readDraft, TIME_PRESETS, validateQuestion, validateRound,
+  generationPlan, parseQuestionUpload, readDraft, TIME_PRESETS, validateQuestion, validateRound,
   type DiagnosticKind, type DiagnosticRound, type Difficulty, type EmploymentDiagnosticDraft, type TechFormat, type TechQuestion,
 } from "@/lib/employmentDiagnostics";
 import { loadEmploymentDiagnostics, saveEmploymentDiagnostics } from "@/lib/employmentDiagnosticsDb";
@@ -121,7 +121,7 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
               <RadioGroupItem id={`kind-${k.value}`} value={k.value} className="mt-0.5" /><span><span className="block font-medium">{k.label}</span><span className="text-xs font-normal text-muted-foreground">{k.hint}</span></span></Label>)}
           </RadioGroup></fieldset>
         {validateRound(round).length > 0 && <ul className="list-disc space-y-1 rounded-md bg-muted p-3 pl-7 text-sm text-muted-foreground">{validateRound(round).map(e => <li key={e}>{e}</li>)}</ul>}
-        {hasTechnical(round) && <TechnicalSection round={round} update={update} concepts={concepts} modules={curriculum.data?.modules ?? []} />}
+        {hasTechnical(round) && <TechnicalSection pathId={pathId} round={round} update={update} concepts={concepts} modules={curriculum.data?.modules ?? []} />}
         {hasBehavioral(round) && <BehavioralSection round={round} update={update} bolnaStatus={bolna.data} />}
       </div>}
     </div>
@@ -146,7 +146,7 @@ function FormatMixEditor({ round, update }: { round: DiagnosticRound; update: (p
   </section>;
 }
 
-function TechnicalSection({ round, update, concepts, modules }: { round: DiagnosticRound; update: (p: Partial<DiagnosticRound>) => void; concepts: string[]; modules: { id: string; title: string; module_number: number }[] }) {
+function TechnicalSection({ pathId, round, update, concepts, modules }: { pathId: string; round: DiagnosticRound; update: (p: Partial<DiagnosticRound>) => void; concepts: string[]; modules: { id: string; title: string; module_number: number }[] }) {
   const [editing, setEditing] = useState<TechQuestion | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -159,6 +159,21 @@ function TechnicalSection({ round, update, concepts, modules }: { round: Diagnos
   const tiers = Object.keys(DIFFICULTY_LABELS) as Difficulty[];
   const bank = (f: TechFormat, d: Difficulty) => round.questions.filter(q => q.format === f && q.difficulty === d).length;
   const blank = (): TechQuestion => ({ id: crypto.randomUUID(), format: "mcq", difficulty: selectedTier, prompt: "", options: ["", "", "", ""], answer: "", concept: "", moduleId: "" });
+  const [generating, setGenerating] = useState(false);
+  const plan = generationPlan(round);
+  const planTotal = plan.reduce((s, r) => s + r.mcq + r.true_false + r.short_answer, 0);
+  async function generate() {
+    setGenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("generate-pathway-diagnostic-questions", { body: { pathId, moduleIds: [], requests: plan, existing: round.questions.map(q => q.prompt) } });
+      if (error || data?.error) throw new Error(typeof data?.error === "string" ? data.error : "Question generation failed. Please try again.");
+      const added: TechQuestion[] = (data.questions ?? []).map((q: Omit<TechQuestion, "id">) => ({ ...q, id: crypto.randomUUID() }));
+      if (!added.length) { toast.error("No usable questions came back. Please try again."); return; }
+      update({ questions: [...round.questions, ...added] });
+      toast.success(`Added ${added.length} question${added.length === 1 ? "" : "s"} to review`, { description: `Review or edit them, then click Save.${added.length < planTotal ? ` ${planTotal - added.length} still missing — generate again to fill them.` : ""}` });
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Question generation failed."); }
+    finally { setGenerating(false); }
+  }
   async function upload(file: File) {
     const { questions, errors } = parseQuestionUpload(await file.text());
     if (questions.length) update({ questions: [...round.questions, ...questions] });
@@ -185,7 +200,7 @@ function TechnicalSection({ round, update, concepts, modules }: { round: Diagnos
           <Button size="sm" variant="outline" onClick={() => download("diagnostic-questions-template.csv", CSV_TEMPLATE, "text/csv")}><FileDown />Template</Button>
           <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}><Upload />Upload CSV / JSON</Button>
           <input ref={fileRef} type="file" accept=".csv,.json,text/csv,application/json" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} />
-          <Button size="sm" variant="outline" disabled title="AI generation for pathways is coming next"><Sparkles />Generate with AI</Button>
+          <Button size="sm" variant="outline" disabled={generating || planTotal === 0} title={planTotal === 0 ? "Multiple choice, True / False and Short Answer slots are full. Coding questions are added manually." : `Generates ${planTotal} missing multiple choice, true/false and short answer questions`} onClick={() => void generate()}><Sparkles />{generating ? "Generating…" : `Generate with AI${planTotal ? ` (${planTotal})` : ""}`}</Button>
           <Button size="sm" onClick={() => { setErr(null); setEditing(blank()); }}><Plus />Add question</Button>
         </div></div>
       <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-muted-foreground"><th className="p-1 text-left font-normal">In bank</th>{(Object.keys(DIFFICULTY_LABELS) as Difficulty[]).map(d => <th key={d} className="p-1 font-normal">{DIFFICULTY_LABELS[d]}</th>)}</tr></thead>
