@@ -45,7 +45,7 @@ export default function TemplatePreviewDialog({ template, onClose }: { template:
       <DialogHeader className="relative pr-16 text-left">
         <Button type="button" variant="ghost" size="icon" className="absolute right-6 -top-1 h-8 w-8" aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={() => setFullscreen(v => !v)}>{fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</Button>
         <DialogTitle className="flex items-center gap-2 min-w-0"><Server className="h-5 w-5 shrink-0 text-primary" /><span className="break-words min-w-0">{template.title} — Preview</span></DialogTitle>
-        <DialogDescription>{isNotebook ? 'Local browser session · no provider machines or charges. Closing clears cells and variables. Python runtime downloads on first load.' : 'Placeholder only. No live environment, code execution, or provider charges.'}</DialogDescription>
+        <DialogDescription className="sr-only">{template.title} environment preview</DialogDescription>
       </DialogHeader>
       {isNotebook ? <PythonNotebookPreview /> : <>
       <div className="flex flex-wrap items-center gap-2 border-b pb-4">
