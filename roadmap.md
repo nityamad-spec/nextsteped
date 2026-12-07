@@ -1,5 +1,8 @@
 # Roadmap
 
+- [ ] Add automatic supported-package import loading and syntax-colored Python notebook cells
+- [ ] Verify focused tests and signed-in notebook imports and desktop/mobile editor rendering
+
 - [x] Build Python Notebook template preview with multi-cell browser execution and sample demo cells
 - [x] Pass 11 focused tests; verify real Python, shared variables, errors, cell controls, restart/stop, reopen and signed-in desktop/tablet/mobile layouts without changing saved environments
 

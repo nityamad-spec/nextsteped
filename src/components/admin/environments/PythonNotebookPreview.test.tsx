@@ -6,6 +6,7 @@ import PythonNotebookPreview from './PythonNotebookPreview';
 
 const runtime = vi.hoisted(() => ({ status: 'ready', error: '', start: vi.fn(), stop: vi.fn(), execute: vi.fn() }));
 vi.mock('@/hooks/useNotebookRuntime', () => ({ useNotebookRuntime: () => runtime }));
+vi.mock('@/components/code/MonacoCodeEditor', () => ({ default: ({ value, onChange, ariaLabel, readOnly }: { value: string; onChange: (value: string) => void; ariaLabel: string; readOnly?: boolean }) => <textarea aria-label={ariaLabel} value={value} readOnly={readOnly} onChange={event => onChange(event.target.value)} /> }));
 const template: Tables<'global_environment_templates'> = { id: 'notebook', title: 'Python Notebook', slug: 'python-notebook', category: 'internal', description: null, integration_config: null, is_active: true, created_by: null, created_at: '', updated_at: '' };
 const open = () => render(<TooltipProvider><PythonNotebookPreview template={template} /></TooltipProvider>);
 beforeEach(() => { vi.clearAllMocks(); runtime.status = 'ready'; runtime.execute.mockResolvedValue({ stdout: '42\n', stderr: '', result: '' }); });

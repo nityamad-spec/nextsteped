@@ -41,12 +41,26 @@ describe('Notebook runtime isolation and lifecycle', () => {
     act(() => latest().send({ type: 'ready' }));
     let execution: Promise<unknown> = Promise.resolve();
     act(() => { execution = result.current.execute('while True: pass').catch(error => error.message); });
+    act(() => latest().send({ type: 'executing', id: 1 }));
     act(() => vi.advanceTimersByTime(29999));
     expect(latest().terminate).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));
     await expect(execution).resolves.toContain('30 seconds');
     expect(latest().terminate).toHaveBeenCalledOnce();
     expect(result.current.status).toBe('error');
+  });
+  it('allows package downloads before starting the execution timeout', async () => {
+    const { result } = renderHook(useNotebookRuntime);
+    act(() => latest().send({ type: 'ready' }));
+    let execution: Promise<unknown> = Promise.resolve();
+    act(() => { execution = result.current.execute('import numpy').catch(error => error.message); });
+    act(() => latest().send({ type: 'packages', id: 1 }));
+    expect(result.current.status).toBe('packages');
+    act(() => vi.advanceTimersByTime(89999));
+    expect(latest().terminate).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    await expect(execution).resolves.toContain('Package loading');
+    expect(latest().terminate).toHaveBeenCalledOnce();
   });
   it('restarts with a fresh runtime and ignores late messages from the old worker', () => {
     const { result } = renderHook(useNotebookRuntime);

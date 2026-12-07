@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type NotebookResult = { stdout: string; stderr: string; result: string; error?: string };
-export type NotebookRuntimeStatus = 'loading' | 'ready' | 'running' | 'stopped' | 'error';
+export type NotebookRuntimeStatus = 'loading' | 'packages' | 'ready' | 'running' | 'stopped' | 'error';
 export function useNotebookRuntime() {
   const [status, setStatus] = useState<NotebookRuntimeStatus>('loading');
   const [error, setError] = useState('');
@@ -30,6 +30,12 @@ export function useNotebookRuntime() {
         if (worker.current !== next) return;
         if (data.type === 'ready') { clearTimeout(timer.current); setStatus('ready'); }
         if (data.type === 'fatal') fail(data.error);
+        if (data.type === 'packages' && pending.current?.id === data.id) setStatus('packages');
+        if (data.type === 'executing' && pending.current?.id === data.id) {
+          clearTimeout(timer.current);
+          setStatus('running');
+          timer.current = setTimeout(() => fail('Execution stopped after 30 seconds. Restart Python to continue; variables were cleared.'), 30000);
+        }
         if (data.type === 'result' && pending.current?.id === data.id) {
           clearTimeout(timer.current);
           pending.current.resolve(data as NotebookResult);
@@ -44,14 +50,14 @@ export function useNotebookRuntime() {
   const execute = useCallback((code: string): Promise<NotebookResult> => {
     const current = worker.current;
     if (!current || pending.current) return Promise.reject(new Error('Python is not ready.'));
-    setStatus('running');
+    setStatus('packages');
     return new Promise((resolve, reject) => {
       const id = ++serial.current;
       pending.current = { id, resolve, reject };
       timer.current = setTimeout(() => {
-        const message = 'Execution stopped after 30 seconds. Restart Python to continue; variables were cleared.';
+        const message = 'Package loading stopped after 90 seconds. Check your connection and restart Python; variables were cleared.';
         dispose(message); setError(message); setStatus('error');
-      }, 30000);
+      }, 90000);
       current.postMessage({ type: 'run', id, code });
     });
   }, [dispose]);

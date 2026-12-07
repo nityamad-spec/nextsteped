@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, BookOpen, Braces, Loader2, Play, Plus, RotateCcw, Square, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Textarea } from '@/components/ui/textarea';
+import MonacoCodeEditor from '@/components/code/MonacoCodeEditor';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useNotebookRuntime, type NotebookResult } from '@/hooks/useNotebookRuntime';
@@ -22,7 +22,7 @@ export default function PythonNotebookPreview({ template }: { template: Tables<'
   const nextId = useRef(3);
   const count = useRef(0);
   const epoch = useRef(0);
-  const busy = runtime.status === 'running' || batch;
+  const busy = runtime.status === 'running' || runtime.status === 'packages' || batch;
   const ready = runtime.status === 'ready' && !batch;
   const update = (id: number, patch: Partial<Cell>) => setCells(previous => previous.map(cell => cell.id === id ? { ...cell, ...patch } : cell));
   const runCell = async (cell: Cell) => {
@@ -62,7 +62,7 @@ export default function PythonNotebookPreview({ template }: { template: Tables<'
 
   return <div className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-      <div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">Python · WebAssembly</Badge><Badge variant="outline" role="status">{runtime.status === 'loading' && <Loader2 className="mr-1 h-3 w-3 animate-spin motion-reduce:animate-none" />}{runtime.status === 'loading' ? 'Loading Python…' : runtime.status === 'ready' ? 'Python ready' : runtime.status === 'running' ? 'Executing' : runtime.status === 'stopped' ? 'Stopped' : 'Runtime unavailable'}</Badge></div>
+      <div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">Python · WebAssembly</Badge><Badge variant="outline" role="status">{(runtime.status === 'loading' || runtime.status === 'packages') && <Loader2 className="mr-1 h-3 w-3 animate-spin motion-reduce:animate-none" />}{runtime.status === 'loading' ? 'Loading Python…' : runtime.status === 'packages' ? 'Loading packages…' : runtime.status === 'ready' ? 'Python ready' : runtime.status === 'running' ? 'Executing' : runtime.status === 'stopped' ? 'Stopped' : 'Runtime unavailable'}</Badge></div>
       <div className="flex items-center gap-1">
         <Button size="sm" onClick={() => void runAll()} disabled={!ready}><Play className="mr-2 h-4 w-4" />Run all</Button>
         {iconControl('Restart Python', <RotateCcw className="h-4 w-4" />, reset, busy || runtime.status === 'loading')}
@@ -83,7 +83,7 @@ export default function PythonNotebookPreview({ template }: { template: Tables<'
               {iconControl(`Run cell ${index + 1}`, cell.running ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Play className="h-4 w-4 text-primary" />, () => void runCell(cell), !ready || !cell.code.trim())}
             </div>
           </div>
-          <Textarea aria-label={`Python code cell ${index + 1}`} value={cell.code} spellCheck={false} disabled={busy} onChange={event => update(cell.id, { code: event.target.value })} className="min-h-32 resize-y rounded-none border-0 bg-background p-4 font-mono text-sm leading-6 focus-visible:ring-inset" />
+          <MonacoCodeEditor ariaLabel={`Python code cell ${index + 1}`} language="python" value={cell.code} readOnly={busy} onChange={code => update(cell.id, { code })} height={200} />
           {cell.output && <div role="log" aria-label={`Output cell ${index + 1}`} className="max-h-60 overflow-auto border-t bg-muted/30 px-4 py-3 font-mono text-sm leading-6">
             {cell.output.stdout && <pre className="whitespace-pre-wrap break-words">{cell.output.stdout}</pre>}
             {cell.output.result && <pre className="whitespace-pre-wrap break-words text-primary">{cell.output.result}</pre>}

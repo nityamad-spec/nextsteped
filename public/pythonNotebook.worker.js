@@ -24,6 +24,12 @@ self.onmessage = async ({ data }) => {
   stderr = '';
   let value;
   try {
+    self.postMessage({ type: 'packages', id: data.id });
+    await python.loadPackagesFromImports(data.code, {
+      messageCallback: () => {},
+      errorCallback: () => {},
+    });
+    self.postMessage({ type: 'executing', id: data.id });
     value = await python.runPythonAsync(data.code);
     const result = value === undefined ? '' : String(value).slice(0, LIMIT);
     self.postMessage({ type: 'result', id: data.id, stdout, stderr, result });
