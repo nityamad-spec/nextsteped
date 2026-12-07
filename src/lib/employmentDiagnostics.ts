@@ -1,0 +1,123 @@
+export type DiagnosticKind = "technical" | "behavioral" | "combination";
+export type TechFormat = "mcq" | "true_false" | "coding";
+export type Difficulty = "easy" | "medium" | "hard";
+
+export interface TechQuestion { id: string; format: TechFormat; difficulty: Difficulty; prompt: string; options: string[]; answer: string; concept: string; moduleId: string }
+export interface VoiceQuestion { id: string; prompt: string; competency: string; criteria: string }
+export interface DiagnosticRound {
+  id: string; title: string; kind: DiagnosticKind;
+  timeLimitMinutes: number; questionCount: number;
+  formatMix: Record<TechFormat, number>; difficultyMix: Record<Difficulty, number>;
+  questions: TechQuestion[];
+  voiceMinutes: number; agentPrompt: string; voiceQuestions: VoiceQuestion[];
+}
+export interface EmploymentDiagnosticDraft { version: 1; pathId: string; rounds: DiagnosticRound[] }
+
+export const TIME_PRESETS = [30, 45, 60];
+export const FORMAT_LABELS: Record<TechFormat, string> = { mcq: "Multiple choice", true_false: "True / False", coding: "Coding" };
+export const DIFFICULTY_LABELS: Record<Difficulty, string> = { easy: "Easy", medium: "Medium", hard: "Hard" };
+export const hasTechnical = (r: DiagnosticRound) => r.kind !== "behavioral";
+export const hasBehavioral = (r: DiagnosticRound) => r.kind !== "technical";
+
+export function newRound(index: number, kind: DiagnosticKind = "technical"): DiagnosticRound {
+  return { id: crypto.randomUUID(), title: `Diagnostic ${index}`, kind, timeLimitMinutes: 45, questionCount: 20,
+    formatMix: { mcq: 60, true_false: 20, coding: 20 }, difficultyMix: { easy: 30, medium: 50, hard: 20 }, questions: [],
+    voiceMinutes: 20, agentPrompt: "", voiceQuestions: [] };
+}
+export const emptyDraft = (pathId: string): EmploymentDiagnosticDraft => ({ version: 1, pathId, rounds: [] });
+export const draftKey = (userId: string, pathId: string) => `employment-diagnostics:${userId}:${pathId}`;
+
+export const mixTotal = (mix: Record<string, number>) => Object.values(mix).reduce((a, b) => a + (Number(b) || 0), 0);
+
+/** Largest-remainder split of a total across percentages (ties resolved by key order). */
+export function allocate<K extends string>(total: number, mix: Record<K, number>): Record<K, number> {
+  const keys = Object.keys(mix) as K[];
+  const raw = keys.map(k => (total * (mix[k] || 0)) / 100);
+  const out = Object.fromEntries(keys.map((k, i) => [k, Math.floor(raw[i])])) as Record<K, number>;
+  let left = total - keys.reduce((s, k) => s + out[k], 0);
+  const order = keys.map((k, i) => ({ k, r: raw[i] - Math.floor(raw[i]), i })).sort((a, b) => b.r - a.r || a.i - b.i);
+  for (const { k } of order) { if (left <= 0) break; out[k] += 1; left -= 1; }
+  return out;
+}
+
+export function validateRound(r: DiagnosticRound): string[] {
+  const e: string[] = [];
+  if (!r.title.trim()) e.push("Give the diagnostic a name.");
+  if (hasTechnical(r)) {
+    if (!(r.timeLimitMinutes >= 5 && r.timeLimitMinutes <= 180)) e.push("Time limit must be between 5 and 180 minutes.");
+    if (!(r.questionCount >= 1 && r.questionCount <= 100)) e.push("Questions shown must be between 1 and 100.");
+    if (mixTotal(r.formatMix) !== 100) e.push("Question formats must add up to 100%.");
+    if (mixTotal(r.difficultyMix) !== 100) e.push("Difficulty levels must add up to 100%.");
+  }
+  if (hasBehavioral(r)) {
+    if (!(r.voiceMinutes >= 5 && r.voiceMinutes <= 60)) e.push("Voice interview length must be between 5 and 60 minutes.");
+    if (!r.agentPrompt.trim()) e.push("Add interviewer instructions for the voice interview.");
+    if (!r.voiceQuestions.length) e.push("Add at least one voice interview question.");
+  }
+  return e;
+}
+
+export function validateQuestion(q: TechQuestion): string | null {
+  if (!q.prompt.trim()) return "Question text is required.";
+  if (q.format === "mcq") {
+    const opts = q.options.map(o => o.trim()).filter(Boolean);
+    if (opts.length < 2) return "Multiple choice needs at least two options.";
+    if (!opts.includes(q.answer.trim())) return "The correct answer must match one of the options.";
+  }
+  if (q.format === "true_false" && !["True", "False"].includes(q.answer)) return "Pick True or False as the answer.";
+  return null;
+}
+
+const FORMATS: TechFormat[] = ["mcq", "true_false", "coding"];
+const DIFFS: Difficulty[] = ["easy", "medium", "hard"];
+
+/** Parse uploaded questions: JSON array or CSV with header format,difficulty,prompt,options,answer,concept (options separated by |). */
+export function parseQuestionUpload(text: string): { questions: TechQuestion[]; errors: string[] } {
+  const errors: string[] = []; const questions: TechQuestion[] = [];
+  let rows: Record<string, unknown>[] = [];
+  const trimmed = text.trim();
+  if (trimmed.startsWith("[")) {
+    try { rows = JSON.parse(trimmed); } catch { return { questions, errors: ["The JSON file could not be read."] }; }
+  } else {
+    const lines = parseCsv(trimmed);
+    const header = (lines.shift() ?? []).map(h => h.trim().toLowerCase());
+    rows = lines.filter(l => l.some(c => c.trim())).map(l => Object.fromEntries(header.map((h, i) => [h, l[i] ?? ""])));
+  }
+  rows.forEach((row, i) => {
+    const format = String(row.format ?? "").trim().toLowerCase().replace(/[\s/-]+/g, "_") as TechFormat;
+    const difficulty = String(row.difficulty ?? "").trim().toLowerCase() as Difficulty;
+    const options = Array.isArray(row.options) ? row.options.map(String) : String(row.options ?? "").split("|").map(s => s.trim()).filter(Boolean);
+    let answer = String(row.answer ?? "").trim();
+    if (format === "true_false") answer = answer.toLowerCase() === "true" ? "True" : answer.toLowerCase() === "false" ? "False" : answer;
+    const q: TechQuestion = { id: crypto.randomUUID(), format, difficulty, prompt: String(row.prompt ?? "").trim(), options: format === "mcq" ? options : [], answer, concept: String(row.concept ?? "").trim(), moduleId: "" };
+    if (!FORMATS.includes(format)) { errors.push(`Row ${i + 1}: unknown format "${row.format ?? ""}".`); return; }
+    if (!DIFFS.includes(difficulty)) { errors.push(`Row ${i + 1}: difficulty must be easy, medium or hard.`); return; }
+    const err = validateQuestion(q);
+    if (err) { errors.push(`Row ${i + 1}: ${err}`); return; }
+    questions.push(q);
+  });
+  return { questions, errors };
+}
+
+function parseCsv(text: string): string[][] {
+  const out: string[][] = []; let row: string[] = []; let cell = ""; let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); out.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  row.push(cell); out.push(row);
+  return out;
+}
+
+export const CSV_TEMPLATE = 'format,difficulty,prompt,options,answer,concept\nmcq,easy,"Which keyword defines a function in Python?",def|func|lambda|fn,def,Functions\ntrue_false,medium,"Lists are immutable in Python.",,False,Data structures\ncoding,hard,"Write a function that reverses a string.",,,Strings\n';
+
+export function readDraft(raw: string | null, pathId: string): EmploymentDiagnosticDraft {
+  if (!raw) return emptyDraft(pathId);
+  const parsed = JSON.parse(raw);
+  if (parsed?.version !== 1 || !Array.isArray(parsed.rounds)) return emptyDraft(pathId);
+  return { version: 1, pathId, rounds: parsed.rounds };
+}

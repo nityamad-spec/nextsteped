@@ -7,6 +7,7 @@ import PathEnrollmentSettings from "./PathEnrollmentSettings";
 import PathModuleStructure from "./PathModuleStructure";
 import PathLessonPlan from "./PathLessonPlan";
 import PathDraftWorkspace from "./PathDraftWorkspace";
+import EmploymentDiagnosticSetup from "./EmploymentDiagnosticSetup";
 import { draftStepKeys } from "@/lib/pathSetupDrafts";
 
 export default function PathSetupStepPage({ pathId, pathName, step, nextStep, employment = false, canEditUnits = false }: {
@@ -35,7 +36,8 @@ export default function PathSetupStepPage({ pathId, pathName, step, nextStep, em
       {step.step_key === "enrollment" && <PathEnrollmentSettings pathId={pathId} />}
       {employment && step.step_key === "modules_and_units" && <PathModuleStructure pathId={pathId} />}
       {employment && step.step_key === "lesson_plan" && <PathLessonPlan pathId={pathId} editable={canEditUnits} />}
-      {employment && draftStep && <PathDraftWorkspace key={`${pathId}:${step.step_key}`} pathId={pathId} step={draftStep} onDirtyChange={setDirty} />}
+      {employment && step.step_key === "diagnostic" && <EmploymentDiagnosticSetup key={pathId} pathId={pathId} onDirtyChange={setDirty} />}
+      {employment && draftStep && draftStep !== "diagnostic" && <PathDraftWorkspace key={`${pathId}:${step.step_key}`} pathId={pathId} step={draftStep} onDirtyChange={setDirty} />}
     </div>
     <footer className="flex justify-end border-t pt-6">
       <Button asChild><Link onClick={checkNavigation} to={nextStep ? `/teacher/learning-paths/${pathId}/setup/${nextStep.step_key}` : overview}>
