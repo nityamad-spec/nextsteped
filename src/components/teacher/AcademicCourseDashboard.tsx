@@ -284,16 +284,18 @@ export default function AcademicCourseDashboard({ courseId }: AcademicCourseDash
           )}
 
           <TabsContent value="theory" className="mt-0 space-y-6">
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-3">
               <MetricCard label="Active students" value={model.activeStudents} detail="Active in the last 14 days" icon={Users} />
               <MetricCard label="Chat sessions" value={model.totalSessions} detail="Conversations in this course" icon={MessageSquare} />
-              <MetricCard label="Average mastery" value={percent(model.theory.averageMastery)} detail="Across students with mastery data" icon={BarChart3} />
               <MetricCard label="Assessment completion" value={percent(model.theory.assessmentCompletion)} detail="Weekly quizzes and active exams" icon={ClipboardCheck} />
             </div>
 
             <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]">
               <Card className="shadow-sm">
-                <CardHeader><CardTitle>Unit & concept mastery</CardTitle><CardDescription>Class mastery across assessed students</CardDescription></CardHeader>
+                <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
+                  <div className="min-w-0"><CardTitle>Unit & concept mastery</CardTitle><CardDescription className="mt-1.5">Class mastery across assessed students</CardDescription></div>
+                  <div className="shrink-0 text-right"><p className="text-xs text-muted-foreground">Average mastery</p><p className="mt-1 text-2xl font-semibold tabular-nums text-primary">{percent(model.theory.averageMastery)}</p></div>
+                </CardHeader>
                 <CardContent><AcademicMasteryHeatmap key={`${courseId}:${selectedSection}`} units={model.theory.units} students={model.theory.students} onStudentSelect={setSelectedTheoryStudent} /></CardContent>
               </Card>
               <Card className="shadow-sm">

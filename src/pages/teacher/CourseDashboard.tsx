@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, MessageSquare, Shield, BarChart3, Lightbulb, Handshake, RefreshCw, AlertTriangle, AlertCircle } from "lucide-react";
+import { Users, MessageSquare, BarChart3, Lightbulb, Handshake, RefreshCw, AlertTriangle, AlertCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
@@ -347,10 +347,6 @@ const LegacyCourseDashboard = () => {
               </SelectContent>
             </Select>
           )}
-        </div>
-        <div className="mt-2 flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
-          <Shield className="h-4 w-4 text-primary shrink-0" />
-          <p className="text-xs text-muted-foreground">All student data is anonymized to protect privacy and encourage authentic engagement with the Teaching Assistant.</p>
         </div>
       </div>
 
