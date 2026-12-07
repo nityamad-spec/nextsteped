@@ -9,6 +9,7 @@ import PathCollaborators from "@/components/teacher/PathCollaborators";
 import Support from "./Support";
 import PathSetupCards from "@/components/teacher/PathSetupCards";
 import CourseSwitcher from "@/components/CourseSwitcher";
+import EmploymentPathDashboard from "@/components/teacher/EmploymentPathDashboard";
 
 export default function LearningPathSetup() {
   const { pathId, section = "setup", "*": childStep } = useParams();
@@ -33,7 +34,7 @@ export default function LearningPathSetup() {
       <Badge variant="secondary">{role === "owner" ? "Pathway owner" : "Collaborator"}</Badge>
       <nav aria-label="Learning path sections" className="flex flex-wrap gap-2 border-b pb-4">{PATH_PORTAL_SECTIONS.filter(item => allowed.includes(item.key)).map(item => <Button key={item.key} variant={section === item.key ? "default" : "outline"} asChild><Link aria-current={section === item.key ? "page" : undefined} to={`/teacher/learning-paths/${path.id}/${item.key}`}>{item.title}</Link></Button>)}</nav>
       {!permitted ? <section role="alert" className="space-y-3 py-6"><Lock className="h-6 w-6 text-muted-foreground" /><h2 className="text-xl font-semibold">Pathway access unavailable</h2><p className="text-muted-foreground">This section is not available for your role in this learning path.</p></section>
-        : section !== "setup" ? section === "support" ? <Support /> : <section className="py-6"><h2 className="text-xl font-semibold">{PATH_PORTAL_SECTIONS.find(item => item.key === section)?.title}</h2><p className="mt-3 text-muted-foreground">Not yet available for standalone learning paths.</p></section>
+        : section !== "setup" ? section === "support" ? <Support /> : section === "analytics" && type?.code === "employment" ? <EmploymentPathDashboard key={path.id} pathId={path.id} canReadRoster={canUsePathStep(allowed, "enrollment")} /> : <section className="py-6"><h2 className="text-xl font-semibold">{PATH_PORTAL_SECTIONS.find(item => item.key === section)?.title}</h2><p className="mt-3 text-muted-foreground">Not yet available for standalone learning paths.</p></section>
         : !path.type_id ? <section className="space-y-4 py-10"><Lock className="h-8 w-8 text-warning" /><h2 className="font-heading text-2xl font-semibold">{path.requested_type_id ? "Pending Admin Approval" : "Waiting for admin configuration"}</h2>{path.requested_type_id && <p>Requested track: {query.data?.types.find(item => item.id === path.requested_type_id)?.name}</p>}<p className="text-muted-foreground">An administrator must approve and confirm this learning path’s type before setup can begin.</p><Button variant="outline" onClick={access.retry}><RefreshCw />Check status</Button></section>
         : !type || !steps.length ? <p role="alert">No setup steps are available for the assigned type. Contact your administrator.</p>
         : <div className="space-y-6">

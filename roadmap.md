@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Add Employment Pathway dashboard tabs for Course Content and Interview Prep using existing path-scoped data only; interview results remain unavailable because provider logs store admin-only connection checks
+- [x] Pass 32 focused tests; verify real signed-in pathway empty states, tab switching and collapse on desktop/mobile, plus populated module/concept expansion and roster search with preview-only fixtures; no database changes
+
 - [x] Align academic Theory/Coding mastery layouts, collapsible sections and compact tiles; add four-tier coding problem/unit drawers without database changes
 - [x] Pass 16 dashboard tests; verify real signed-in theory drilldowns and coding empty state, plus populated coding groups/search/detail links and desktop/mobile collapse with preview-only fixtures (coding-enabled live courses have no published problems)
 

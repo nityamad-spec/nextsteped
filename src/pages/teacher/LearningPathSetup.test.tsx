@@ -12,10 +12,11 @@ vi.mock("@/hooks/useLearningPathAccess", () => ({ useLearningPathAccess: () => (
 }) }));
 vi.mock("@/components/teacher/PathCollaborators", () => ({ default: () => null }));
 vi.mock("@/components/CourseSwitcher", () => ({ default: () => null }));
+vi.mock("@/components/teacher/EmploymentPathDashboard", () => ({ default: ({ pathId, canReadRoster }: { pathId: string; canReadRoster: boolean }) => <div data-testid="employment-dashboard" data-path={pathId} data-roster={String(canReadRoster)} /> }));
 vi.mock("@/components/teacher/PathModuleStructure", () => ({ default: ({ pathId }: { pathId: string }) => { state.editor(pathId); return <input aria-label="Module title" />; } }));
 
-function open(step = "") {
-  render(<MemoryRouter initialEntries={[`/teacher/learning-paths/path/setup${step ? `/${step}` : ""}`]}><Routes><Route path="/teacher/learning-paths/:pathId/:section/*" element={<LearningPathSetup />} /><Route path="/teacher/setup" element={<div data-testid="overview" />} /></Routes></MemoryRouter>);
+function open(step = "", section = "setup") {
+  render(<MemoryRouter initialEntries={[`/teacher/learning-paths/path/${section}${step ? `/${step}` : ""}`]}><Routes><Route path="/teacher/learning-paths/:pathId/:section/*" element={<LearningPathSetup />} /><Route path="/teacher/setup" element={<div data-testid="overview" />} /></Routes></MemoryRouter>);
 }
 beforeEach(() => {
   state.editor.mockClear();
@@ -30,6 +31,34 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe("professor setup gate", () => {
+  it("opens the employment dashboard for the selected approved path only", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "employment";
+    state.allowed.push("analytics");
+    open("", "analytics");
+    expect(screen.getByTestId("employment-dashboard")).toHaveAttribute("data-path", "path");
+    expect(screen.getByTestId("employment-dashboard")).toHaveAttribute("data-roster", "false");
+  });
+  it("denies a dashboard direct link when analytics is disabled", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "employment";
+    open("", "analytics");
+    expect(screen.queryByTestId("employment-dashboard")).not.toBeInTheDocument();
+  });
+  it("does not open employment analytics for another pathway type", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "research";
+    state.allowed.push("analytics");
+    open("", "analytics");
+    expect(screen.queryByTestId("employment-dashboard")).not.toBeInTheDocument();
+  });
+  it("reads the roster only with the existing enrollment permission", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "employment";
+    state.allowed.push("analytics", "step:enrollment");
+    open("", "analytics");
+    expect(screen.getByTestId("employment-dashboard")).toHaveAttribute("data-roster", "true");
+  });
   it("never mounts setup controls on an unassigned direct URL", () => {
     open();
     expect(screen.queryByLabelText("Module title")).not.toBeInTheDocument();

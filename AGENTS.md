@@ -35,3 +35,4 @@
 - Academic mastery drilldowns derive from section-filtered dashboard data, grouping each student once by the mean of assessed linked concepts and showing coverage and unassessed students separately — prevents concept-rating counts being mistaken for student counts without new database writes.
 
 - Reuse the academic mastery heatmap and collapsible section for Theory and Coding; coding tiers use the best per-attempt test-pass ratio (not pace-weighted grades), with missing test evidence unassessed and unit scores averaged once per student — keeps visual parity without changing grading or storage.
+- Employment pathway analytics uses path-scoped curriculum and permission-gated roster reads; provider connection checks are not interview evaluations and course-scoped grading is never reused as pathway progress — prevents fabricated results and cross-scope disclosure.
