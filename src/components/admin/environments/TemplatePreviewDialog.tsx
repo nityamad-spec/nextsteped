@@ -40,7 +40,7 @@ export default function TemplatePreviewDialog({ template, onClose }: { template:
     ['Startup commands', 'Configured per environment'],
   ];
 
-  const fullscreenPad = fullscreen ? 'md:px-[10%] lg:px-[12%]' : '';
+  const fullscreenPad = fullscreen ? 'md:px-[7%]' : '';
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className={fullscreen ? 'flex h-[100dvh] w-screen max-w-none max-h-none flex-col overflow-y-auto rounded-none p-4 sm:rounded-none sm:p-6' : 'max-w-4xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6'}>
