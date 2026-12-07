@@ -1,14 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { Tables } from '@/integrations/supabase/types';
 import PythonNotebookPreview from './PythonNotebookPreview';
 
 const runtime = vi.hoisted(() => ({ status: 'ready', error: '', start: vi.fn(), stop: vi.fn(), execute: vi.fn() }));
 vi.mock('@/hooks/useNotebookRuntime', () => ({ useNotebookRuntime: () => runtime }));
 vi.mock('@/components/code/MonacoCodeEditor', () => ({ default: ({ value, onChange, ariaLabel, readOnly }: { value: string; onChange: (value: string) => void; ariaLabel: string; readOnly?: boolean }) => <textarea aria-label={ariaLabel} value={value} readOnly={readOnly} onChange={event => onChange(event.target.value)} /> }));
-const template: Tables<'global_environment_templates'> = { id: 'notebook', title: 'Python Notebook', slug: 'python-notebook', category: 'internal', description: null, integration_config: null, is_active: true, created_by: null, created_at: '', updated_at: '' };
-const open = () => render(<TooltipProvider><PythonNotebookPreview template={template} /></TooltipProvider>);
+const open = () => render(<TooltipProvider><PythonNotebookPreview /></TooltipProvider>);
 beforeEach(() => { vi.clearAllMocks(); runtime.status = 'ready'; runtime.execute.mockResolvedValue({ stdout: '42\n', stderr: '', result: '' }); });
 afterEach(cleanup);
 describe('Multi-cell Python notebook', () => {
@@ -46,7 +44,7 @@ describe('Multi-cell Python notebook', () => {
   });
   it('adds, reorders and deletes independently editable cells', () => {
     open();
-    fireEvent.click(screen.getByRole('button', { name: 'Add cell' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add code cell' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Python code cell 4' }), { target: { value: 'x = 42' } });
     fireEvent.click(screen.getByRole('button', { name: 'Move cell 4 up' }));
     expect(screen.getByRole('textbox', { name: 'Python code cell 3' })).toHaveValue('x = 42');

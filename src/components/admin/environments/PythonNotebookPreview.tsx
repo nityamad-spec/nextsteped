@@ -1,12 +1,10 @@
 import { useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, BookOpen, Braces, Loader2, Play, Plus, RotateCcw, Square, Trash2, Type } from 'lucide-react';
+import { ArrowDown, ArrowUp, Loader2, Play, Plus, RotateCcw, Square, Trash2, Type } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import MonacoCodeEditor from '@/components/code/MonacoCodeEditor';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useNotebookRuntime, type NotebookResult } from '@/hooks/useNotebookRuntime';
-import type { Tables } from '@/integrations/supabase/types';
 import NotebookMarkdownCell from './NotebookMarkdownCell';
 
 type Cell = { id: number; kind: 'code' | 'markdown'; code: string; count?: number; output?: NotebookResult; running?: boolean };
@@ -16,7 +14,7 @@ const demos = [
   '# Reuse the scores from the cell above\nimport statistics\nprint(f"Median: {statistics.median(scores)}")\nprint("Above 80:", [score for score in scores if score > 80])',
 ];
 
-export default function PythonNotebookPreview({ template }: { template: Tables<'global_environment_templates'> }) {
+export default function PythonNotebookPreview() {
   const runtime = useNotebookRuntime();
   const [cells, setCells] = useState<Cell[]>(() => demos.map((code, id) => ({ id, kind: 'code', code })));
   const [batch, setBatch] = useState(false);
@@ -73,9 +71,7 @@ export default function PythonNotebookPreview({ template }: { template: Tables<'
       </div>
     </div>
     {runtime.error && <div role="alert" className="break-words rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{runtime.error}<Button variant="outline" size="sm" className="mt-2 block" onClick={reset} disabled={busy}>Retry Python</Button></div>}
-    <Tabs defaultValue="notebook">
-      <TabsList className="grid w-full grid-cols-2"><TabsTrigger value="notebook"><BookOpen className="mr-2 h-4 w-4" />Notebook</TabsTrigger><TabsTrigger value="config"><Braces className="mr-2 h-4 w-4" />Raw configuration</TabsTrigger></TabsList>
-      <TabsContent value="notebook" className="space-y-4 pt-2">
+    <div className="space-y-4 pt-2">
         {cells.map((cell, index) => <section key={cell.id} className="min-w-0 overflow-hidden rounded-md border bg-background" aria-label={`Cell ${index + 1}`}>
           <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2">
             <div className="flex min-w-0 items-center gap-2">{cell.kind === 'code' ? <span className="font-mono text-xs text-muted-foreground">[{cell.running ? '*' : cell.count ?? ' '}]</span> : <Type className="h-4 w-4 shrink-0 text-muted-foreground" />}<span className="text-sm font-medium">{cell.kind === 'markdown' ? 'Text' : 'Cell'} {index + 1}</span></div>
@@ -96,11 +92,9 @@ export default function PythonNotebookPreview({ template }: { template: Tables<'
           </div>}
         </section>)}
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" className="w-full border-dashed" disabled={busy} onClick={() => setCells(previous => [...previous, { id: nextId.current++, kind: 'code', code: '' }])}><Plus className="mr-2 h-4 w-4" />Add cell</Button>
+          <Button variant="outline" className="w-full border-dashed" disabled={busy} onClick={() => setCells(previous => [...previous, { id: nextId.current++, kind: 'code', code: '' }])}><Plus className="mr-2 h-4 w-4" />Add code cell</Button>
           <Button variant="outline" className="w-full border-dashed" disabled={busy} onClick={() => setCells(previous => [...previous, { id: nextId.current++, kind: 'markdown', code: '' }])}><Type className="mr-2 h-4 w-4" />Add text cell</Button>
         </div>
-      </TabsContent>
-      <TabsContent value="config"><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted p-4 font-mono text-xs leading-6">{JSON.stringify(template.integration_config ?? {}, null, 2)}</pre></TabsContent>
-    </Tabs>
+    </div>
   </div>;
 }

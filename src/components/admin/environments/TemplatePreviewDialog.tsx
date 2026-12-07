@@ -45,7 +45,7 @@ export default function TemplatePreviewDialog({ template, onClose }: { template:
         <DialogTitle className="flex items-center gap-2 min-w-0"><Server className="h-5 w-5 shrink-0 text-primary" /><span className="break-words min-w-0">{template.title} — Preview</span></DialogTitle>
         <DialogDescription>{isNotebook ? 'Local browser session · no provider machines or charges. Closing clears cells and variables. Python runtime downloads on first load.' : 'Placeholder only. No live environment, code execution, or provider charges.'}</DialogDescription>
       </DialogHeader>
-      {isNotebook ? <PythonNotebookPreview template={template} /> : <>
+      {isNotebook ? <PythonNotebookPreview /> : <>
       <div className="flex flex-wrap items-center gap-2 border-b pb-4">
         <Badge variant="outline" className="capitalize">{template.category}</Badge>
         <Badge variant="secondary" className="break-all">{provider}</Badge>
