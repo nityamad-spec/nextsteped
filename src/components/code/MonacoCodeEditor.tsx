@@ -117,11 +117,18 @@ export default function MonacoCodeEditor({ value, onChange, language, readOnly, 
     editorRef.current = editor;
     registerPython();
     // Notebook shortcuts; only fire when the caller passes handlers.
-    editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
-      if (keys.current.onShiftEnter) keys.current.onShiftEnter();
-      else editor.trigger("keyboard", "type", { text: "\n" });
+    // addCommand is shared across all editors on the page, so listen per editor instead.
+    editor.onKeyDown((e) => {
+      if (e.keyCode === monaco.KeyCode.Enter && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && keys.current.onShiftEnter) {
+        e.preventDefault(); e.stopPropagation();
+        keys.current.onShiftEnter();
+      } else if (e.keyCode === monaco.KeyCode.Escape && keys.current.onEscape) {
+        const dom = editor.getDomNode();
+        if (dom?.querySelector(".suggest-widget.visible, .find-widget.visible")) return;
+        e.preventDefault(); e.stopPropagation();
+        keys.current.onEscape();
+      }
     });
-    editor.addCommand(monaco.KeyCode.Escape, () => keys.current.onEscape?.(), "!suggestWidgetVisible && !findWidgetVisible");
   };
 
   const fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim()
