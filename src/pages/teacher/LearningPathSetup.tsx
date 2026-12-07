@@ -30,7 +30,7 @@ export default function LearningPathSetup({ sectionOverride }: { sectionOverride
   if (access.ready && !access.error && path?.type_id && role && type && section === "setup" && currentStep && permitted) {
     const nextStep = visibleSteps[visibleSteps.indexOf(currentStep) + 1];
     return <main className="min-h-screen bg-background text-foreground"><div className="mx-auto max-w-5xl p-6 md:p-10">
-      <PathSetupStepPage pathId={path.id} pathName={path.name} step={currentStep} nextStep={nextStep} />
+      <PathSetupStepPage key={`${path.id}:${currentStep.step_key}`} pathId={path.id} pathName={path.name} step={currentStep} nextStep={nextStep} employment={type.code === "employment"} canEditUnits={canUsePathStep(allowed, "modules_and_units")} />
     </div></main>;
   }
   return <main className="min-h-screen bg-background text-foreground"><div className="mx-auto max-w-5xl space-y-6 p-6 md:p-10">

@@ -15,7 +15,7 @@
 - Capstone setup is optional and completed by saved project presence, never a prerequisite for enrollment or existing course setup completion; project publication stores metadata only and does not implement student submissions or compute provisioning.
 - Classify standalone catalogs through nullable learning_paths.type_id referencing learning_path_types, with ordered learning_path_type_steps managed only by admins; definitions are metadata and do not move course-scoped runtime settings or alter setup UI automatically.
 - Configure standalone paths in the Learning Paths tab of Admin Courses; database triggers reserve type assignment for admins and require a type for module, curriculum, progress writes and publication, so direct API access cannot bypass the setup gate.
-- Keep standalone professor setup steps as path-scoped blank navigation shells; only configured, role-permitted steps open, Next follows their order, and Finish returns to the selected overview without saving completion or touching curriculum.
+- Render Employment setup with existing path-scoped module/unit JSON concept and outline writes; unsupported diagnostics, jobs, projects and communication use user/path/step-keyed exportable device drafts, never course APIs or student delivery. Other types retain shells; Next follows permitted order and Finish never marks completion.
 - Professor creation branches into academic courses or standalone learning_paths requests with requested_type_id; only admin confirmation sets type_id and unlocks setup, preserving course context and existing curriculum.
 - Admin type changes require explicit confirmation and update only type_id; existing curriculum and linked course settings must remain intact.
 
@@ -37,3 +37,4 @@
 - Reuse the academic mastery heatmap and collapsible section for Theory and Coding; coding tiers use the best per-attempt test-pass ratio (not pace-weighted grades), with missing test evidence unassessed and unit scores averaged once per student — keeps visual parity without changing grading or storage.
 - Employment pathway analytics uses path-scoped curriculum and permission-gated roster reads; provider connection checks are not interview evaluations and course-scoped grading is never reused as pathway progress — prevents fabricated results and cross-scope disclosure.
 - Render pathway analytics within TeacherLayout and keep its dashboard header inside EmploymentPathDashboard; reuse academic presentation patterns without course consumers or duplicate portal navigation.
+- Inject Employment Diagnostic after Lesson Plan in the shared step resolver for professor/admin views without changing type definitions or existing grants; older saved navigation rules require explicit admin enablement for the new step.

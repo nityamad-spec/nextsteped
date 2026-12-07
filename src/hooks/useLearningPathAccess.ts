@@ -9,7 +9,8 @@ export function useLearningPathAccess(pathId: string | undefined) {
   const { user } = useAuth();
   const paths = useLearningPaths();
   const path = paths.data?.paths.find(item => item.id === pathId);
-  const steps = orderedPathSteps(paths.data?.steps ?? [], path?.type_id ?? null);
+  const typeCode = paths.data?.types?.find(type => type.id === path?.type_id)?.code;
+  const steps = orderedPathSteps(paths.data?.steps ?? [], path?.type_id ?? null, typeCode);
   const rules = useQuery({
     queryKey: ["path-navigation", user?.id, pathId],
     enabled: Boolean(user && path),

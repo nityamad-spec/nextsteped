@@ -14,6 +14,8 @@ vi.mock("@/components/teacher/PathCollaborators", () => ({ default: () => null }
 vi.mock("@/components/CourseSwitcher", () => ({ default: () => null }));
 vi.mock("@/components/teacher/EmploymentPathDashboard", () => ({ default: ({ pathId, canReadRoster }: { pathId: string; canReadRoster: boolean }) => <div data-testid="employment-dashboard" data-path={pathId} data-roster={String(canReadRoster)} /> }));
 vi.mock("@/components/teacher/PathModuleStructure", () => ({ default: ({ pathId }: { pathId: string }) => { state.editor(pathId); return <input aria-label="Module title" />; } }));
+vi.mock("@/components/teacher/PathDraftWorkspace", () => ({ default: ({ pathId, step }: { pathId: string; step: string }) => <div data-testid="draft-workspace" data-path={pathId} data-step={step} /> }));
+vi.mock("@/components/teacher/PathLessonPlan", () => ({ default: ({ pathId, editable }: { pathId: string; editable: boolean }) => <div data-testid="lesson-outline" data-path={pathId} data-editable={String(editable)} /> }));
 
 function open(step = "", section = "setup") {
   render(<MemoryRouter initialEntries={[`/teacher/learning-paths/path/${section}${step ? `/${step}` : ""}`]}><Routes><Route path="/teacher/learning-paths/:pathId/:section/*" element={<LearningPathSetup />} /><Route path="/teacher/setup" element={<div data-testid="overview" />} /></Routes></MemoryRouter>);
@@ -31,6 +33,37 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe("professor setup gate", () => {
+  it("mounts the Employment module editor only for the selected permitted path", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "employment";
+    open("modules_and_units");
+    expect(state.editor).toHaveBeenCalledWith("path");
+  });
+  it("keeps Employment lesson writes read-only without Modules & Units permission", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "employment";
+    state.data.steps.push({ id: "lesson", step_key: "lesson_plan", display_name: "Lesson Plan" });
+    state.allowed = ["setup", "step:lesson_plan"];
+    open("lesson_plan");
+    expect(screen.getByTestId("lesson-outline")).toHaveAttribute("data-editable", "false");
+    expect(screen.getByTestId("lesson-outline")).toHaveAttribute("data-path", "path");
+  });
+  it("does not open a new Diagnostic step until its saved navigation grant is enabled", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "employment";
+    state.data.steps.push({ id: "diagnostic", step_key: "diagnostic", display_name: "Diagnostic" });
+    open("diagnostic");
+    expect(screen.queryByTestId("draft-workspace")).not.toBeInTheDocument();
+  });
+  it.each(["diagnostic", "job_listings", "capstone_project", "communication"])("opens the permitted %s draft with path scope, not course scope", key => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "employment";
+    state.data.steps.push({ id: key, step_key: key, display_name: key });
+    state.allowed.push(`step:${key}`);
+    open(key);
+    expect(screen.getByTestId("draft-workspace")).toHaveAttribute("data-path", "path");
+    expect(screen.getByTestId("draft-workspace")).toHaveAttribute("data-step", key);
+  });
   it("opens the dashboard on the layout's exact analytics route without a section parameter", () => {
     state.data.paths[0].type_id = "employment";
     state.data.types[0].code = "employment";

@@ -25,6 +25,16 @@ export function needsTypeChangeWarning(previous: string | null, next: string) {
   return Boolean(previous && previous !== next);
 }
 
-export function orderedPathSteps(steps: LearningPathStep[], typeId: string | null) {
-  return steps.filter(step => step.type_id === typeId).sort((a, b) => a.sort_order - b.sort_order || a.step_key.localeCompare(b.step_key));
+export function orderedPathSteps(steps: LearningPathStep[], typeId: string | null, typeCode?: string) {
+  const ordered = steps.filter(step => step.type_id === typeId).sort((a, b) => a.sort_order - b.sort_order || a.step_key.localeCompare(b.step_key));
+  if (!typeId || typeCode !== "employment") return ordered;
+  const lessonIndex = ordered.findIndex(step => step.step_key === "lesson_plan");
+  if (lessonIndex < 0) return ordered;
+  const diagnostic = ordered.find(step => step.step_key === "diagnostic") ?? {
+    id: `employment-diagnostic:${typeId}`, type_id: typeId, step_key: "diagnostic", display_name: "Diagnostic",
+    sort_order: 3, description: "Baseline question bank and assessment draft", scope: "path", is_required: true, created_at: "",
+  };
+  const pipeline = ordered.filter(step => step.step_key !== "diagnostic");
+  pipeline.splice(pipeline.findIndex(step => step.step_key === "lesson_plan") + 1, 0, diagnostic);
+  return pipeline.map((step, index) => ({ ...step, sort_order: index + 1 }));
 }

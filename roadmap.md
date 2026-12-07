@@ -1,5 +1,10 @@
 # Roadmap
 
+- [x] Build Employment pathway setup pages and add Diagnostic as Step 3 without database changes
+- [x] Enable saved module/unit JSON concept editing and lesson outlines with existing pathway permissions; relational concept grading/generation remains unconnected
+- [x] Provide device-local, exportable drafts for diagnostic, target roles, projects and communication where shared storage is unavailable
+- [x] Pass 60 focused tests; verify real signed-in empty pages, seven-step navigation, preview-intercepted module/unit/concept and outline saves, local draft reload/export and desktop/mobile layouts without live pathway writes
+
 - [x] Match Employment Pathway dashboard to the academic dashboard shell, tabs, metric cards and collapsible mastery/performance sections; retain existing data boundaries and no database changes
 - [x] Pass 27 pathway checks; verify signed-in desktop/mobile tabs, sidebar, collapse and reload, plus unit/student drawers and roster search using temporary preview-only examples
 
