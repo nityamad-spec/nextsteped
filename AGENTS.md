@@ -42,4 +42,4 @@
 - Pathway material services validate section and Lesson Plan write grants before storage access; keep module scope immutable and new uploads unindexed until path-aware ingestion exists.
 
 - Pathway lesson plans show admin-configured module environments through the read-only path_environment_choices RPC (owners, collaborators, admins) and reuse TemplatePreviewDialog; templates stay admin-only to read directly.
-- Employment pathway diagnostics are multi-round (technical/behavioral/combination) device-local drafts keyed by user/path in src/lib/employmentDiagnostics.ts; no course diagnostic tables are reused and nothing reaches students until a path-scoped schema is approved.
+- Employment path diagnostics: multi-round device-local drafts (src/lib/employmentDiagnostics.ts); never reuse course diagnostic tables.
