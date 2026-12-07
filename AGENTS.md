@@ -32,7 +32,7 @@
 - Bolna uses one platform key (`BOLNA_API_KEY` secret) read only by the admin-only `bolna-handshake` edge function, which records status in `provider_connections`; connection-only for now (no agents/calls/webhook) — keeps credentials server-side until a use is decided.
 - Judge0 connection checks use the existing host/key in admin-only `judge0-handshake`, recording status in `provider_connections`; probe languages (and self-hosted authentication), never submit code — preserves grading and attempt allowances.
 - Notebook code cells use the shared Monaco Python editor and Pyodide import detection before execution, with separate bounded package-loading and execution phases; Markdown cells render through ReactMarkdown with GFM and raw HTML disabled, never reaching Python — keeps disposable mixed-cell previews readable and execution isolated.
-- Academic mastery drilldowns derive from section-filtered dashboard data, grouping each student once by the mean of assessed linked concepts and showing coverage and unassessed students separately — prevents concept-rating counts being mistaken for student counts without new database writes.
+- Mastery drilldowns group each student once by mean of assessed concepts; unassessed shown separately — avoids count confusion.
 
 - Reuse the academic mastery heatmap and collapsible section for Theory and Coding; coding tiers use the best per-attempt test-pass ratio (not pace-weighted grades), with missing test evidence unassessed and unit scores averaged once per student — keeps visual parity without changing grading or storage.
 - Employment pathway analytics uses path-scoped curriculum and permission-gated roster reads; provider connection checks are not interview evaluations and course-scoped grading is never reused as pathway progress — prevents fabricated results and cross-scope disclosure.
@@ -42,4 +42,4 @@
 - Pathway material services validate section and Lesson Plan write grants before storage access; keep module scope immutable and new uploads unindexed until path-aware ingestion exists.
 
 - Pathway lesson plans show admin-configured module environments through the read-only path_environment_choices RPC (owners, collaborators, admins) and reuse TemplatePreviewDialog; templates stay admin-only to read directly.
-- Path diagnostics: local drafts (lib/employmentDiagnostics.ts), not course tables.
+- Employment diagnostics: learning_path_diagnostics(+_questions,_voice_questions), employment-only trigger, saved via save_employment_diagnostics RPC; never course tables.

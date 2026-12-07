@@ -10,6 +10,7 @@ import {
   parseQuestionUpload, readDraft, TIME_PRESETS, validateQuestion, validateRound,
   type DiagnosticKind, type DiagnosticRound, type Difficulty, type EmploymentDiagnosticDraft, type TechFormat, type TechQuestion,
 } from "@/lib/employmentDiagnostics";
+import { loadEmploymentDiagnostics, saveEmploymentDiagnostics } from "@/lib/employmentDiagnosticsDb";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,9 +35,21 @@ function download(name: string, body: string, type: string) {
 export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { pathId: string; onDirtyChange: (d: boolean) => void }) {
   const { user } = useAuth();
   const key = draftKey(user?.id ?? "", pathId);
-  const [draft, setDraft] = useState<EmploymentDiagnosticDraft>(() => { try { return readDraft(user ? localStorage.getItem(key) : null, pathId); } catch { return readDraft(null, pathId); } });
+  const [draft, setDraft] = useState<EmploymentDiagnosticDraft>(() => readDraft(null, pathId));
   const [saved, setSaved] = useState(() => JSON.stringify(draft));
-  const [activeId, setActiveId] = useState(draft.rounds[0]?.id ?? "");
+  const [activeId, setActiveId] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [fromDevice, setFromDevice] = useState(false);
+  const stored = useQuery({ queryKey: ["employment-diagnostics", pathId], queryFn: () => loadEmploymentDiagnostics(pathId), enabled: !!user });
+  const hydrated = useRef(false);
+  useEffect(() => {
+    if (!stored.data || hydrated.current) return;
+    hydrated.current = true;
+    let next = stored.data;
+    // First load after the move to saved storage: offer any earlier device-only draft so it can be saved.
+    if (!next.rounds.length) { try { const local = readDraft(localStorage.getItem(key), pathId); if (local.rounds.length) { next = local; setFromDevice(true); } } catch { /* ignore unreadable draft */ } }
+    setDraft(next); setSaved(JSON.stringify(stored.data)); setActiveId(next.rounds[0]?.id ?? "");
+  }, [stored.data, key, pathId]);
   const dirty = saved !== JSON.stringify(draft);
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   const curriculum = usePathCurriculum(pathId);
@@ -57,21 +70,30 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
     const i = draft.rounds.findIndex(r => r.id === id); const j = i + dir; if (j < 0 || j >= draft.rounds.length) return;
     const next = [...draft.rounds]; [next[i], next[j]] = [next[j], next[i]]; setDraft(d => ({ ...d, rounds: next }));
   }
-  function save() {
+  async function save() {
     if (!user) { toast.error("Sign in to save."); return; }
-    try { localStorage.setItem(key, JSON.stringify(draft)); setSaved(JSON.stringify(draft)); toast.success("Diagnostics saved on this device"); }
-    catch { toast.error("Could not save on this device. Export a copy instead."); }
+    const invalid = draft.rounds.find(r => validateRound(r).length);
+    if (invalid) { setActiveId(invalid.id); toast.error(`Fix "${invalid.title || "Untitled"}" before saving.`); return; }
+    setSaving(true);
+    try {
+      await saveEmploymentDiagnostics(draft);
+      setSaved(JSON.stringify(draft)); setFromDevice(false);
+      try { localStorage.removeItem(key); } catch { /* ignore */ }
+      toast.success("Diagnostics saved");
+    } catch { toast.error("Could not save diagnostics. Check you can edit this step, then try again."); }
+    finally { setSaving(false); }
   }
 
   return <section className="space-y-6 py-6">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="text-lg font-semibold">Diagnostics</h2>
-        <div className="mt-2 flex flex-wrap gap-2"><Badge variant="outline">Draft on this device</Badge><Badge variant={dirty ? "secondary" : "outline"}>{dirty ? "Unsaved changes" : "Saved"}</Badge></div></div>
+        <div className="mt-2 flex flex-wrap gap-2">{fromDevice && <Badge variant="outline">Loaded from this device — save to keep it</Badge>}<Badge variant={dirty ? "secondary" : "outline"}>{dirty ? "Unsaved changes" : "Saved"}</Badge></div></div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => download(`pathway-${pathId}-diagnostics.json`, JSON.stringify(draft, null, 2), "application/json")}><Download />Export</Button>
-        <Button disabled={!dirty} onClick={save}><Save />Save</Button>
+        <Button disabled={!dirty || saving || !stored.data} onClick={save}><Save />{saving ? "Saving…" : "Save"}</Button>
       </div>
     </div>
+    {stored.isError && <p role="alert" className="text-sm text-destructive">Could not load saved diagnostics. Refresh to try again.</p>}
     <p role="status" className="text-sm text-muted-foreground">Not published · Students can't take these diagnostics yet; that comes in a later step.</p>
 
     <div className="grid gap-6 lg:grid-cols-[240px_1fr]">

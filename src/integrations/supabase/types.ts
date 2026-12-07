@@ -2335,6 +2335,169 @@ export type Database = {
           },
         ]
       }
+      learning_path_diagnostic_questions: {
+        Row: {
+          answer: string
+          concept: string
+          created_at: string
+          diagnostic_id: string
+          difficulty: string
+          format: string
+          id: string
+          learning_path_id: string
+          module_id: string | null
+          options: NonNullable<Json>
+          prompt: string
+          sort_order: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          answer?: string
+          concept?: string
+          created_at?: string
+          diagnostic_id: string
+          difficulty: string
+          format: string
+          id?: string
+          learning_path_id: string
+          module_id?: string | null
+          options?: NonNullable<Json>
+          prompt: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          answer?: string
+          concept?: string
+          created_at?: string
+          diagnostic_id?: string
+          difficulty?: string
+          format?: string
+          id?: string
+          learning_path_id?: string
+          module_id?: string | null
+          options?: NonNullable<Json>
+          prompt?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_diagnostic_ques_diagnostic_id_learning_path__fkey"
+            columns: ["diagnostic_id", "learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostics"
+            referencedColumns: ["id", "learning_path_id"]
+          },
+          {
+            foreignKeyName: "learning_path_diagnostic_questions_module_id_fkey"
+            columns: ["module_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_modules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_diagnostic_voice_questions: {
+        Row: {
+          competency: string
+          created_at: string
+          criteria: string
+          diagnostic_id: string
+          id: string
+          learning_path_id: string
+          prompt: string
+          sort_order: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          competency?: string
+          created_at?: string
+          criteria?: string
+          diagnostic_id: string
+          id?: string
+          learning_path_id: string
+          prompt: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          competency?: string
+          created_at?: string
+          criteria?: string
+          diagnostic_id?: string
+          id?: string
+          learning_path_id?: string
+          prompt?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_diagnostic_voic_diagnostic_id_learning_path__fkey"
+            columns: ["diagnostic_id", "learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostics"
+            referencedColumns: ["id", "learning_path_id"]
+          },
+        ]
+      }
+      learning_path_diagnostics: {
+        Row: {
+          agent_prompt: string
+          created_at: string
+          format_mix: NonNullable<Json>
+          id: string
+          kind: string
+          learning_path_id: string
+          question_count: number
+          round_order: number
+          time_limit_minutes: number
+          title: string
+          updated_at: string
+          voice_minutes: number
+        }
+        ComputedFields: never
+        Insert: {
+          agent_prompt?: string
+          created_at?: string
+          format_mix?: NonNullable<Json>
+          id?: string
+          kind: string
+          learning_path_id: string
+          question_count?: number
+          round_order: number
+          time_limit_minutes?: number
+          title: string
+          updated_at?: string
+          voice_minutes?: number
+        }
+        Update: {
+          agent_prompt?: string
+          created_at?: string
+          format_mix?: NonNullable<Json>
+          id?: string
+          kind?: string
+          learning_path_id?: string
+          question_count?: number
+          round_order?: number
+          time_limit_minutes?: number
+          title?: string
+          updated_at?: string
+          voice_minutes?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_diagnostics_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learning_path_modules: {
         Row: {
           created_at: string
@@ -3785,6 +3948,10 @@ export type Database = {
         Args: { _course_id: string; _user_id: string }
         Returns: boolean
       }
+      is_employment_learning_path: {
+        Args: { _path_id: string }
+        Returns: boolean
+      }
       is_learning_path_owner: { Args: { _path_id: string }; Returns: boolean }
       is_learning_path_teacher: {
         Args: { _path_id: string; _user_id: string }
@@ -3879,6 +4046,10 @@ export type Database = {
           _project_id: string
         }
         Returns: string
+      }
+      save_employment_diagnostics: {
+        Args: { _path_id: string; _rounds: Json }
+        Returns: undefined
       }
       save_learning_path_enrollment: {
         Args: {
