@@ -36,9 +36,14 @@ export default function PythonNotebookPreview() {
   const nextId = useRef(3);
   const count = useRef(0);
   const epoch = useRef(0);
+  const sections = useRef(new Map<number, HTMLElement>());
+  const lastD = useRef(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const selectCell = (id: number | undefined) => { if (id === undefined) return; setSelected(id); setTimeout(() => sections.current.get(id)?.focus(), 0); };
   const busy = runtime.status === 'running' || runtime.status === 'packages' || batch;
   const ready = runtime.status === 'ready' && !batch;
-  const insertAt = (index: number, kind: Cell['kind']) => setCells(previous => [...previous.slice(0, index), { id: nextId.current++, kind, code: '' }, ...previous.slice(index)]);
+  const insertAt = (index: number, kind: Cell['kind']) => { const id = nextId.current++; setCells(previous => [...previous.slice(0, index), { id, kind, code: '' }, ...previous.slice(index)]); return id; };
+  const removeCell = (id: number) => setCells(previous => previous.filter(item => item.id !== id));
   const update = (id: number, patch: Partial<Cell>) => setCells(previous => previous.map(cell => cell.id === id ? { ...cell, ...patch } : cell));
   const runCell = async (cell: Cell) => {
     if (cell.kind !== 'code') return true;
@@ -52,6 +57,31 @@ export default function PythonNotebookPreview() {
       update(cell.id, { running: false, output: { stdout: '', stderr: '', result: '', error: error instanceof Error ? error.message : String(error) } });
       return false;
     }
+  };
+  // Shift+Enter: run a code cell (when Python is ready), then select the next cell, adding one at the end like Jupyter.
+  const runAndAdvance = (cell: Cell) => {
+    const index = cells.findIndex(item => item.id === cell.id);
+    if (cell.kind === 'code' && ready && cell.code.trim()) void runCell(cell);
+    const next = cells[index + 1];
+    selectCell(next ? next.id : busy ? undefined : insertAt(cells.length, 'code'));
+  };
+  // Jupyter command mode: active when a cell (not its editor) has focus.
+  const commandKey = (event: React.KeyboardEvent, cell: Cell, index: number) => {
+    if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    const handled = () => event.preventDefault();
+    if (event.key === 'Enter' && event.shiftKey) { handled(); runAndAdvance(cell); }
+    else if (event.key === 'Enter') { handled(); (event.currentTarget.querySelector('textarea') as HTMLElement | null)?.focus(); }
+    else if (key === 'a' && !busy) { handled(); selectCell(insertAt(index, event.shiftKey ? 'markdown' : 'code')); }
+    else if (key === 'b' && !busy) { handled(); selectCell(insertAt(index + 1, event.shiftKey ? 'markdown' : 'code')); }
+    else if (key === 'd' && !event.shiftKey) {
+      handled();
+      const now = Date.now();
+      if (now - lastD.current < 600 && !busy && cells.length > 1) { lastD.current = 0; removeCell(cell.id); selectCell((cells[index + 1] ?? cells[index - 1]).id); }
+      else lastD.current = now;
+    }
+    else if (event.key === 'ArrowUp' || key === 'k') { handled(); selectCell(cells[index - 1]?.id); }
+    else if (event.key === 'ArrowDown' || key === 'j') { handled(); selectCell(cells[index + 1]?.id); }
   };
   const runAll = async () => {
     const currentEpoch = epoch.current;
@@ -87,18 +117,19 @@ export default function PythonNotebookPreview() {
       </div>
     </div>
     {runtime.error && <div role="alert" className="break-words rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{runtime.error}<Button variant="outline" size="sm" className="mt-2 block" onClick={reset} disabled={busy}>Retry Python</Button></div>}
+    <p className="text-xs text-muted-foreground">Shortcuts: Shift+Enter runs a cell · Esc, then A / B adds a code cell above / below (Shift+A / Shift+B for text) · D, D deletes · Enter edits</p>
     <div className="space-y-4 pt-2">
-        {cells.map((cell, index) => <div key={cell.id} className="relative">{index > 0 && <InsertDivider after={index} disabled={busy} onInsert={kind => insertAt(index, kind)} />}<section className="min-w-0 overflow-hidden rounded-md border bg-background" aria-label={`Cell ${index + 1}`}>
+        {cells.map((cell, index) => <div key={cell.id} className="relative">{index > 0 && <InsertDivider after={index} disabled={busy} onInsert={kind => insertAt(index, kind)} />}<section ref={node => { if (node) sections.current.set(cell.id, node); else sections.current.delete(cell.id); }} tabIndex={0} onFocus={() => setSelected(cell.id)} onKeyDown={event => commandKey(event, cell, index)} className={`min-w-0 overflow-hidden rounded-md border bg-background outline-none ${selected === cell.id ? 'border-l-4 border-l-primary' : ''} focus-visible:ring-2 focus-visible:ring-ring`} aria-label={`Cell ${index + 1}`}>
           <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2">
             <div className="flex min-w-0 items-center gap-2">{cell.kind === 'code' ? <span className="font-mono text-xs text-muted-foreground">[{cell.running ? '*' : cell.count ?? ' '}]</span> : <Type className="h-4 w-4 shrink-0 text-muted-foreground" />}<span className="text-sm font-medium">{cell.kind === 'markdown' ? 'Text' : 'Cell'} {index + 1}</span></div>
             <div className="flex items-center gap-0.5">
               {iconControl(`Move cell ${index + 1} up`, <ArrowUp className="h-4 w-4" />, () => move(index, -1), busy || index === 0)}
               {iconControl(`Move cell ${index + 1} down`, <ArrowDown className="h-4 w-4" />, () => move(index, 1), busy || index === cells.length - 1)}
-              {iconControl(`Delete cell ${index + 1}`, <Trash2 className="h-4 w-4" />, () => setCells(previous => previous.filter(item => item.id !== cell.id)), busy || cells.length === 1)}
+              {iconControl(`Delete cell ${index + 1}`, <Trash2 className="h-4 w-4" />, () => removeCell(cell.id), busy || cells.length === 1)}
               {cell.kind === 'code' && iconControl(`Run cell ${index + 1}`, cell.running ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Play className="h-4 w-4 text-primary" />, () => void runCell(cell), !ready || !cell.code.trim())}
             </div>
           </div>
-          {cell.kind === 'markdown' ? <NotebookMarkdownCell value={cell.code} onChange={code => update(cell.id, { code })} index={index + 1} readOnly={busy} /> : <MonacoCodeEditor ariaLabel={`Python code cell ${index + 1}`} language="python" value={cell.code} readOnly={busy} onChange={code => update(cell.id, { code })} height={notebookEditorHeight(cell.code)} lineHeight={24} />}
+          {cell.kind === 'markdown' ? <NotebookMarkdownCell value={cell.code} onChange={code => update(cell.id, { code })} index={index + 1} readOnly={busy} onShiftEnter={() => runAndAdvance(cell)} onEscape={() => selectCell(cell.id)} /> : <MonacoCodeEditor ariaLabel={`Python code cell ${index + 1}`} language="python" value={cell.code} readOnly={busy} onChange={code => update(cell.id, { code })} height={notebookEditorHeight(cell.code)} lineHeight={24} onShiftEnter={() => runAndAdvance(cell)} onEscape={() => selectCell(cell.id)} />}
           {cell.output && <div role="log" aria-label={`Output cell ${index + 1}`} className="max-h-60 overflow-auto border-t bg-muted/30 px-4 py-3 font-mono text-sm leading-6">
             {cell.output.stdout && <pre className="whitespace-pre-wrap break-words">{cell.output.stdout}</pre>}
             {cell.output.result && <pre className="whitespace-pre-wrap break-words text-primary">{cell.output.result}</pre>}

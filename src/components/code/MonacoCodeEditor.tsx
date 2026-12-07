@@ -73,9 +73,13 @@ export interface MonacoCodeEditorProps {
   ariaLabel: string;
   height?: string | number;
   lineHeight?: number;
+  onShiftEnter?: () => void;
+  onEscape?: () => void;
 }
 
-export default function MonacoCodeEditor({ value, onChange, language, readOnly, ariaLabel, height = "100%", lineHeight }: MonacoCodeEditorProps) {
+export default function MonacoCodeEditor({ value, onChange, language, readOnly, ariaLabel, height = "100%", lineHeight, onShiftEnter, onEscape }: MonacoCodeEditorProps) {
+  const keys = useRef({ onShiftEnter, onEscape });
+  keys.current = { onShiftEnter, onEscape };
   const [theme, setTheme] = useState("vs");
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
 
@@ -112,6 +116,12 @@ export default function MonacoCodeEditor({ value, onChange, language, readOnly, 
   const onMount: OnMount = (editor) => {
     editorRef.current = editor;
     registerPython();
+    // Notebook shortcuts; only fire when the caller passes handlers.
+    editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
+      if (keys.current.onShiftEnter) keys.current.onShiftEnter();
+      else editor.trigger("keyboard", "type", { text: "\n" });
+    });
+    editor.addCommand(monaco.KeyCode.Escape, () => keys.current.onEscape?.(), "!suggestWidgetVisible && !findWidgetVisible");
   };
 
   const fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim()
