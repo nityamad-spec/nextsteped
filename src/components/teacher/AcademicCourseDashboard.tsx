@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import CourseStatusBanner from "@/components/CourseStatusBanner";
 import CourseCollaborators from "@/components/CourseCollaborators";
+import AcademicMasteryHeatmap from "./AcademicMasteryHeatmap";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
@@ -79,39 +80,6 @@ function MetricCard({ label, value, detail, icon: Icon }: { label: string; value
 
 function EmptyState({ title, description }: { title: string; description: string }) {
   return <div className="rounded-lg border border-dashed px-5 py-10 text-center"><p className="text-sm font-medium">{title}</p><p className="mt-1 text-sm text-muted-foreground">{description}</p></div>;
-}
-
-function TheoryUnits({ units }: { units: AcademicDashboardModel["theory"]["units"] }) {
-  if (!units.length) return <EmptyState title="No theory units yet" description="Add concepts to non-coding lesson-plan weeks to see class mastery here." />;
-  return (
-    <div className="divide-y divide-border">
-      {units.map((unit, index) => (
-        <Collapsible key={unit.id}>
-          <div className="py-4">
-            <div className="grid grid-cols-[1.25rem_minmax(8rem,1fr)] items-center gap-x-3 gap-y-3 sm:grid-cols-[1.5rem_minmax(10rem,0.9fr)_minmax(10rem,1.4fr)_4.5rem_1.5rem]">
-              <span className="text-xs text-muted-foreground tabular-nums">{index + 1}.</span>
-              <p className="min-w-0 truncate text-sm font-medium" title={unit.label}>{unit.label}</p>
-              <div className="col-span-2 sm:col-span-1"><Progress value={unit.average === null ? 0 : unit.average * 100} className="h-2.5" /></div>
-              <span className="col-start-2 text-xs text-muted-foreground sm:col-start-auto sm:text-right sm:text-sm sm:text-foreground">{unit.average === null ? "Not assessed" : percent(unit.average)}</span>
-              <CollapsibleTrigger asChild>
-                <Button variant="ghost" size="icon" className="col-start-2 h-7 w-7 justify-self-end sm:col-start-auto" aria-label={`Show mastery distribution for ${unit.label}`} disabled={!unit.sampleCount}>
-                  <ChevronDown className="h-4 w-4 transition-transform data-[state=open]:rotate-180" />
-                </Button>
-              </CollapsibleTrigger>
-            </div>
-            <CollapsibleContent className="ml-8 mt-3 rounded-lg bg-muted/40 p-3">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {(["beginner", "developing", "proficient", "expert"] as const).map((band) => (
-                  <div key={band} className="flex items-center justify-between gap-2 text-xs"><span className="capitalize text-muted-foreground">{band}</span><span className="font-medium tabular-nums">{unit.distribution[band]}</span></div>
-                ))}
-              </div>
-              <p className="mt-2 text-[11px] text-muted-foreground">Counts are student-concept mastery ratings in this unit.</p>
-            </CollapsibleContent>
-          </div>
-        </Collapsible>
-      ))}
-    </div>
-  );
 }
 
 function CodingUnits({ units }: { units: AcademicDashboardModel["coding"]["units"] }) {
@@ -325,8 +293,8 @@ export default function AcademicCourseDashboard({ courseId }: AcademicCourseDash
 
             <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]">
               <Card className="shadow-sm">
-                <CardHeader><CardTitle>Unit performance</CardTitle><CardDescription>Class mastery by theory unit. Expand a row for its distribution.</CardDescription></CardHeader>
-                <CardContent><TheoryUnits units={model.theory.units} /></CardContent>
+                <CardHeader><CardTitle>Unit & concept mastery</CardTitle><CardDescription>Class mastery across assessed students</CardDescription></CardHeader>
+                <CardContent><AcademicMasteryHeatmap key={`${courseId}:${selectedSection}`} units={model.theory.units} students={model.theory.students} onStudentSelect={setSelectedTheoryStudent} /></CardContent>
               </Card>
               <Card className="shadow-sm">
                 <CardHeader>
@@ -344,16 +312,18 @@ export default function AcademicCourseDashboard({ courseId }: AcademicCourseDash
               </Card>
             </div>
 
+            <Collapsible defaultOpen>
             <Card className="shadow-sm">
-              <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle>Student performance</CardTitle><CardDescription className="mt-1.5">Enrolled students and their current theory progress</CardDescription></div><div className="relative w-full sm:max-w-xs"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search students" className="pl-9" aria-label="Search theory students" /></div></CardHeader>
-              <CardContent>
+              <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CollapsibleTrigger asChild><Button variant="ghost" className="group h-auto gap-2 p-0 text-left hover:bg-transparent" aria-label="Toggle theory student performance"><CardTitle>Student performance</CardTitle><Badge variant="secondary">{model.enrolledCount}</Badge><ChevronDown className="h-4 w-4 transition-transform group-data-[state=closed]:-rotate-90" /></Button></CollapsibleTrigger><CardDescription className="mt-1.5">Enrolled students and their current theory progress</CardDescription></div><div className="relative w-full sm:max-w-xs"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search students" className="pl-9" aria-label="Search theory students" /></div></CardHeader>
+              <CollapsibleContent><CardContent>
                 <Table className="min-w-[780px]">
                   <TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Student</TableHead><TableHead>Theory mastery</TableHead><TableHead>Units completed</TableHead><TableHead>Assessment average</TableHead><TableHead>Improvement</TableHead><TableHead><span className="sr-only">Details</span></TableHead></TableRow></TableHeader>
                   <TableBody>{filteredTheoryStudents.map((student) => <TableRow key={student.id}><TableCell><p className="font-medium">{student.name}</p>{student.email && <p className="text-xs text-muted-foreground">{student.email}</p>}</TableCell><TableCell>{percent(student.mastery)}</TableCell><TableCell>{student.unitsCompleted} / {student.totalUnits}</TableCell><TableCell>{scorePercent(student.assessmentAverage)}</TableCell><TableCell><Improvement value={student.improvement} /></TableCell><TableCell><Button variant="ghost" size="icon" onClick={() => setSelectedTheoryStudent(student)} aria-label={`View theory details for ${student.name}`}><ChevronRight className="h-4 w-4" /></Button></TableCell></TableRow>)}</TableBody>
                 </Table>
                 {!filteredTheoryStudents.length && <EmptyState title={model.theory.students.length ? "No matching students" : "No enrolled students"} description={model.theory.students.length ? "Try a different name or email." : "Students will appear here after they join this section."} />}
-              </CardContent>
+              </CardContent></CollapsibleContent>
             </Card>
+            </Collapsible>
           </TabsContent>
 
           <TabsContent value="coding" className="mt-0 space-y-6">
@@ -364,13 +334,15 @@ export default function AcademicCourseDashboard({ courseId }: AcademicCourseDash
               <MetricCard label="Average attempts" value={decimal(model.coding.averageAttempts)} detail="Submissions per attempted problem" icon={RefreshCw} />
             </div>
             <Card className="shadow-sm"><CardHeader><CardTitle>Unit performance</CardTitle><CardDescription>Share of attempted student-problem pairs solved in each coding unit.</CardDescription></CardHeader><CardContent><CodingUnits units={model.coding.units} /></CardContent></Card>
+            <Collapsible defaultOpen>
             <Card className="shadow-sm">
-              <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle>Student performance</CardTitle><CardDescription className="mt-1.5">Published coding exercises and submitted solutions</CardDescription></div><div className="relative w-full sm:max-w-xs"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search students" className="pl-9" aria-label="Search coding students" /></div></CardHeader>
-              <CardContent>
+              <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CollapsibleTrigger asChild><Button variant="ghost" className="group h-auto gap-2 p-0 text-left hover:bg-transparent" aria-label="Toggle coding student performance"><CardTitle>Student performance</CardTitle><Badge variant="secondary">{model.enrolledCount}</Badge><ChevronDown className="h-4 w-4 transition-transform group-data-[state=closed]:-rotate-90" /></Button></CollapsibleTrigger><CardDescription className="mt-1.5">Published coding exercises and submitted solutions</CardDescription></div><div className="relative w-full sm:max-w-xs"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search students" className="pl-9" aria-label="Search coding students" /></div></CardHeader>
+              <CollapsibleContent><CardContent>
                 <Table className="min-w-[700px]"><TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Student</TableHead><TableHead>Attempted</TableHead><TableHead>Solved</TableHead><TableHead>Solve rate</TableHead><TableHead>Average attempts</TableHead><TableHead><span className="sr-only">Details</span></TableHead></TableRow></TableHeader><TableBody>{filteredCodingStudents.map((student) => <TableRow key={student.id}><TableCell><p className="font-medium">{student.name}</p>{student.email && <p className="text-xs text-muted-foreground">{student.email}</p>}</TableCell><TableCell>{student.attempted}</TableCell><TableCell>{student.solved}</TableCell><TableCell>{percent(student.solveRate)}</TableCell><TableCell>{decimal(student.averageAttempts)}</TableCell><TableCell><Button variant="ghost" size="icon" onClick={() => setSelectedCodingStudent(student)} aria-label={`View coding details for ${student.name}`}><ChevronRight className="h-4 w-4" /></Button></TableCell></TableRow>)}</TableBody></Table>
                 {!filteredCodingStudents.length && <EmptyState title={model.coding.students.length ? "No matching students" : "No enrolled students"} description={model.coding.students.length ? "Try a different name or email." : "Students will appear here after they join this section."} />}
-              </CardContent>
+              </CardContent></CollapsibleContent>
             </Card>
+            </Collapsible>
           </TabsContent>
         </Tabs>
       )}

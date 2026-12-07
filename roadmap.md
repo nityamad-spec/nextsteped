@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Add academic unit/concept heatmap and side drawer with student mastery groups; make both student performance tables collapsible
+- [x] Pass 14 mastery tests; verify real student concept/unit drilldowns, student detail links and mobile layout, and both theory/coding collapse controls using read-only signed-in academic courses
+
 - [x] Rebuild the academic Course Dashboard with conditional Theory/Coding tabs, section-filtered existing-data metrics, real student names, searchable tables and detail panels; no database changes
 - [x] Pass nine focused metric tests and verify signed-in academic desktop/mobile views, tab switching, search, unit expansion and student details without modifying live course data
 

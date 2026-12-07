@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAcademicDashboard, type DashboardRawData } from "./academicDashboard";
+import { buildAcademicDashboard, masteryBand, masteryBreakdown, type DashboardRawData } from "./academicDashboard";
 
 const NOW = new Date("2026-12-07T12:00:00Z").getTime();
 const RECENT = "2026-12-06T12:00:00Z";
@@ -15,6 +15,24 @@ function raw(overrides: Partial<DashboardRawData> = {}): DashboardRawData {
 }
 
 describe("academic course dashboard metrics", () => {
+  it.each([[0.25, "beginner"], [0.5, "developing"], [0.75, "proficient"], [0.76, "expert"]] as const)("classifies mastery %s as %s at the platform boundaries", (score, band) => {
+    expect(masteryBand(score)).toBe(band);
+  });
+
+  it("groups each student once by assessed unit concepts and keeps missing scores unassessed", () => {
+    const model = buildAcademicDashboard(raw({
+      enrollments: ["s1", "s2"].map((student_id) => ({ student_id, section: "A", suspended_at: null })),
+      weeks: [{ week_number: 1, week_name: "Foundations", is_coding_week: false, concepts: ["Variables", "Loops"] }],
+      concepts: [{ id: "c1", concept_code: "Variables" }, { id: "c2", concept_code: "Loops" }],
+      conceptMastery: [{ student_id: "s1", concept_id: "c1", mastery_score: 0.6 }],
+    }));
+    const rows = masteryBreakdown(model.theory.students, ["c1", "c2"]);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row.student.id === "s1")).toMatchObject({ score: 0.6, band: "proficient", assessedCount: 1, totalConcepts: 2 });
+    expect(rows.find((row) => row.student.id === "s2")).toMatchObject({ score: null, band: null, assessedCount: 0 });
+    expect(model.theory.units[0].concepts[0]).toMatchObject({ average: 0.6, assessedCount: 1 });
+    expect(model.theory.units[0].concepts[1].average).toBeNull();
+  });
   it("uses enrolled students' real names and filters every metric by section", () => {
     const model = buildAcademicDashboard(raw({
       enrollments: [{ student_id: "s1", section: "A", suspended_at: null }, { student_id: "s2", section: "B", suspended_at: null }],

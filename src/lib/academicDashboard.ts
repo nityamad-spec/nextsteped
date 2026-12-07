@@ -45,7 +45,7 @@ export interface AcademicDashboardModel {
   theory: {
     averageMastery: number | null;
     assessmentCompletion: number | null;
-    units: { id: string; label: string; average: number | null; distribution: Record<MasteryBand, number>; sampleCount: number }[];
+    units: { id: string; label: string; average: number | null; distribution: Record<MasteryBand, number>; sampleCount: number; concepts: { id: string; name: string; average: number | null; assessedCount: number }[] }[];
     students: TheoryStudent[];
   };
   coding: {
@@ -62,10 +62,19 @@ const BANDS: MasteryBand[] = ["beginner", "developing", "proficient", "expert"];
 const UNIT_MASTERY_TARGET = 0.75;
 
 export function masteryBand(score: number): MasteryBand {
-  if (score < 0.25) return "beginner";
-  if (score < 0.5) return "developing";
-  if (score < 0.75) return "proficient";
+  if (score <= 0.25) return "beginner";
+  if (score <= 0.5) return "developing";
+  if (score <= 0.75) return "proficient";
   return "expert";
+}
+
+export function masteryBreakdown(students: TheoryStudent[], conceptIds: string[]) {
+  const ids = new Set(conceptIds);
+  return students.map((student) => {
+    const scores = student.concepts.filter((concept) => ids.has(concept.id)).flatMap((concept) => concept.score === null ? [] : [concept.score]);
+    const score = average(scores);
+    return { student, score, band: score === null ? null : masteryBand(score), assessedCount: scores.length, totalConcepts: ids.size };
+  });
 }
 
 function numeric(value: number | null): number | null {
@@ -131,6 +140,13 @@ export function buildAcademicDashboard(raw: DashboardRawData, section = "all", n
       average: average(scores),
       distribution,
       sampleCount: scores.length,
+      concepts: unitConcepts.map((concept) => {
+        const values = studentIds.flatMap((studentId) => {
+          const score = masteryByStudentConcept.get(`${studentId}:${concept.id}`);
+          return score === undefined ? [] : [score];
+        });
+        return { id: concept.id, name: concept.concept_code, average: average(values), assessedCount: values.length };
+      }),
     };
   });
 
