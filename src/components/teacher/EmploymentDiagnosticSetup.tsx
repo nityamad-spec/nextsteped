@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2, Save, Download, Upload, FileDown, Sparkles, Mic, Code2, ArrowUp, ArrowDown, Pencil } from "lucide-react";
+import { Plus, Minus, ListChecks, Trash2, Save, Download, Upload, FileDown, Sparkles, Mic, Code2, ArrowUp, ArrowDown, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePathCurriculum } from "@/hooks/usePathCurriculum";
 import { unitConceptLabels } from "@/lib/pathCurriculum";
 import {
-  allocate, CSV_TEMPLATE, DIFFICULTY_LABELS, draftKey, FORMAT_LABELS, hasBehavioral, hasTechnical, mixTotal, newRound,
+  adaptivePool, adjustFormatMix, allocate, CSV_TEMPLATE, DIFFICULTY_LABELS, draftKey, FORMAT_LABELS, hasBehavioral, hasTechnical, newRound,
   parseQuestionUpload, readDraft, TIME_PRESETS, validateQuestion, validateRound,
   type DiagnosticKind, type DiagnosticRound, type Difficulty, type EmploymentDiagnosticDraft, type TechFormat, type TechQuestion,
 } from "@/lib/employmentDiagnostics";
@@ -21,7 +21,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { toast } from "sonner";
 
 const KINDS: { value: DiagnosticKind; label: string; hint: string }[] = [
-  { value: "technical", label: "Technical", hint: "Timed questions: multiple choice, true/false, coding" },
+  { value: "technical", label: "Technical", hint: "Timed questions: multiple choice, true/false, short answer, coding" },
   { value: "behavioral", label: "Behavioral", hint: "Voice interview through Bolna" },
   { value: "combination", label: "Combination", hint: "Technical questions plus a voice interview" },
 ];
@@ -106,16 +106,22 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
   </section>;
 }
 
-function MixEditor<K extends string>({ title, labels, mix, total, onChange }: { title: string; labels: Record<K, string>; mix: Record<K, number>; total: number; onChange: (m: Record<K, number>) => void }) {
-  const sum = mixTotal(mix); const counts = allocate(total, mix);
-  return <div className="space-y-3 rounded-lg border p-4">
-    <div className="flex items-center justify-between"><h4 className="text-sm font-medium">{title}</h4><Badge variant={sum === 100 ? "outline" : "destructive"}>{sum}%</Badge></div>
-    {(Object.keys(labels) as K[]).map(k => <div key={k} className="grid grid-cols-[1fr_80px_64px] items-center gap-2">
-      <Label htmlFor={`${title}-${k}`} className="font-normal">{labels[k]}</Label>
-      <Input id={`${title}-${k}`} type="number" min={0} max={100} value={mix[k]} onChange={e => onChange({ ...mix, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} />
-      <span className="text-right text-xs text-muted-foreground">{sum === 100 ? `${counts[k]} q` : "—"}</span>
+function FormatMixEditor({ round, update }: { round: DiagnosticRound; update: (p: Partial<DiagnosticRound>) => void }) {
+  const pool = adaptivePool(round.questionCount);
+  const baseline = allocate(pool.standard, round.formatMix);
+  const adaptive = allocate(pool.easy, round.formatMix);
+  return <section className="space-y-3 border-t pt-5">
+    <h4 className="flex items-center gap-2 font-semibold"><ListChecks className="h-4 w-4" />Question Format Mix</h4>
+    {(Object.keys(FORMAT_LABELS) as TechFormat[]).map(format => <div key={format} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
+      <div className="min-w-0"><p className="text-sm font-medium">{FORMAT_LABELS[format]}</p>
+        <p className="text-xs text-muted-foreground">{pool.standard === pool.easy ? `${baseline[format]} questions per tier` : `${baseline[format]} Standard · ${adaptive[format]} per adaptive tier`} ({baseline[format] + adaptive[format] * 3} total)</p></div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button variant="outline" size="icon" aria-label={`Decrease ${FORMAT_LABELS[format]} percentage`} disabled={round.formatMix[format] === 0} onClick={() => update({ formatMix: adjustFormatMix(round.formatMix, format, -1) })}><Minus className="h-4 w-4" /></Button>
+        <span className="w-14 text-center text-sm font-semibold tabular-nums">{round.formatMix[format]}%</span>
+        <Button variant="outline" size="icon" aria-label={`Increase ${FORMAT_LABELS[format]} percentage`} disabled={round.formatMix[format] === 100} onClick={() => update({ formatMix: adjustFormatMix(round.formatMix, format, 1) })}><Plus className="h-4 w-4" /></Button>
+      </div>
     </div>)}
-  </div>;
+  </section>;
 }
 
 function TechnicalSection({ round, update, concepts, modules }: { round: DiagnosticRound; update: (p: Partial<DiagnosticRound>) => void; concepts: string[]; modules: { id: string; title: string; module_number: number }[] }) {
@@ -123,8 +129,14 @@ function TechnicalSection({ round, update, concepts, modules }: { round: Diagnos
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const custom = !TIME_PRESETS.includes(round.timeLimitMinutes);
+  const [bankSection, setBankSection] = useState<"standard" | "adaptive">("standard");
+  const [adaptiveTier, setAdaptiveTier] = useState<"easy" | "medium" | "hard">("easy");
+  const selectedTier = bankSection === "standard" ? "standard" : adaptiveTier;
+  const pool = adaptivePool(round.questionCount);
+  const visibleQuestions = round.questions.filter(q => q.difficulty === selectedTier);
+  const tiers = Object.keys(DIFFICULTY_LABELS) as Difficulty[];
   const bank = (f: TechFormat, d: Difficulty) => round.questions.filter(q => q.format === f && q.difficulty === d).length;
-  const blank = (): TechQuestion => ({ id: crypto.randomUUID(), format: "mcq", difficulty: "medium", prompt: "", options: ["", "", "", ""], answer: "", concept: "", moduleId: "" });
+  const blank = (): TechQuestion => ({ id: crypto.randomUUID(), format: "mcq", difficulty: selectedTier, prompt: "", options: ["", "", "", ""], answer: "", concept: "", moduleId: "" });
   async function upload(file: File) {
     const { questions, errors } = parseQuestionUpload(await file.text());
     if (questions.length) update({ questions: [...round.questions, ...questions] });
@@ -137,13 +149,14 @@ function TechnicalSection({ round, update, concepts, modules }: { round: Diagnos
       <div className="space-y-2"><Label>Time limit</Label>
         <div className="flex flex-wrap gap-2">{TIME_PRESETS.map(m => <Button key={m} type="button" size="sm" variant={round.timeLimitMinutes === m ? "default" : "outline"} onClick={() => update({ timeLimitMinutes: m })}>{m === 60 ? "1 hour" : `${m} min`}</Button>)}
           <Input aria-label="Custom minutes" type="number" min={5} max={180} className={`w-24 ${custom ? "border-primary" : ""}`} value={round.timeLimitMinutes} onChange={e => update({ timeLimitMinutes: Number(e.target.value) || 0 })} /></div></div>
-      <div className="space-y-2"><Label htmlFor="q-count">Questions shown to each student</Label><Input id="q-count" type="number" min={1} max={100} value={round.questionCount} onChange={e => update({ questionCount: Number(e.target.value) || 0 })} />
+      <div className="space-y-2"><Label htmlFor="q-count">Questions shown to each student</Label><Input id="q-count" type="number" min={2} max={100} step={1} value={round.questionCount} onChange={e => update({ questionCount: Number(e.target.value) || 0 })} />
         <p className="text-xs text-muted-foreground">≈ {round.questionCount ? Math.round((round.timeLimitMinutes / round.questionCount) * 10) / 10 : 0} min per question</p></div>
     </div>
-    <div className="grid gap-4 md:grid-cols-2">
-      <MixEditor title="Question format" labels={FORMAT_LABELS} mix={round.formatMix} total={round.questionCount} onChange={m => update({ formatMix: m })} />
-      <MixEditor title="Difficulty" labels={DIFFICULTY_LABELS} mix={round.difficultyMix} total={round.questionCount} onChange={m => update({ difficultyMix: m })} />
+    <div className="flex flex-wrap gap-2" aria-label="Adaptive question pool">
+      <Badge variant="outline">{pool.standard} Standard + {pool.easy} adaptive per student</Badge>
+      <Badge variant="secondary">{pool.total} questions in pool</Badge>
     </div>
+    <FormatMixEditor round={round} update={update} />
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-medium">Question bank · {round.questions.length}</h4>
         <div className="flex flex-wrap gap-2">
@@ -155,20 +168,25 @@ function TechnicalSection({ round, update, concepts, modules }: { round: Diagnos
         </div></div>
       <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-muted-foreground"><th className="p-1 text-left font-normal">In bank</th>{(Object.keys(DIFFICULTY_LABELS) as Difficulty[]).map(d => <th key={d} className="p-1 font-normal">{DIFFICULTY_LABELS[d]}</th>)}</tr></thead>
         <tbody>{(Object.keys(FORMAT_LABELS) as TechFormat[]).map(f => <tr key={f} className="border-t"><td className="p-1">{FORMAT_LABELS[f]}</td>{(Object.keys(DIFFICULTY_LABELS) as Difficulty[]).map(d => <td key={d} className="p-1 text-center">{bank(f, d)}</td>)}</tr>)}</tbody></table></div>
-      {round.questions.length < round.questionCount && <p className="text-xs text-muted-foreground">Add at least {round.questionCount - round.questions.length} more question(s) so every student gets a full set.</p>}
-      <ul className="divide-y rounded-lg border">{round.questions.map(q => <li key={q.id} className="flex items-start gap-3 p-3">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Question bank section">
+        <Button size="sm" variant={bankSection === "standard" ? "default" : "outline"} onClick={() => setBankSection("standard")}>Standard ({round.questions.filter(q => q.difficulty === "standard").length}/{pool.standard})</Button>
+        <Button size="sm" variant={bankSection === "adaptive" ? "default" : "outline"} onClick={() => setBankSection("adaptive")}>Adaptive ({round.questions.filter(q => q.difficulty !== "standard").length}/{pool.easy * 3})</Button>
+      </div>
+      {bankSection === "adaptive" && <div className="flex flex-wrap gap-2" role="group" aria-label="Adaptive tier">{(["easy", "medium", "hard"] as const).map(tier => <Button key={tier} size="sm" variant={adaptiveTier === tier ? "secondary" : "outline"} onClick={() => setAdaptiveTier(tier)}>{DIFFICULTY_LABELS[tier]} ({round.questions.filter(q => q.difficulty === tier).length}/{pool[tier]})</Button>)}</div>}
+      {tiers.some(tier => round.questions.filter(q => q.difficulty === tier).length < pool[tier]) && <p className="text-xs text-muted-foreground">Pool still needed: {tiers.map(tier => `${DIFFICULTY_LABELS[tier]} ${Math.max(0, pool[tier] - round.questions.filter(q => q.difficulty === tier).length)}`).join(" · ")}</p>}
+      <ul className="divide-y rounded-lg border">{visibleQuestions.map(q => <li key={q.id} className="flex items-start gap-3 p-3">
         <div className="min-w-0 flex-1"><p className="whitespace-pre-wrap break-words text-sm">{q.prompt}</p>
           <div className="mt-1 flex flex-wrap gap-1"><Badge variant="outline">{FORMAT_LABELS[q.format]}</Badge><Badge variant="outline">{DIFFICULTY_LABELS[q.difficulty]}</Badge>{q.concept && <Badge variant="secondary">{q.concept}</Badge>}</div></div>
         <Button variant="ghost" size="icon" aria-label="Edit question" onClick={() => { setErr(null); setEditing({ ...q, options: q.format === "mcq" ? [...q.options] : ["", "", "", ""] }); }}><Pencil className="h-4 w-4" /></Button>
         <Button variant="ghost" size="icon" aria-label="Delete question" onClick={() => update({ questions: round.questions.filter(x => x.id !== q.id) })}><Trash2 className="h-4 w-4" /></Button>
-      </li>)}{!round.questions.length && <li className="p-6 text-center text-sm text-muted-foreground">No questions yet. Add them one by one or upload a file.</li>}</ul>
+      </li>)}{!visibleQuestions.length && <li className="p-6 text-center text-sm text-muted-foreground">No questions in this tier yet.</li>}</ul>
     </div>
     <Dialog open={!!editing} onOpenChange={o => { if (!o) setEditing(null); }}><DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle>{round.questions.some(q => q.id === editing?.id) ? "Edit" : "Add"} question</DialogTitle></DialogHeader>
       {editing && <form className="space-y-4" onSubmit={e => { e.preventDefault(); const q = { ...editing, options: editing.format === "mcq" ? editing.options.filter(o => o.trim()) : [] }; const m = validateQuestion(q); if (m) { setErr(m); return; }
         update({ questions: round.questions.some(x => x.id === q.id) ? round.questions.map(x => x.id === q.id ? q : x) : [...round.questions, q] }); setEditing(null); }}>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-2"><Label>Format</Label><Select value={editing.format} onValueChange={v => setEditing({ ...editing, format: v as TechFormat, answer: "" })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{(Object.keys(FORMAT_LABELS) as TechFormat[]).map(f => <SelectItem key={f} value={f}>{FORMAT_LABELS[f]}</SelectItem>)}</SelectContent></Select></div>
-          <div className="space-y-2"><Label>Difficulty</Label><Select value={editing.difficulty} onValueChange={v => setEditing({ ...editing, difficulty: v as Difficulty })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{(Object.keys(DIFFICULTY_LABELS) as Difficulty[]).map(d => <SelectItem key={d} value={d}>{DIFFICULTY_LABELS[d]}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-2"><Label>Tier</Label><Select value={editing.difficulty} onValueChange={v => setEditing({ ...editing, difficulty: v as Difficulty })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{(Object.keys(DIFFICULTY_LABELS) as Difficulty[]).map(d => <SelectItem key={d} value={d}>{DIFFICULTY_LABELS[d]}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2"><Label>Module</Label><Select value={editing.moduleId || "any"} onValueChange={v => setEditing({ ...editing, moduleId: v === "any" ? "" : v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="any">Whole pathway</SelectItem>{modules.map(m => <SelectItem key={m.id} value={m.id}>{m.module_number}. {m.title}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2"><Label>Concept</Label><Select value={editing.concept || "none"} onValueChange={v => setEditing({ ...editing, concept: v === "none" ? "" : v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">None</SelectItem>{concepts.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
         </div>
@@ -177,6 +195,7 @@ function TechnicalSection({ round, update, concepts, modules }: { round: Diagnos
           {editing.options.map((o, i) => <div key={i} className="flex items-center gap-2"><RadioGroupItem value={o} disabled={!o.trim()} aria-label={`Option ${i + 1} is correct`} /><Input aria-label={`Option ${i + 1}`} value={o} onChange={e => { const opts = [...editing.options]; const was = opts[i]; opts[i] = e.target.value; setEditing({ ...editing, options: opts, answer: editing.answer === was ? e.target.value : editing.answer }); }} /></div>)}
         </RadioGroup></div>}
         {editing.format === "true_false" && <div className="space-y-2"><Label>Correct answer</Label><RadioGroup value={editing.answer} onValueChange={v => setEditing({ ...editing, answer: v })} className="flex gap-4">{["True", "False"].map(v => <Label key={v} className="flex items-center gap-2 font-normal"><RadioGroupItem value={v} />{v}</Label>)}</RadioGroup></div>}
+        {editing.format === "short_answer" && <div className="space-y-2"><Label htmlFor="q-answer">Expected answer</Label><Textarea id="q-answer" rows={3} value={editing.answer} onChange={e => setEditing({ ...editing, answer: e.target.value })} /></div>}
         {editing.format === "coding" && <div className="space-y-2"><Label htmlFor="q-ref">Reference solution / expected behaviour (optional)</Label><Textarea id="q-ref" rows={4} className="font-mono text-xs" value={editing.answer} onChange={e => setEditing({ ...editing, answer: e.target.value })} /></div>}
         {err && <p role="alert" className="text-sm text-destructive">{err}</p>}
         <DialogFooter><Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button><Button type="submit">Save question</Button></DialogFooter>

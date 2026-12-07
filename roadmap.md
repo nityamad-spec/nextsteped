@@ -127,3 +127,6 @@
 - [x] Add admin catalog and course/module configuration; update course dialog and capstone bindings.
 - [x] Verify rules and signed-in admin workflows, then commit.
 - [x] Update approved screen-test mocks and ResizeObserver setup, then rerun affected tests.
+
+- [x] Update Employment diagnostic drafts with four-format 10% controls, adjustable Standard/adaptive pools, tier filtering and compatible uploads; no database changes
+- [x] Pass 14 diagnostic tests and verify signed-in teacher draft editing, save/reload, tier filters and desktop/mobile layouts; AI generation and student delivery remain unconnected

@@ -1,27 +1,27 @@
 export type DiagnosticKind = "technical" | "behavioral" | "combination";
-export type TechFormat = "mcq" | "true_false" | "coding";
-export type Difficulty = "easy" | "medium" | "hard";
+export type TechFormat = "mcq" | "true_false" | "short_answer" | "coding";
+export type Difficulty = "standard" | "easy" | "medium" | "hard";
 
 export interface TechQuestion { id: string; format: TechFormat; difficulty: Difficulty; prompt: string; options: string[]; answer: string; concept: string; moduleId: string }
 export interface VoiceQuestion { id: string; prompt: string; competency: string; criteria: string }
 export interface DiagnosticRound {
   id: string; title: string; kind: DiagnosticKind;
   timeLimitMinutes: number; questionCount: number;
-  formatMix: Record<TechFormat, number>; difficultyMix: Record<Difficulty, number>;
+  formatMix: Record<TechFormat, number>;
   questions: TechQuestion[];
   voiceMinutes: number; agentPrompt: string; voiceQuestions: VoiceQuestion[];
 }
 export interface EmploymentDiagnosticDraft { version: 1; pathId: string; rounds: DiagnosticRound[] }
 
 export const TIME_PRESETS = [30, 45, 60];
-export const FORMAT_LABELS: Record<TechFormat, string> = { mcq: "Multiple choice", true_false: "True / False", coding: "Coding" };
-export const DIFFICULTY_LABELS: Record<Difficulty, string> = { easy: "Easy", medium: "Medium", hard: "Hard" };
+export const FORMAT_LABELS: Record<TechFormat, string> = { mcq: "Multiple choice", true_false: "True / False", short_answer: "Short Answer", coding: "Coding" };
+export const DIFFICULTY_LABELS: Record<Difficulty, string> = { standard: "Standard", easy: "Easy", medium: "Medium", hard: "Hard" };
 export const hasTechnical = (r: DiagnosticRound) => r.kind !== "behavioral";
 export const hasBehavioral = (r: DiagnosticRound) => r.kind !== "technical";
 
 export function newRound(index: number, kind: DiagnosticKind = "technical"): DiagnosticRound {
   return { id: crypto.randomUUID(), title: `Diagnostic ${index}`, kind, timeLimitMinutes: 45, questionCount: 20,
-    formatMix: { mcq: 60, true_false: 20, coding: 20 }, difficultyMix: { easy: 30, medium: 50, hard: 20 }, questions: [],
+    formatMix: { mcq: 60, true_false: 20, short_answer: 0, coding: 20 }, questions: [],
     voiceMinutes: 20, agentPrompt: "", voiceQuestions: [] };
 }
 export const emptyDraft = (pathId: string): EmploymentDiagnosticDraft => ({ version: 1, pathId, rounds: [] });
@@ -45,9 +45,9 @@ export function validateRound(r: DiagnosticRound): string[] {
   if (!r.title.trim()) e.push("Give the diagnostic a name.");
   if (hasTechnical(r)) {
     if (!(r.timeLimitMinutes >= 5 && r.timeLimitMinutes <= 180)) e.push("Time limit must be between 5 and 180 minutes.");
-    if (!(r.questionCount >= 1 && r.questionCount <= 100)) e.push("Questions shown must be between 1 and 100.");
+    if (!(Number.isInteger(r.questionCount) && r.questionCount >= 2 && r.questionCount <= 100)) e.push("Questions shown must be a whole number between 2 and 100.");
     if (mixTotal(r.formatMix) !== 100) e.push("Question formats must add up to 100%.");
-    if (mixTotal(r.difficultyMix) !== 100) e.push("Difficulty levels must add up to 100%.");
+
   }
   if (hasBehavioral(r)) {
     if (!(r.voiceMinutes >= 5 && r.voiceMinutes <= 60)) e.push("Voice interview length must be between 5 and 60 minutes.");
@@ -65,11 +65,12 @@ export function validateQuestion(q: TechQuestion): string | null {
     if (!opts.includes(q.answer.trim())) return "The correct answer must match one of the options.";
   }
   if (q.format === "true_false" && !["True", "False"].includes(q.answer)) return "Pick True or False as the answer.";
+  if (q.format === "short_answer" && !q.answer.trim()) return "Add an expected answer for the short answer question.";
   return null;
 }
 
-const FORMATS: TechFormat[] = ["mcq", "true_false", "coding"];
-const DIFFS: Difficulty[] = ["easy", "medium", "hard"];
+const FORMATS: TechFormat[] = ["mcq", "true_false", "short_answer", "coding"];
+const DIFFS: Difficulty[] = ["standard", "easy", "medium", "hard"];
 
 /** Parse uploaded questions: JSON array or CSV with header format,difficulty,prompt,options,answer,concept (options separated by |). */
 export function parseQuestionUpload(text: string): { questions: TechQuestion[]; errors: string[] } {
@@ -85,13 +86,13 @@ export function parseQuestionUpload(text: string): { questions: TechQuestion[]; 
   }
   rows.forEach((row, i) => {
     const format = String(row.format ?? "").trim().toLowerCase().replace(/[\s/-]+/g, "_") as TechFormat;
-    const difficulty = String(row.difficulty ?? "").trim().toLowerCase() as Difficulty;
+    const difficulty = String(row.tier ?? row.difficulty ?? "").trim().toLowerCase() as Difficulty;
     const options = Array.isArray(row.options) ? row.options.map(String) : String(row.options ?? "").split("|").map(s => s.trim()).filter(Boolean);
     let answer = String(row.answer ?? "").trim();
     if (format === "true_false") answer = answer.toLowerCase() === "true" ? "True" : answer.toLowerCase() === "false" ? "False" : answer;
     const q: TechQuestion = { id: crypto.randomUUID(), format, difficulty, prompt: String(row.prompt ?? "").trim(), options: format === "mcq" ? options : [], answer, concept: String(row.concept ?? "").trim(), moduleId: "" };
     if (!FORMATS.includes(format)) { errors.push(`Row ${i + 1}: unknown format "${row.format ?? ""}".`); return; }
-    if (!DIFFS.includes(difficulty)) { errors.push(`Row ${i + 1}: difficulty must be easy, medium or hard.`); return; }
+    if (!DIFFS.includes(difficulty)) { errors.push(`Row ${i + 1}: tier must be standard, easy, medium or hard.`); return; }
     const err = validateQuestion(q);
     if (err) { errors.push(`Row ${i + 1}: ${err}`); return; }
     questions.push(q);
@@ -113,11 +114,36 @@ function parseCsv(text: string): string[][] {
   return out;
 }
 
-export const CSV_TEMPLATE = 'format,difficulty,prompt,options,answer,concept\nmcq,easy,"Which keyword defines a function in Python?",def|func|lambda|fn,def,Functions\ntrue_false,medium,"Lists are immutable in Python.",,False,Data structures\ncoding,hard,"Write a function that reverses a string.",,,Strings\n';
+export const CSV_TEMPLATE = 'format,difficulty,prompt,options,answer,concept\nmcq,standard,"Which keyword defines a function in Python?",def|func|lambda|fn,def,Functions\nshort_answer,easy,"What is a variable?",,"A named reference to a value",Variables\ntrue_false,medium,"Lists are immutable in Python.",,False,Data structures\ncoding,hard,"Write a function that reverses a string.",,,Strings\n';
 
 export function readDraft(raw: string | null, pathId: string): EmploymentDiagnosticDraft {
   if (!raw) return emptyDraft(pathId);
   const parsed = JSON.parse(raw);
   if (parsed?.version !== 1 || !Array.isArray(parsed.rounds)) return emptyDraft(pathId);
-  return { version: 1, pathId, rounds: parsed.rounds };
+  return { version: 1, pathId, rounds: parsed.rounds.map((r: DiagnosticRound) => ({ ...r, formatMix: { ...r.formatMix, short_answer: r.formatMix.short_answer ?? 0 } })) };
+}
+
+/** Odd totals give the common baseline the extra question. */
+export function adaptivePool(questionCount: number) {
+  const count = Math.max(0, Math.floor(questionCount));
+  const standard = Math.ceil(count / 2);
+  const adaptive = Math.floor(count / 2);
+  return { standard, easy: adaptive, medium: adaptive, hard: adaptive, total: standard + adaptive * 3 };
+}
+
+/** Transfer ten percentage points from/to the largest other format, with stable ties. */
+export function adjustFormatMix(mix: Record<TechFormat, number>, format: TechFormat, direction: -1 | 1): Record<TechFormat, number> {
+  const next = { ...mix };
+  const amount = Math.min(10, direction === 1 ? 100 - next[format] : next[format]);
+  if (amount <= 0) return next;
+  const others = (Object.keys(FORMAT_LABELS) as TechFormat[]).filter(k => k !== format).sort((a, b) => next[b] - next[a]);
+  let remaining = amount;
+  for (const key of others) {
+    const transfer = direction === 1 ? Math.min(remaining, next[key]) : remaining;
+    next[key] -= direction * transfer;
+    next[format] += direction * transfer;
+    remaining -= transfer;
+    if (!remaining) break;
+  }
+  return next;
 }
