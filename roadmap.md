@@ -1,8 +1,11 @@
 # Roadmap
 
+- [x] Add disposable Markdown text cells with Edit/Preview alongside Python cells; preserve reorder and restart, and exclude text from execution
+- [x] Pass 13 focused tests and verify signed-in Markdown edit/preview, tables, safe HTML handling, reorder, real mixed Run all and restart across tablet/mobile/desktop
+
 - [x] Add automatic supported-package import loading and syntax-colored Python notebook cells
 - [x] Correct approved test setup and pass 12 focused tests; verify real browser NumPy automatic download and execution
-- [ ] Signed-in notebook desktop/mobile editor verification — needs an available admin preview session; requesting account has no app account and temporary account lacks admin access
+- [x] Signed-in notebook desktop/mobile editor verification — admin session available; syntax-colored code and mixed Markdown notebook verified
 
 - [x] Build Python Notebook template preview with multi-cell browser execution and sample demo cells
 - [x] Pass 11 focused tests; verify real Python, shared variables, errors, cell controls, restart/stop, reopen and signed-in desktop/tablet/mobile layouts without changing saved environments

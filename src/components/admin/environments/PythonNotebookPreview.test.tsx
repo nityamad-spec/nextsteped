@@ -12,6 +12,22 @@ const open = () => render(<TooltipProvider><PythonNotebookPreview template={temp
 beforeEach(() => { vi.clearAllMocks(); runtime.status = 'ready'; runtime.execute.mockResolvedValue({ stdout: '42\n', stderr: '', result: '' }); });
 afterEach(cleanup);
 describe('Multi-cell Python notebook', () => {
+  it('never executes Markdown in Run all, including after reordering and restart', async () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Add text cell' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Markdown text cell 4' }), { target: { value: '# Notes\nprint("must not run")' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Move cell 4 up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run all' }));
+    await waitFor(() => expect(runtime.execute).toHaveBeenCalledTimes(3));
+    expect(runtime.execute.mock.calls.map(call => call[0])).toEqual(expect.arrayContaining([expect.stringContaining('2 ** 10'), expect.stringContaining('scores ='), expect.stringContaining('import statistics')]));
+    expect(runtime.execute.mock.calls.some(call => call[0].includes('must not run'))).toBe(false);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Restart Python' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Restart Python' }));
+    expect(screen.getByRole('textbox', { name: 'Markdown text cell 3' })).toHaveValue('# Notes\nprint("must not run")');
+    expect(screen.queryByRole('button', { name: 'Run cell 3' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete cell 3' }));
+    expect(screen.queryByRole('textbox', { name: /Markdown text cell/ })).not.toBeInTheDocument();
+  });
   it('runs edited Python code and displays the returned output', async () => {
     open();
     fireEvent.change(screen.getByRole('textbox', { name: 'Python code cell 1' }), { target: { value: 'print(6 * 7)' } });
