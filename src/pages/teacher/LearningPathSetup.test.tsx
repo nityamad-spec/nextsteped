@@ -13,6 +13,8 @@ vi.mock("@/hooks/useLearningPathAccess", () => ({ useLearningPathAccess: () => (
 vi.mock("@/components/teacher/PathCollaborators", () => ({ default: () => null }));
 vi.mock("@/components/CourseSwitcher", () => ({ default: () => null }));
 vi.mock("@/components/teacher/EmploymentPathDashboard", () => ({ default: ({ pathId, canReadRoster }: { pathId: string; canReadRoster: boolean }) => <div data-testid="employment-dashboard" data-path={pathId} data-roster={String(canReadRoster)} /> }));
+vi.mock("@/components/teacher/PathwayAssistant", () => ({ default: ({ pathId }: { pathId: string }) => <div data-testid="pathway-assistant" data-path={pathId} /> }));
+vi.mock("@/components/teacher/PathwayContentLibrary", () => ({ default: ({ pathId, canManage }: { pathId: string; canManage: boolean }) => <div data-testid="pathway-content" data-path={pathId} data-editable={String(canManage)} /> }));
 vi.mock("@/components/teacher/PathModuleStructure", () => ({ default: ({ pathId }: { pathId: string }) => { state.editor(pathId); return <input aria-label="Module title" />; } }));
 vi.mock("@/components/teacher/PathDraftWorkspace", () => ({ default: ({ pathId, step }: { pathId: string; step: string }) => <div data-testid="draft-workspace" data-path={pathId} data-step={step} /> }));
 vi.mock("@/components/teacher/PathLessonPlan", () => ({ default: ({ pathId, editable }: { pathId: string; editable: boolean }) => <div data-testid="lesson-outline" data-path={pathId} data-editable={String(editable)} /> }));
@@ -33,6 +35,35 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe("professor setup gate", () => {
+  it("opens the assistant with only the selected approved pathway", () => {
+    state.data.paths[0].type_id = "employment";
+    state.allowed.push("assistant");
+    open("", "assistant");
+    expect(screen.getByTestId("pathway-assistant")).toHaveAttribute("data-path", "path");
+  });
+  it("denies assistant direct links without a section grant", () => {
+    state.data.paths[0].type_id = "employment";
+    open("", "assistant");
+    expect(screen.queryByTestId("pathway-assistant")).not.toBeInTheDocument();
+  });
+  it("keeps content read-only without the Lesson Plan write grant", () => {
+    state.data.paths[0].type_id = "employment";
+    state.allowed.push("content");
+    open("", "content");
+    expect(screen.getByTestId("pathway-content")).toHaveAttribute("data-path", "path");
+    expect(screen.getByTestId("pathway-content")).toHaveAttribute("data-editable", "false");
+  });
+  it("enables file management with both content and Lesson Plan grants", () => {
+    state.data.paths[0].type_id = "employment";
+    state.allowed.push("content", "step:lesson_plan");
+    open("", "content");
+    expect(screen.getByTestId("pathway-content")).toHaveAttribute("data-editable", "true");
+  });
+  it("does not open an assistant before type approval", () => {
+    state.allowed.push("assistant");
+    open("", "assistant");
+    expect(screen.queryByTestId("pathway-assistant")).not.toBeInTheDocument();
+  });
   it("mounts the Employment module editor only for the selected permitted path", () => {
     state.data.paths[0].type_id = "employment";
     state.data.types[0].code = "employment";

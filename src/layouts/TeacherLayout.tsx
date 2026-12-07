@@ -1,5 +1,5 @@
 import { Outlet, useLocation } from "react-router-dom";
-import { LayoutDashboard, Lock, Route } from "lucide-react";
+import { LayoutDashboard, Lock, Route, MessageSquare, Library, HelpCircle, ListChecks } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { NavLink } from "@/components/NavLink";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -130,10 +130,11 @@ function PathTeacherLayout({ pathId }: { pathId: string | null }) {
   const isMobile = useIsMobile();
   const location = useLocation();
   const navigation = access.ready && !access.error && pathId ? PATH_PORTAL_SECTIONS.filter(item => access.allowed.includes(item.key)) : [];
-  const links = navigation.map(item => <NavLink key={item.key}
+  const icons = { analytics: LayoutDashboard, setup: ListChecks, assistant: MessageSquare, content: Library, support: HelpCircle };
+  const links = navigation.map(item => { const Icon = icons[item.key] ?? Route; return <NavLink key={item.key}
     to={item.key === "setup" ? `/teacher/setup?tab=learning-paths&path=${pathId}` : `/teacher/learning-paths/${pathId}/${item.key}`}
     className={isMobile ? "flex shrink-0 items-center gap-2 px-3 py-3 text-xs text-muted-foreground" : "flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent"}
-    activeClassName="bg-sidebar-accent text-primary font-medium">{item.key === "analytics" ? <LayoutDashboard className="h-4 w-4 shrink-0" /> : <Route className="h-4 w-4 shrink-0" />}{item.title}</NavLink>);
+    activeClassName="bg-sidebar-accent text-primary font-medium"><Icon className="h-4 w-4 shrink-0" />{item.title}</NavLink>; });
   const brand = <div><h1 className="font-heading text-xl font-bold">Next<span className="text-primary">Step</span></h1><p className="mt-0.5 text-xs text-muted-foreground">Professor View</p></div>;
   return <div className={isMobile ? "flex min-h-screen flex-col bg-background" : "flex min-h-screen bg-background"}>
     {isMobile ? <header className="space-y-3 border-b p-4">{brand}<CourseSwitcher /></header> : <aside className="flex w-60 shrink-0 flex-col border-r bg-sidebar"><div className="space-y-3 border-b p-4">{brand}<CourseSwitcher /></div><nav aria-label="Learning path navigation" className="flex-1 space-y-1 p-3">{links}</nav></aside>}

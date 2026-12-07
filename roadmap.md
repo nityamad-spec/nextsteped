@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Connect pathway Assistant, Content Library and Support within the teacher sidebar, preserving path scope and existing permissions without schema changes
+- [x] Verify focused tests and signed-in sidebar navigation, real assistant replies and device history; verify content actions with preview-only fixtures without changing live curriculum (live uploads unverified; new files remain unindexed)
+
 - [x] Build Employment pathway setup pages and add Diagnostic as Step 3 without database changes
 - [x] Enable saved module/unit JSON concept editing and lesson outlines with existing pathway permissions; relational concept grading/generation remains unconnected
 - [x] Provide device-local, exportable drafts for diagnostic, target roles, projects and communication where shared storage is unavailable

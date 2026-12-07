@@ -38,3 +38,5 @@
 - Employment pathway analytics uses path-scoped curriculum and permission-gated roster reads; provider connection checks are not interview evaluations and course-scoped grading is never reused as pathway progress — prevents fabricated results and cross-scope disclosure.
 - Render pathway analytics within TeacherLayout and keep its dashboard header inside EmploymentPathDashboard; reuse academic presentation patterns without course consumers or duplicate portal navigation.
 - Inject Employment Diagnostic after Lesson Plan in the shared step resolver for professor/admin views without changing type definitions or existing grants; older saved navigation rules require explicit admin enablement for the new step.
+- Mount all pathway portal pages in TeacherLayout; pathway assistant reads only authorized catalog curriculum and uses user/path-keyed device history, never academic chats.
+- Pathway material services validate section and Lesson Plan write grants before storage access; keep module scope immutable and new uploads unindexed until path-aware ingestion exists.

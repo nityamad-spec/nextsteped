@@ -355,10 +355,10 @@ const App = () => (
               <Route path="/teacher" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><TeacherRedirect /></RoleGuard></ProtectedRoute>} />
               <Route path="/teacher/onboarding" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><TeacherOnboarding /></RoleGuard></ProtectedRoute>} />
               <Route path="/teacher/courses/new" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><RequireCourseCreate><NewCoursePage /></RequireCourseCreate></RoleGuard></ProtectedRoute>} />
-              <Route path="/teacher/learning-paths/:pathId/:section/*" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><LearningPathSetup /></RoleGuard></ProtectedRoute>} />
               <Route path="/teacher/learning-paths" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><main className="mx-auto max-w-5xl p-6 md:p-10"><LearningPathsList /></main></RoleGuard></ProtectedRoute>} />
               {/* Teacher dashboard + setup modules (all share TeacherLayout) */}
               <Route element={<ProtectedRoute><RoleGuard allow={["teacher"]}><TeacherLayout /></RoleGuard></ProtectedRoute>}>
+                <Route path="/teacher/learning-paths/:pathId/:section/*" element={<LearningPathSetup />} />
                 <Route path="/teacher/learning-paths/:pathId/analytics" element={<LearningPathSetup sectionOverride="analytics" />} />
                 <Route path="/teacher/courses/dashboard" element={<RequireTeacherPath><CourseDashboard /></RequireTeacherPath>} />
                 <Route path="/teacher/setup" element={<RequireTeacherPath><TeacherSetupHome /></RequireTeacherPath>} />
