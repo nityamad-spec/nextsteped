@@ -17,6 +17,7 @@ vi.mock("@/components/teacher/PathwayAssistant", () => ({ default: ({ pathId }: 
 vi.mock("@/components/teacher/PathwayContentLibrary", () => ({ default: ({ pathId, canManage }: { pathId: string; canManage: boolean }) => <div data-testid="pathway-content" data-path={pathId} data-editable={String(canManage)} /> }));
 vi.mock("@/components/teacher/PathModuleStructure", () => ({ default: ({ pathId }: { pathId: string }) => { state.editor(pathId); return <input aria-label="Module title" />; } }));
 vi.mock("@/components/teacher/PathDraftWorkspace", () => ({ default: ({ pathId, step }: { pathId: string; step: string }) => <div data-testid="draft-workspace" data-path={pathId} data-step={step} /> }));
+vi.mock("@/components/teacher/EmploymentDiagnosticSetup", () => ({ default: ({ pathId }: { pathId: string }) => <div data-testid="employment-diagnostic" data-path={pathId} /> }));
 vi.mock("@/components/teacher/PathLessonPlan", () => ({ default: ({ pathId, editable }: { pathId: string; editable: boolean }) => <div data-testid="lesson-outline" data-path={pathId} data-editable={String(editable)} /> }));
 
 function open(step = "", section = "setup") {
@@ -86,7 +87,15 @@ describe("professor setup gate", () => {
     open("diagnostic");
     expect(screen.queryByTestId("draft-workspace")).not.toBeInTheDocument();
   });
-  it.each(["diagnostic", "job_listings", "capstone_project", "communication"])("opens the permitted %s draft with path scope, not course scope", key => {
+  it("opens the permitted diagnostic setup with path scope, not course scope", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "employment";
+    state.data.steps.push({ id: "diagnostic", step_key: "diagnostic", display_name: "Diagnostic" });
+    state.allowed.push("step:diagnostic");
+    open("diagnostic");
+    expect(screen.getByTestId("employment-diagnostic")).toHaveAttribute("data-path", "path");
+  });
+  it.each(["job_listings", "capstone_project", "communication"])("opens the permitted %s draft with path scope, not course scope", key => {
     state.data.paths[0].type_id = "employment";
     state.data.types[0].code = "employment";
     state.data.steps.push({ id: key, step_key: key, display_name: key });
