@@ -11,8 +11,8 @@ import PathSetupCards from "@/components/teacher/PathSetupCards";
 import CourseSwitcher from "@/components/CourseSwitcher";
 import EmploymentPathDashboard from "@/components/teacher/EmploymentPathDashboard";
 
-export default function LearningPathSetup() {
-  const { pathId, section = "setup", "*": childStep } = useParams();
+export default function LearningPathSetup({ sectionOverride }: { sectionOverride?: string } = {}) {
+  const { pathId, section = sectionOverride ?? "setup", "*": childStep } = useParams();
   const access = useLearningPathAccess(pathId);
   const { path, steps, allowed, role } = access;
   const query = access.paths;
@@ -20,6 +20,13 @@ export default function LearningPathSetup() {
   const visibleSteps = steps.filter(step => canUsePathStep(allowed, step.step_key));
   const currentStep = visibleSteps.find(step => step.step_key === childStep);
   const permitted = allowed.includes(section) && (!childStep || (section === "setup" && Boolean(currentStep)));
+  if (section === "analytics" && !childStep) {
+    if (!access.ready) return <div className="p-6 text-muted-foreground">Loading learning path…</div>;
+    if (access.error) return <div role="alert" className="space-y-3 p-6"><p>Could not load this learning path’s access.</p><Button variant="outline" onClick={access.retry}><RefreshCw />Retry</Button></div>;
+    if (!path || !role || !permitted) return <section role="alert" className="space-y-3 p-6"><Lock className="h-6 w-6 text-muted-foreground" /><h1 className="text-xl font-semibold">Pathway access unavailable</h1><p className="text-muted-foreground">This dashboard is not available for your role in this learning path.</p></section>;
+    if (path.type_id && type?.code === "employment") return <EmploymentPathDashboard key={path.id} pathId={path.id} pathName={path.name} role={role} canReadRoster={canUsePathStep(allowed, "enrollment")} />;
+    return <section className="p-6"><h1 className="font-heading text-3xl font-bold">Pathway Dashboard</h1><p className="mt-3 text-muted-foreground">Not yet available for this learning path.</p></section>;
+  }
   if (access.ready && !access.error && path?.type_id && role && type && section === "setup" && currentStep && permitted) {
     const nextStep = visibleSteps[visibleSteps.indexOf(currentStep) + 1];
     return <main className="min-h-screen bg-background text-foreground"><div className="mx-auto max-w-5xl p-6 md:p-10">

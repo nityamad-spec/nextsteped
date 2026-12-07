@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Match Employment Pathway dashboard to the academic dashboard shell, tabs, metric cards and collapsible mastery/performance sections; retain existing data boundaries and no database changes
+- [x] Pass 27 pathway checks; verify signed-in desktop/mobile tabs, sidebar, collapse and reload, plus unit/student drawers and roster search using temporary preview-only examples
+
 - [x] Add Employment Pathway dashboard tabs for Course Content and Interview Prep using existing path-scoped data only; interview results remain unavailable because provider logs store admin-only connection checks
 - [x] Pass 32 focused tests; verify real signed-in pathway empty states, tab switching and collapse on desktop/mobile, plus populated module/concept expansion and roster search with preview-only fixtures; no database changes
 

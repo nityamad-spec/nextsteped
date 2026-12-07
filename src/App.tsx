@@ -359,6 +359,7 @@ const App = () => (
               <Route path="/teacher/learning-paths" element={<ProtectedRoute><RoleGuard allow={["teacher"]}><main className="mx-auto max-w-5xl p-6 md:p-10"><LearningPathsList /></main></RoleGuard></ProtectedRoute>} />
               {/* Teacher dashboard + setup modules (all share TeacherLayout) */}
               <Route element={<ProtectedRoute><RoleGuard allow={["teacher"]}><TeacherLayout /></RoleGuard></ProtectedRoute>}>
+                <Route path="/teacher/learning-paths/:pathId/analytics" element={<LearningPathSetup sectionOverride="analytics" />} />
                 <Route path="/teacher/courses/dashboard" element={<RequireTeacherPath><CourseDashboard /></RequireTeacherPath>} />
                 <Route path="/teacher/setup" element={<RequireTeacherPath><TeacherSetupHome /></RequireTeacherPath>} />
                 <Route path="/teacher/setup/upload" element={<RequireTeacherPath><CourseMaterials /></RequireTeacherPath>} />

@@ -31,6 +31,14 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe("professor setup gate", () => {
+  it("opens the dashboard on the layout's exact analytics route without a section parameter", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "employment";
+    state.allowed.push("analytics");
+    render(<MemoryRouter initialEntries={["/teacher/learning-paths/path/analytics"]}><Routes><Route path="/teacher/learning-paths/:pathId/analytics" element={<LearningPathSetup sectionOverride="analytics" />} /></Routes></MemoryRouter>);
+    expect(screen.getByTestId("employment-dashboard")).toHaveAttribute("data-path", "path");
+    expect(state.editor).not.toHaveBeenCalled();
+  });
   it("opens the employment dashboard for the selected approved path only", () => {
     state.data.paths[0].type_id = "employment";
     state.data.types[0].code = "employment";
