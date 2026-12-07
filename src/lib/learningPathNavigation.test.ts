@@ -29,6 +29,6 @@ describe("standalone pathway navigation", () => {
     expect(canUsePathStep(["setup", "step:modules_and_units"], "modules_and_units")).toBe(true);
   });
   it("retains default assigned-member access when no rules exist", () => {
-    expect(allowedPathSections(defaultPathRules(["literature_review"]), "collaborator")).toEqual(["setup", "assistant", "content", "analytics", "support", "step:literature_review"]);
+    expect(allowedPathSections(defaultPathRules(["literature_review"]), "collaborator")).toEqual(["analytics", "setup", "assistant", "content", "support", "step:literature_review"]);
   });
 });
