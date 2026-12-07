@@ -2697,6 +2697,7 @@ export type Database = {
           learning_path_id: string
           prompt: string
           sort_order: number
+          time_limit_seconds: number
           updated_at: string
         }
         ComputedFields: never
@@ -2709,6 +2710,7 @@ export type Database = {
           learning_path_id: string
           prompt: string
           sort_order?: number
+          time_limit_seconds?: number
           updated_at?: string
         }
         Update: {
@@ -2720,6 +2722,7 @@ export type Database = {
           learning_path_id?: string
           prompt?: string
           sort_order?: number
+          time_limit_seconds?: number
           updated_at?: string
         }
         Relationships: [

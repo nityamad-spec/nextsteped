@@ -15,7 +15,7 @@ import StudentAcademicProfileGate from "@/components/pathway/StudentAcademicProf
 const db = supabase as any;
 type Q = { id: string; format: string; difficulty: string; prompt: string; options: string[] };
 type Round = { id: string; order: number; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; status: string; unlocked: boolean; score: number | null };
-type Session = { attemptId: string; startedAt: string; tier: string | null; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; standard: Q[]; adaptive: Q[]; voiceQuestions: { id: string; prompt: string; competency: string }[] };
+type Session = { attemptId: string; startedAt: string; tier: string | null; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; standard: Q[]; adaptive: Q[]; voiceQuestions: { id: string; prompt: string; competency: string; timeLimitSeconds?: number }[] };
 
 const PathwayDiagnostics = () => {
   const qc = useQueryClient();
@@ -116,14 +116,15 @@ const Runner = ({ session, onDone }: { session: Session; onDone: () => void }) =
               </RadioGroup>
             ) : <Textarea rows={q.format === "coding" ? 10 : 4} className={q.format === "coding" ? "font-mono text-sm" : ""} value={answers[q.id] ?? ""} onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))} placeholder={q.format === "coding" ? "Write your code here" : "Your answer"} />}
           </CardContent></Card>
-      )) : session.voiceQuestions.map((v, i) => <VoiceQuestion key={v.id} index={i} prompt={v.prompt} value={voice[v.id] ?? ""} onChange={(t) => setVoice((s) => ({ ...s, [v.id]: t }))} />)}
+      )) : session.voiceQuestions.map((v, i) => <VoiceQuestion key={v.id} index={i} prompt={v.prompt} seconds={v.timeLimitSeconds ?? 120} value={voice[v.id] ?? ""} onChange={(t) => setVoice((s) => ({ ...s, [v.id]: t }))} />)}
       {phase !== "voice" && qs.length === 0 && <p className="text-sm text-muted-foreground">No questions in this part.</p>}
       <Button onClick={next} disabled={busy}>{busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}{isLast ? "Submit round" : "Continue"}</Button>
     </div>
   );
 };
 
-const VoiceQuestion = ({ index, prompt, value, onChange }: { index: number; prompt: string; value: string; onChange: (t: string) => void }) => {
+const VoiceQuestion = ({ index, prompt, seconds, value, onChange }: { index: number; prompt: string; seconds: number; value: string; onChange: (t: string) => void }) => {
+  const [left, setLeft] = useState(seconds);
   // One take only: once recording stops (or a typed answer is locked in) the answer can't be changed.
   const [state, setState] = useState<"idle" | "recording" | "done">(value ? "done" : "idle");
   const [draft, setDraft] = useState("");
@@ -137,10 +138,17 @@ const VoiceQuestion = ({ index, prompt, value, onChange }: { index: number; prom
     rec.current = r; r.start(); setState("recording");
   };
   useEffect(() => () => rec.current?.stop(), []);
+  // Per-question countdown runs only while recording; at 0 the take stops and locks.
+  useEffect(() => {
+    if (state !== "recording") return;
+    const t = setInterval(() => setLeft((l) => { if (l <= 1) { clearInterval(t); rec.current?.stop(); setState("done"); return 0; } return l - 1; }), 1000);
+    return () => clearInterval(t);
+  }, [state]);
+  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   const done = state === "done";
   return (
     <Card><CardHeader className="pb-2"><div className="flex items-center justify-between gap-2"><CardDescription>Interview question {index + 1}</CardDescription>
-      <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{done ? "Response recorded · 1/1 take used" : "Single take · 1 attempt only"}</span></div>
+      <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{done ? "Response recorded · 1/1 take used" : state === "recording" ? `${clock} remaining` : `Single take · ${clock} limit`}</span></div>
       <CardTitle className="text-base font-medium">{prompt}</CardTitle></CardHeader>
       <CardContent className="space-y-2">
         {SR ? (<>

@@ -3,7 +3,7 @@ export type TechFormat = "mcq" | "true_false" | "short_answer" | "coding";
 export type Difficulty = "standard" | "easy" | "medium" | "hard";
 
 export interface TechQuestion { id: string; format: TechFormat; difficulty: Difficulty; prompt: string; options: string[]; answer: string; concept: string; moduleId: string }
-export interface VoiceQuestion { id: string; prompt: string; competency: string; criteria: string }
+export interface VoiceQuestion { id: string; prompt: string; competency: string; criteria: string; timeLimitSeconds: number }
 export interface DiagnosticRound {
   id: string; title: string; kind: DiagnosticKind;
   timeLimitMinutes: number; questionCount: number;
@@ -53,6 +53,7 @@ export function validateRound(r: DiagnosticRound): string[] {
     if (!(r.voiceMinutes >= 5 && r.voiceMinutes <= 60)) e.push("Voice interview length must be between 5 and 60 minutes.");
     if (!r.agentPrompt.trim()) e.push("Add interviewer instructions for the voice interview.");
     if (!r.voiceQuestions.length) e.push("Add at least one voice interview question.");
+    if (r.voiceQuestions.some(q => !((q.timeLimitSeconds ?? 120) >= 15 && (q.timeLimitSeconds ?? 120) <= 900))) e.push("Each voice question timer must be between 15 seconds and 15 minutes.");
   }
   return e;
 }
