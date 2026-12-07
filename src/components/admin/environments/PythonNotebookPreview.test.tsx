@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import PythonNotebookPreview from './PythonNotebookPreview';
+import PythonNotebookPreview, { notebookEditorHeight } from './PythonNotebookPreview';
 
 const runtime = vi.hoisted(() => ({ status: 'ready', error: '', start: vi.fn(), stop: vi.fn(), execute: vi.fn() }));
 vi.mock('@/hooks/useNotebookRuntime', () => ({ useNotebookRuntime: () => runtime }));
@@ -50,6 +50,11 @@ describe('Multi-cell Python notebook', () => {
     expect(screen.getByRole('textbox', { name: 'Python code cell 3' })).toHaveValue('x = 42');
     fireEvent.click(screen.getByRole('button', { name: 'Delete cell 3' }));
     expect(screen.getAllByRole('textbox')).toHaveLength(3);
+  });
+  it('grows a code cell only up to 25 lines before scrolling', () => {
+    expect(notebookEditorHeight('a\nb\nc')).toBe(96);
+    expect(notebookEditorHeight(Array(25).fill('x').join('\n'))).toBe(624);
+    expect(notebookEditorHeight(Array(40).fill('x').join('\n'))).toBe(624);
   });
   it('clears output on restart while preserving edited code', async () => {
     open();

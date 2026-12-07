@@ -15,7 +15,8 @@ const demos = [
 ];
 
 const LINE = 24;
-export const notebookEditorHeight = (code: string) => Math.max(3, Math.min(30, code.split('\n').length)) * LINE + LINE;
+const MAX_CELL_LINES = 25;
+export const notebookEditorHeight = (code: string) => Math.max(3, Math.min(MAX_CELL_LINES, code.split('\n').length)) * LINE + LINE;
 
 function InsertDivider({ after, disabled, onInsert }: { after: number; disabled: boolean; onInsert: (kind: Cell['kind']) => void }) {
   const pill = 'pointer-events-auto h-6 rounded-full bg-background px-2.5 text-xs shadow-sm';
