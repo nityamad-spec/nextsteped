@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Play, RotateCcw, Square, Terminal, SlidersHorizontal, Braces, Server } from 'lucide-react';
+import { Play, RotateCcw, Square, Terminal, SlidersHorizontal, Braces, Server, Maximize2, Minimize2 } from 'lucide-react';
 import type { Tables } from '@/integrations/supabase/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -14,6 +14,7 @@ type PreviewStatus = 'standby' | 'running' | 'stopped';
 
 export default function TemplatePreviewDialog({ template, onClose }: { template: Template; onClose: () => void }) {
   const [status, setStatus] = useState<PreviewStatus>('standby');
+  const [fullscreen, setFullscreen] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const isNotebook = template.slug === 'python-notebook';
   const config = template.integration_config;
@@ -40,8 +41,9 @@ export default function TemplatePreviewDialog({ template, onClose }: { template:
   ];
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="max-w-4xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
-      <DialogHeader className="pr-6 text-left">
+    <DialogContent className={fullscreen ? 'flex h-[100dvh] w-screen max-w-none max-h-none flex-col overflow-y-auto rounded-none p-4 sm:rounded-none sm:p-6' : 'max-w-4xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6'}>
+      <DialogHeader className="relative pr-16 text-left">
+        <Button type="button" variant="ghost" size="icon" className="absolute right-6 -top-1 h-8 w-8" aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={() => setFullscreen(v => !v)}>{fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</Button>
         <DialogTitle className="flex items-center gap-2 min-w-0"><Server className="h-5 w-5 shrink-0 text-primary" /><span className="break-words min-w-0">{template.title} — Preview</span></DialogTitle>
         <DialogDescription>{isNotebook ? 'Local browser session · no provider machines or charges. Closing clears cells and variables. Python runtime downloads on first load.' : 'Placeholder only. No live environment, code execution, or provider charges.'}</DialogDescription>
       </DialogHeader>
@@ -76,7 +78,7 @@ export default function TemplatePreviewDialog({ template, onClose }: { template:
         <TabsContent value="config"><pre className="h-72 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted p-4 font-mono text-xs leading-6">{JSON.stringify(config ?? {}, null, 2)}</pre></TabsContent>
       </Tabs>
       </>}
-      <footer className="flex justify-end border-t pt-4"><Button variant="outline" onClick={onClose}>Close preview</Button></footer>
+      <footer className="mt-auto flex justify-end border-t pt-4"><Button variant="outline" onClick={onClose}>Close preview</Button></footer>
     </DialogContent>
   </Dialog>;
 }
