@@ -72,9 +72,10 @@ export interface MonacoCodeEditorProps {
   readOnly?: boolean;
   ariaLabel: string;
   height?: string | number;
+  lineHeight?: number;
 }
 
-export default function MonacoCodeEditor({ value, onChange, language, readOnly, ariaLabel, height = "100%" }: MonacoCodeEditorProps) {
+export default function MonacoCodeEditor({ value, onChange, language, readOnly, ariaLabel, height = "100%", lineHeight }: MonacoCodeEditorProps) {
   const [theme, setTheme] = useState("vs");
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
 
@@ -134,6 +135,7 @@ export default function MonacoCodeEditor({ value, onChange, language, readOnly, 
         automaticLayout: true,
         scrollBeyondLastLine: false,
         fontSize: 16,
+        ...(lineHeight ? { lineHeight } : {}),
         fontFamily,
         wordBasedSuggestions: "currentDocument",
         padding: { top: 12 },

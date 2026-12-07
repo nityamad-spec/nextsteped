@@ -14,6 +14,20 @@ const demos = [
   '# Reuse the scores from the cell above\nimport statistics\nprint(f"Median: {statistics.median(scores)}")\nprint("Above 80:", [score for score in scores if score > 80])',
 ];
 
+const LINE = 24;
+export const notebookEditorHeight = (code: string) => Math.max(3, Math.min(30, code.split('\n').length)) * LINE + LINE;
+
+function InsertDivider({ after, disabled, onInsert }: { after: number; disabled: boolean; onInsert: (kind: Cell['kind']) => void }) {
+  const pill = 'pointer-events-auto h-6 rounded-full bg-background px-2.5 text-xs shadow-sm';
+  return <div className="group absolute inset-x-0 -top-4 z-10 flex h-4 items-center justify-center opacity-0 transition-opacity hover:opacity-100 focus-within:opacity-100" role="group" aria-label={`Insert after cell ${after}`}>
+    <div className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-primary/40" />
+    <div className="relative flex gap-2">
+      <Button variant="outline" size="sm" className={pill} disabled={disabled} aria-label={`Insert code cell after cell ${after}`} onClick={() => onInsert('code')}><Plus className="mr-1 h-3 w-3" />Code</Button>
+      <Button variant="outline" size="sm" className={pill} disabled={disabled} aria-label={`Insert text cell after cell ${after}`} onClick={() => onInsert('markdown')}><Type className="mr-1 h-3 w-3" />Text</Button>
+    </div>
+  </div>;
+}
+
 export default function PythonNotebookPreview() {
   const runtime = useNotebookRuntime();
   const [cells, setCells] = useState<Cell[]>(() => demos.map((code, id) => ({ id, kind: 'code', code })));
@@ -23,6 +37,7 @@ export default function PythonNotebookPreview() {
   const epoch = useRef(0);
   const busy = runtime.status === 'running' || runtime.status === 'packages' || batch;
   const ready = runtime.status === 'ready' && !batch;
+  const insertAt = (index: number, kind: Cell['kind']) => setCells(previous => [...previous.slice(0, index), { id: nextId.current++, kind, code: '' }, ...previous.slice(index)]);
   const update = (id: number, patch: Partial<Cell>) => setCells(previous => previous.map(cell => cell.id === id ? { ...cell, ...patch } : cell));
   const runCell = async (cell: Cell) => {
     if (cell.kind !== 'code') return true;
@@ -72,7 +87,7 @@ export default function PythonNotebookPreview() {
     </div>
     {runtime.error && <div role="alert" className="break-words rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{runtime.error}<Button variant="outline" size="sm" className="mt-2 block" onClick={reset} disabled={busy}>Retry Python</Button></div>}
     <div className="space-y-4 pt-2">
-        {cells.map((cell, index) => <section key={cell.id} className="min-w-0 overflow-hidden rounded-md border bg-background" aria-label={`Cell ${index + 1}`}>
+        {cells.map((cell, index) => <div key={cell.id} className="relative">{index > 0 && <InsertDivider after={index} disabled={busy} onInsert={kind => insertAt(index, kind)} />}<section className="min-w-0 overflow-hidden rounded-md border bg-background" aria-label={`Cell ${index + 1}`}>
           <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2">
             <div className="flex min-w-0 items-center gap-2">{cell.kind === 'code' ? <span className="font-mono text-xs text-muted-foreground">[{cell.running ? '*' : cell.count ?? ' '}]</span> : <Type className="h-4 w-4 shrink-0 text-muted-foreground" />}<span className="text-sm font-medium">{cell.kind === 'markdown' ? 'Text' : 'Cell'} {index + 1}</span></div>
             <div className="flex items-center gap-0.5">
@@ -82,7 +97,7 @@ export default function PythonNotebookPreview() {
               {cell.kind === 'code' && iconControl(`Run cell ${index + 1}`, cell.running ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Play className="h-4 w-4 text-primary" />, () => void runCell(cell), !ready || !cell.code.trim())}
             </div>
           </div>
-          {cell.kind === 'markdown' ? <NotebookMarkdownCell value={cell.code} onChange={code => update(cell.id, { code })} index={index + 1} readOnly={busy} /> : <MonacoCodeEditor ariaLabel={`Python code cell ${index + 1}`} language="python" value={cell.code} readOnly={busy} onChange={code => update(cell.id, { code })} height={200} />}
+          {cell.kind === 'markdown' ? <NotebookMarkdownCell value={cell.code} onChange={code => update(cell.id, { code })} index={index + 1} readOnly={busy} /> : <MonacoCodeEditor ariaLabel={`Python code cell ${index + 1}`} language="python" value={cell.code} readOnly={busy} onChange={code => update(cell.id, { code })} height={notebookEditorHeight(cell.code)} lineHeight={24} />}
           {cell.output && <div role="log" aria-label={`Output cell ${index + 1}`} className="max-h-60 overflow-auto border-t bg-muted/30 px-4 py-3 font-mono text-sm leading-6">
             {cell.output.stdout && <pre className="whitespace-pre-wrap break-words">{cell.output.stdout}</pre>}
             {cell.output.result && <pre className="whitespace-pre-wrap break-words text-primary">{cell.output.result}</pre>}
@@ -90,10 +105,10 @@ export default function PythonNotebookPreview() {
             {cell.output.error && <pre className="whitespace-pre-wrap break-words text-destructive">{cell.output.error}</pre>}
             {!cell.output.stdout && !cell.output.stderr && !cell.output.result && !cell.output.error && <span className="text-muted-foreground">Completed · no output</span>}
           </div>}
-        </section>)}
+        </section></div>)}
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" className="w-full border-dashed" disabled={busy} onClick={() => setCells(previous => [...previous, { id: nextId.current++, kind: 'code', code: '' }])}><Plus className="mr-2 h-4 w-4" />Add code cell</Button>
-          <Button variant="outline" className="w-full border-dashed" disabled={busy} onClick={() => setCells(previous => [...previous, { id: nextId.current++, kind: 'markdown', code: '' }])}><Type className="mr-2 h-4 w-4" />Add text cell</Button>
+          <Button variant="outline" className="w-full border-dashed" disabled={busy} onClick={() => insertAt(cells.length, 'code')}><Plus className="mr-2 h-4 w-4" />Add code cell</Button>
+          <Button variant="outline" className="w-full border-dashed" disabled={busy} onClick={() => insertAt(cells.length, 'markdown')}><Type className="mr-2 h-4 w-4" />Add text cell</Button>
         </div>
     </div>
   </div>;
