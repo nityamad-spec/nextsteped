@@ -47,7 +47,7 @@ export default function TemplatePreviewDialog({ template, onClose }: { template:
         <DialogTitle className="flex items-center gap-2 min-w-0"><Server className="h-5 w-5 shrink-0 text-primary" /><span className="break-words min-w-0">{template.title} — Preview</span></DialogTitle>
         <DialogDescription className="sr-only">{template.title} environment preview</DialogDescription>
       </DialogHeader>
-      {isNotebook ? <PythonNotebookPreview /> : <>
+      {isNotebook ? (fullscreen ? <div className="w-full md:px-[10%] lg:px-[12%]"><PythonNotebookPreview /></div> : <PythonNotebookPreview />) : <>
       <div className="flex flex-wrap items-center gap-2 border-b pb-4">
         <Badge variant="outline" className="capitalize">{template.category}</Badge>
         <Badge variant="secondary" className="break-all">{provider}</Badge>
