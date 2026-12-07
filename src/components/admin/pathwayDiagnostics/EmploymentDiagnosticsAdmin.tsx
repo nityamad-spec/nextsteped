@@ -31,9 +31,9 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
     queryKey: ["admin-employment-paths"],
     enabled: !fixedPathId,
     queryFn: async () => {
-      const { data, error } = await db.from("learning_paths").select("id,title,learning_path_types!inner(code)").eq("learning_path_types.code", "employment").order("title");
+      const { data, error } = await db.from("learning_paths").select("id,name,type:learning_path_types!learning_paths_type_id_fkey!inner(code)").eq("type.code", "employment").order("name");
       if (error) throw error;
-      return (data ?? []) as { id: string; title: string }[];
+      return ((data ?? []) as { id: string; name: string }[]).map((p) => ({ id: p.id, title: p.name }));
     },
   });
 
