@@ -3,6 +3,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { judgeVerdict, Judge0Error, runOnJudge0 } from "../_shared/judge0.ts";
 import { PathwayError } from "../_shared/pathway-access.ts";
+import { requireStudentSection } from "../_shared/student-navigation-storage.ts";
 import {
   loadPathwayDsaBank,
   loadPathwayDsaProgress,
@@ -52,6 +53,7 @@ Deno.serve(async req => {
     if (action === "submit") {
       if (!questionId || !language || !code) throw new PathwayError(400, "Choose a question, language, and solution before submitting.");
       await requirePathwayDsaStudent(db, client, pathId, auth.user);
+      await requireStudentSection(db, pathId, "daily-dsa");
       const bank = await loadPathwayDsaBank(db.storage, pathId);
       const question = bank.questions.find(item => item.id === questionId && item.published);
       if (!question) throw new PathwayError(404, "This Daily DSA question is not available.");
@@ -112,6 +114,7 @@ Deno.serve(async req => {
     }
 
     await requirePathwayDsaStudent(db, client, pathId, auth.user);
+    await requireStudentSection(db, pathId, "daily-dsa");
     const [saved, progress] = await Promise.all([
       loadPathwayDsaBank(db.storage, pathId),
       loadPathwayDsaProgress(db.storage, pathId, auth.user.id),

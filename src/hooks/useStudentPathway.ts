@@ -5,9 +5,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { rememberedStudentPath, rememberStudentPath } from "@/lib/studentPathwaySelection";
 import type { Json } from "@/integrations/supabase/types";
+import type { StudentPathSection } from "@/lib/studentPathNavigation";
 
 export type StudentPathway = {
   id: string; name: string; description: string; typeName: string; typeCode?: string;
+  studentSections?: StudentPathSection[];
   state: "available" | "under_review" | "diagnostic_required" | "unpublished";
   rounds: { order: number; status: string; unlocked: boolean }[];
   modules: { id: string; title: string; description: string; module_number: number; estimated_hours: number | null }[];
@@ -30,6 +32,6 @@ export function useStudentPathways() {
       const { data, error } = await supabase.functions.invoke("student-pathway-catalog", { body: {} });
       if (error || data?.error) throw error ?? new Error(data.error);
       return (data?.paths ?? []) as StudentPathway[];
-    }, staleTime: 0,
+    }, staleTime: 0, refetchInterval: 15000,
   });
 }

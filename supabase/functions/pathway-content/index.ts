@@ -3,6 +3,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { pathFailure, pathResponse, PathwayError } from "../_shared/pathway-access.ts";
 import { studentCurriculumState } from "../_shared/student-pathway-access.ts";
+import { requireStudentSection } from "../_shared/student-navigation-storage.ts";
 
 const steps = ["job_listings", "capstone_project", "communication"] as const;
 const documentSchema = z.object({
@@ -80,6 +81,7 @@ Deno.serve(async req => {
       if (!auth.user.email || !auth.user.email_confirmed_at) throw new PathwayError(403, "This pathway content is not available for your account.");
       const roster = await db.from("learning_path_roster").select("learning_path_id").eq("learning_path_id", pathId).eq("email", auth.user.email.trim().toLowerCase()).maybeSingle();
       if (roster.error || !roster.data) throw new PathwayError(403, "You are not enrolled in this learning pathway.");
+      await requireStudentSection(db, pathId, step === "job_listings" ? "job-listings" : step === "capstone_project" ? "capstone" : "communication");
       const [diagnosticResult, configuredResult] = await Promise.all([
         client.rpc("student_path_diagnostics"),
         db.from("learning_path_diagnostics").select("id", { count: "exact", head: true }).eq("learning_path_id", pathId),

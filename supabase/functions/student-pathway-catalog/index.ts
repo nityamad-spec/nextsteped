@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { studentCurriculumState } from "../_shared/student-pathway-access.ts";
+import { loadStudentNavigation } from "../_shared/student-navigation-storage.ts";
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -33,6 +34,7 @@ Deno.serve(async req => {
     if (diagnostic.error) throw diagnostic.error;
     const diagnosticPaths = diagnostic.data as { pathId: string; rounds: { order: number; status: string; unlocked: boolean }[] }[];
     const paths = await Promise.all((catalog.data ?? []).map(async path => {
+      const navigation = await loadStudentNavigation(db, path.id);
       const rounds = diagnosticPaths.find(p => p.pathId === path.id)?.rounds ?? [];
       // Check all configured diagnostics, even if the listing RPC does not support this path type.
       const count = await db.from("learning_path_diagnostics").select("id", { count: "exact", head: true }).eq("learning_path_id", path.id);
@@ -40,8 +42,8 @@ Deno.serve(async req => {
       const state = studentCurriculumState(path.status, rounds.length ? rounds : count.count ? [{ order: 1, status: "not_started", unlocked: false }] : []);
       const base = { id: path.id, name: path.name, description: path.description,
         typeName: (path.learning_path_types as unknown as { name: string } | null)?.name ?? "Learning Pathway",
-        typeCode: (path.learning_path_types as unknown as { code: string } | null)?.code, state, rounds };
-      if (state !== "available") return { ...base, modules: [], units: [] };
+        typeCode: (path.learning_path_types as unknown as { code: string } | null)?.code, state, rounds, studentSections: navigation.effective };
+      if (state !== "available" || !navigation.effective.includes("learning-path")) return { ...base, modules: [], units: [] };
       const modules = await db.from("learning_path_modules").select("id,title,description,module_number,estimated_hours")
         .eq("learning_path_id", path.id).eq("status", "published").order("module_number");
       if (modules.error) throw modules.error;

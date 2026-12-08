@@ -26,10 +26,25 @@ const PathwayDiagnostics = () => {
   const selectedPath = searchParams.get("path");
   const [session, setSession] = useState<Session | null>(null);
   const list = useQuery({
-    queryKey: ["student-path-diagnostics"],
-    queryFn: async () => { const { data, error } = await db.rpc("student_path_diagnostics"); if (error) throw error; return data as { pathId: string; pathTitle: string; rounds: Round[] }[]; },
+    queryKey: ["student-path-diagnostics", selectedPath],
+    refetchInterval: 15000,
+    queryFn: async () => {
+      const { data, error } = await db.rpc("student_path_diagnostics");
+      if (error) throw error;
+      const paths = data as { pathId: string; pathTitle: string; rounds: Round[] }[];
+      const checked = await Promise.all(paths.filter(path => !selectedPath || path.pathId === selectedPath).map(async path => {
+        const navigation = await supabase.functions.invoke("pathway-student-navigation", { body: { pathId: path.pathId } });
+        if (navigation.error || navigation.data?.error) throw navigation.error ?? new Error(navigation.data.error);
+        return navigation.data.effective.includes("pathway-diagnostics") ? path : null;
+      }));
+      return checked.filter((path): path is NonNullable<typeof path> => path !== null);
+    },
   });
   const start = async (id: string) => {
+    const path = list.data?.find(item => item.rounds.some(round => round.id === id));
+    if (!path) return;
+    const navigation = await supabase.functions.invoke("pathway-student-navigation", { body: { pathId: path.pathId } });
+    if (navigation.error || !navigation.data?.effective?.includes("pathway-diagnostics")) return toast.error("Diagnostics are not available for this learning pathway.");
     const { data, error } = await db.rpc("start_path_diagnostic", { _diagnostic_id: id });
     if (error) return toast.error(error.message);
     setSession(data);

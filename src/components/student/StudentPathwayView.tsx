@@ -33,21 +33,21 @@ function PathwayContent({ path, view }: { path: StudentPathway; view: "home" | "
   const unitByConcept = Object.fromEntries(path.units.flatMap(unit => unitConceptLabels(unit.concepts).map((_, index) => [`${unit.id}:${index}`, { unit: unit.unit_number, topic: unit.week_name }])));
   return <>
     {view === "home" && <>
-      <section className="space-y-3 border-y py-5">
+      {(path.studentSections?.includes("learning-path") ?? true) && <section className="space-y-3 border-y py-5">
         <h2 className="font-heading text-xl font-semibold">What to do today</h2>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3"><BookOpen className="mt-1 h-5 w-5 shrink-0 text-primary" /><div><p className="font-medium">{path.units.length ? "Explore your modules and units" : "Curriculum not yet available"}</p><p className="mt-1 text-sm text-muted-foreground">{path.units.length ? path.units[0].week_name : "Your professor hasn't published any units yet."}</p></div></div>
           <Button variant="outline" onClick={() => navigate(studentPathUrl("learning-path", path.id))}>View full learning path<ArrowRight className="ml-2 h-4 w-4" /></Button>
         </div>
-      </section>
-      {path.typeCode === "employment" && <PathwayDailyDsaCard pathId={path.id} />}
-      <div className="grid gap-4 md:grid-cols-2">
+      </section>}
+      {path.typeCode === "employment" && (path.studentSections?.includes("daily-dsa") ?? true) && <PathwayDailyDsaCard pathId={path.id} />}
+      {(path.studentSections?.includes("learning-path") ?? true) && <div className="grid gap-4 md:grid-cols-2">
         <Card><CardHeader><CardTitle>Pathway progress</CardTitle><CardDescription>{path.modules.length} modules · {path.units.length} units</CardDescription></CardHeader><CardContent><p className="text-2xl font-bold">—</p><p className="mt-2 text-sm text-muted-foreground">No curriculum progress recorded yet.</p></CardContent></Card>
         <Card><CardHeader><CardTitle>Concept mastery</CardTitle><CardDescription>{concepts.length} concepts</CardDescription></CardHeader><CardContent><p className="text-sm text-muted-foreground">No assessed concept mastery yet.</p><Button variant="link" className="mt-3 h-auto px-0" onClick={() => setMasteryOpen(true)}>View full mastery map<ArrowRight className="ml-1 h-4 w-4" /></Button></CardContent></Card>
-      </div>
+      </div>}
       <ConceptMasteryDialog open={masteryOpen} onOpenChange={setMasteryOpen} concepts={concepts} conceptMastery={{}} courseMastery={null} unitByConcept={unitByConcept} description="Concepts from this learning pathway. No assessed concept mastery has been recorded yet." footer="Diagnostic readiness is separate from curriculum concept mastery." onSelectConcept={id => { const unit = path.units.find(item => id.startsWith(`${item.id}:`)); if (unit) { setOpenUnits([unit.id]); setMasteryOpen(false); } }} />
     </>}
-    <section className="space-y-5">
+    {(path.studentSections?.includes("learning-path") ?? true) && <section className="space-y-5">
       {!path.modules.length && <div className="border-y py-10 text-center"><BookOpen className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><p className="font-medium">Curriculum not yet available</p><p className="mt-1 text-sm text-muted-foreground">Your professor hasn't published any modules yet.</p></div>}
       {path.modules.map(module => <section key={module.id} className="space-y-2">
         <h2 className="break-words font-heading text-xl font-semibold">{module.title}</h2>
@@ -64,7 +64,7 @@ function PathwayContent({ path, view }: { path: StudentPathway; view: "home" | "
         </Accordion>
         {!path.units.some(unit => unit.module_id === module.id) && <p className="py-4 text-sm text-muted-foreground">No published units yet.</p>}
       </section>)}
-    </section>
+    </section>}
   </>;
 }
 

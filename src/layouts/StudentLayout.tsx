@@ -13,6 +13,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useStudentPathId } from "@/hooks/useStudentPathway";
 import { studentPathUrl } from "@/lib/studentPathwaySelection";
 import { Button } from "@/components/ui/button";
+import { useStudentPathNavigation } from "@/hooks/useStudentPathNavigation";
+import { studentPageAllowed } from "@/lib/studentPathNavigation";
 
 const studentNav: { title: string; path: string; icon: typeof Home; sub?: boolean }[] = [
   { title: "Home", path: "/student/home", icon: Home },
@@ -40,6 +42,8 @@ const StudentLayout = () => {
   const [addCourseOpen, setAddCourseOpen] = useState(false);
   const enrolledCourseId = useEnrolledCourseId();
   const pathId = useStudentPathId();
+  const studentNavigation = useStudentPathNavigation(pathId);
+  const allowedSections = studentNavigation.data?.effective ?? [];
   const { suspended: courseSuspended } = useCourseAccess(enrolledCourseId);
   const [courseName, setCourseName] = useState<string | null>(null);
 
@@ -57,10 +61,16 @@ const StudentLayout = () => {
     return () => { cancelled = true; };
   }, [enrolledCourseId, courseSuspended]);
 
-  const nav = pathId ? pathwayNav.map(item => ({ title: item.title, icon: item.icon, sub: item.sub, path: studentPathUrl(item.page, pathId) })) : studentNav;
+  const nav = pathId ? pathwayNav.filter(item => studentPageAllowed(allowedSections, item.page)).map(item => ({ title: item.title, icon: item.icon, sub: item.sub, path: studentPathUrl(item.page, pathId) })) : studentNav;
 
   const unsupportedPathPage = pathId && !["/student/home", "/student/learning-path", "/student/communication", "/student/capstone", "/student/job-listings", "/student/pathway-diagnostics"].includes(location.pathname);
-  const content = unsupportedPathPage
+  const selectedPage = location.pathname.split("/").at(-1) ?? "home";
+  const blockedStudentPage = pathId && !studentPageAllowed(allowedSections, selectedPage);
+  const content = pathId && studentNavigation.isPending
+    ? <p className="p-6 text-muted-foreground">Loading pathway access…</p>
+    : pathId && studentNavigation.isError
+    ? <div role="alert" className="space-y-3 p-6"><p>Could not check pathway access.</p><Button variant="outline" onClick={() => void studentNavigation.refetch()}>Try again</Button></div>
+    : unsupportedPathPage || blockedStudentPage
     ? <div className="space-y-3 p-6"><h1 className="text-xl font-semibold">Not available for this learning pathway</h1><Button variant="outline" onClick={() => navigate(studentPathUrl("home", pathId))}>Go to Dashboard</Button></div>
     : courseSuspended && !pathId
     ? <CourseSuspendedNotice courseName={courseName} />

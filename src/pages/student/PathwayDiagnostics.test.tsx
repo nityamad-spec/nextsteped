@@ -5,7 +5,8 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import PathwayDiagnostics from "./PathwayDiagnostics";
 
 const rpc = vi.hoisted(() => vi.fn());
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc, functions: { invoke } } }));
 vi.mock("@/components/pathway/StudentAcademicProfileGate", () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
@@ -26,7 +27,15 @@ const rounds = [
 ];
 
 describe("pathway diagnostic availability", () => {
-  beforeEach(() => rpc.mockReset());
+  beforeEach(() => { rpc.mockReset(); invoke.mockReset(); invoke.mockResolvedValue({ data: { effective: ["pathway-diagnostics"] }, error: null }); });
+
+  it("withholds diagnostic rounds when the admin disables the student section", async () => {
+    rpc.mockResolvedValue({ data: [{ pathId: "path-1", pathTitle: "Employment", rounds }], error: null });
+    invoke.mockResolvedValue({ data: { effective: [] }, error: null });
+    openPage();
+    await screen.findByRole("button", { name: "Go to Dashboard" });
+    expect(screen.queryByText("Round 2: Behavioral")).not.toBeInTheDocument();
+  });
 
   it("opens the dashboard when no diagnostic rounds are available", async () => {
     rpc.mockResolvedValue({ data: [], error: null });
