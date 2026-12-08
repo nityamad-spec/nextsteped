@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import StudentCourseSwitcher from "./StudentCourseSwitcher";
@@ -11,6 +11,9 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => {
   return q;
 } } }));
 function Location() { const l = useLocation(); return <div data-testid="location">{l.pathname}{l.search}</div>; }
+const originalScrollIntoView = Element.prototype.scrollIntoView;
+beforeAll(() => { Element.prototype.scrollIntoView = vi.fn(); });
+afterAll(() => { Element.prototype.scrollIntoView = originalScrollIntoView; });
 beforeEach(() => { state.pathId = null; state.update.mockReset(); localStorage.clear(); });
 describe("student grouped catalog selection", () => {
   it("chooses a pathway without updating the academic profile or enrollment", async () => {
