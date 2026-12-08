@@ -351,6 +351,13 @@
       "when": 1796699527416,
       "tag": "0049_pathway_enrollment_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796701430829,
+      "tag": "0050_fix_student_path_diagnostic_names",
+      "breakpoints": true
     }
   ]
 }

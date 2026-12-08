@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Repair the student diagnostic listing and add a no-diagnostics card with dashboard navigation; preserve admin round gating and distinguish load failures from empty results. Five tests passed; signed-in listing returned 200 and desktop/mobile dashboard navigation verified without changing live access. Main pathway curriculum approval remains blocked by the missing persisted permission.
+
 - [x] Centralize diagnostic round approval controls in Admin Diagnostics; professor review remains read-only.
 - [ ] Enable curriculum approval and student curriculum gating — blocked by missing persisted curriculum-access permission; database changes prohibited for this request.
 - [x] Pass 33 focused tests and confirm the signed-in student is redirected away from admin approvals; live admin approval flow unverified because the available session is a student. No live access or database changes made.

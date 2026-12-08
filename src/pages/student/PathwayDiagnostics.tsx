@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Lock, CheckCircle2, Mic, MicOff, Loader2, Clock } from "lucide-react";
+import { Lock, CheckCircle2, Mic, MicOff, Loader2, Clock, ArrowRight, ClipboardList } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import StudentAcademicProfileGate from "@/components/pathway/StudentAcademicProfileGate";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 const db = supabase as any;
 type Q = { id: string; format: string; difficulty: string; prompt: string; options: string[] };
@@ -20,6 +20,7 @@ type Session = { attemptId: string; startedAt: string; tier: string | null; titl
 
 const PathwayDiagnostics = () => {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const selectedPath = searchParams.get("path");
   const [session, setSession] = useState<Session | null>(null);
@@ -38,8 +39,21 @@ const PathwayDiagnostics = () => {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <h1 className="text-2xl font-bold">Pathway diagnostics</h1>
-      {list.isLoading ? <Skeleton className="h-32" /> : list.error ? <p className="text-destructive">Could not load your diagnostics.</p>
-        : !paths.length ? <p className="text-muted-foreground">{selectedPath ? "Enrollment confirmed. Your instructor hasn't made diagnostics available for this learning path yet." : "You have no pathway diagnostics yet."}</p>
+      {list.isLoading ? <Skeleton className="h-32" /> : list.error ? (
+        <Card>
+          <CardHeader><CardTitle>Diagnostics temporarily unavailable</CardTitle><CardDescription>We couldn't check your diagnostic availability. Please try again. Your access has not changed.</CardDescription></CardHeader>
+          <CardContent><Button variant="outline" onClick={() => list.refetch()} disabled={list.isFetching}>Try again</Button></CardContent>
+        </Card>
+      ) : !paths.length ? (
+        <Card>
+          <CardHeader>
+            <ClipboardList className="mb-2 h-8 w-8 text-muted-foreground" />
+            <CardTitle>Diagnostic not available</CardTitle>
+            <CardDescription>{selectedPath ? "No diagnostics are currently available for this learning path." : "You have no pathway diagnostics available."}</CardDescription>
+          </CardHeader>
+          <CardContent><Button onClick={() => navigate("/student/home")}>Go to Dashboard<ArrowRight className="ml-2 h-4 w-4" /></Button></CardContent>
+        </Card>
+      )
         : paths.map((p) => (
           <Card key={p.pathId}>
             <CardHeader><CardTitle>{p.pathTitle}</CardTitle></CardHeader>
