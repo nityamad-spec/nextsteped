@@ -2799,6 +2799,7 @@ export type Database = {
           score_breakdown: NonNullable<Json>
           scored_at: string | null
           scoring_version: string | null
+          set_id: string | null
           standard_score: number | null
           started_at: string
           status: string
@@ -2827,6 +2828,7 @@ export type Database = {
           score_breakdown?: NonNullable<Json>
           scored_at?: string | null
           scoring_version?: string | null
+          set_id?: string | null
           standard_score?: number | null
           started_at?: string
           status?: string
@@ -2854,6 +2856,7 @@ export type Database = {
           score_breakdown?: NonNullable<Json>
           scored_at?: string | null
           scoring_version?: string | null
+          set_id?: string | null
           standard_score?: number | null
           started_at?: string
           status?: string
@@ -2879,6 +2882,13 @@ export type Database = {
             referencedRelation: "learning_paths"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "learning_path_diagnostic_attempts_set_id_fkey"
+            columns: ["set_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostic_sets"
+            referencedColumns: ["id"]
+          },
         ]
       }
       learning_path_diagnostic_questions: {
@@ -2897,6 +2907,7 @@ export type Database = {
           module_id: string | null
           options: NonNullable<Json>
           prompt: string
+          set_id: string | null
           sort_order: number
           updated_at: string
         }
@@ -2916,6 +2927,7 @@ export type Database = {
           module_id?: string | null
           options?: NonNullable<Json>
           prompt: string
+          set_id?: string | null
           sort_order?: number
           updated_at?: string
         }
@@ -2934,6 +2946,7 @@ export type Database = {
           module_id?: string | null
           options?: NonNullable<Json>
           prompt?: string
+          set_id?: string | null
           sort_order?: number
           updated_at?: string
         }
@@ -2950,6 +2963,13 @@ export type Database = {
             columns: ["module_id"]
             isOneToOne: false
             referencedRelation: "learning_path_modules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_diagnostic_questions_set_id_fkey"
+            columns: ["set_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostic_sets"
             referencedColumns: ["id"]
           },
         ]
@@ -3018,6 +3038,49 @@ export type Database = {
           },
         ]
       }
+      learning_path_diagnostic_sets: {
+        Row: {
+          created_at: string
+          diagnostic_id: string
+          id: string
+          label: string
+          learning_path_id: string
+          set_number: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          diagnostic_id: string
+          id?: string
+          label?: string
+          learning_path_id: string
+          set_number: number
+        }
+        Update: {
+          created_at?: string
+          diagnostic_id?: string
+          id?: string
+          label?: string
+          learning_path_id?: string
+          set_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_diagnostic_sets_diagnostic_id_fkey"
+            columns: ["diagnostic_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostics"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_diagnostic_sets_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learning_path_diagnostic_voice_questions: {
         Row: {
           competency: string
@@ -3027,6 +3090,7 @@ export type Database = {
           id: string
           learning_path_id: string
           prompt: string
+          set_id: string | null
           sort_order: number
           time_limit_seconds: number
           updated_at: string
@@ -3040,6 +3104,7 @@ export type Database = {
           id?: string
           learning_path_id: string
           prompt: string
+          set_id?: string | null
           sort_order?: number
           time_limit_seconds?: number
           updated_at?: string
@@ -3052,6 +3117,7 @@ export type Database = {
           id?: string
           learning_path_id?: string
           prompt?: string
+          set_id?: string | null
           sort_order?: number
           time_limit_seconds?: number
           updated_at?: string
@@ -3063,6 +3129,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "learning_path_diagnostics"
             referencedColumns: ["id", "learning_path_id"]
+          },
+          {
+            foreignKeyName: "learning_path_diagnostic_voice_questions_set_id_fkey"
+            columns: ["set_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostic_sets"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -3076,6 +3149,7 @@ export type Database = {
           learning_path_id: string
           question_count: number
           round_order: number
+          set_count: number
           time_limit_minutes: number
           title: string
           updated_at: string
@@ -3091,6 +3165,7 @@ export type Database = {
           learning_path_id: string
           question_count?: number
           round_order: number
+          set_count?: number
           time_limit_minutes?: number
           title: string
           updated_at?: string
@@ -3105,6 +3180,7 @@ export type Database = {
           learning_path_id?: string
           question_count?: number
           round_order?: number
+          set_count?: number
           time_limit_minutes?: number
           title?: string
           updated_at?: string
@@ -4997,7 +5073,9 @@ export type Database = {
         }
         Returns: boolean
       }
-      lpd_question_json: { Args: { _d: string; _tier: string }; Returns: Json }
+      lpd_question_json:
+        | { Args: { _d: string; _tier: string }; Returns: Json }
+        | { Args: { _d: string; _set: string; _tier: string }; Returns: Json }
       lpd_save_responses: {
         Args: { _attempt: string; _d: string; _path: string; _responses: Json }
         Returns: undefined
