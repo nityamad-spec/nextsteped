@@ -13,11 +13,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import StudentAcademicProfileGate from "@/components/pathway/StudentAcademicProfileGate";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { studentPathUrl } from "@/lib/studentPathwaySelection";
+import { useAuth } from "@/contexts/AuthContext";
+import { useProctoring, exitFullscreen, fullscreenSupported } from "@/hooks/useProctoring";
+import { PATHWAY_ALLOWED_WARNINGS, isPathwayRoundLocked, lockPathwayRound, shuffleOptions } from "@/lib/pathwayProctoring";
+import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 const db = supabase as any;
 type Q = { id: string; format: string; difficulty: string; prompt: string; options: string[] };
 type Round = { id: string; order: number; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; status: string; unlocked: boolean; score: number | null; technicalScore?: number | null; behavioralScore?: number | null; readiness?: string | null };
-type Session = { attemptId: string; startedAt: string; tier: string | null; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; standard: Q[]; adaptive: Q[]; voiceQuestions: { id: string; prompt: string; competency: string; timeLimitSeconds?: number }[] };
+type Session = { diagnosticId?: string; attemptId: string; startedAt: string; tier: string | null; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; standard: Q[]; adaptive: Q[]; voiceQuestions: { id: string; prompt: string; competency: string; timeLimitSeconds?: number }[] };
 
 const PathwayDiagnostics = () => {
   const qc = useQueryClient();
@@ -25,6 +29,8 @@ const PathwayDiagnostics = () => {
   const [searchParams] = useSearchParams();
   const selectedPath = searchParams.get("path");
   const [session, setSession] = useState<Session | null>(null);
+  const { user } = useAuth();
+  const [, setLockTick] = useState(0);
   const list = useQuery({
     queryKey: ["student-path-diagnostics", selectedPath],
     refetchInterval: 15000,
@@ -45,11 +51,12 @@ const PathwayDiagnostics = () => {
     if (!path) return;
     const navigation = await supabase.functions.invoke("pathway-student-navigation", { body: { pathId: path.pathId } });
     if (navigation.error || !navigation.data?.effective?.includes("pathway-diagnostics")) return toast.error("Diagnostics are not available for this learning pathway.");
+    if (isPathwayRoundLocked(user?.id, id)) return toast.error("This round is locked. Ask your instructor to reopen it.");
     const { data, error } = await db.rpc("start_path_diagnostic", { _diagnostic_id: id });
     if (error) return toast.error(error.message);
-    setSession(data);
+    setSession({ ...data, diagnosticId: id });
   };
-  if (session) return <Runner session={session} onDone={() => { setSession(null); qc.invalidateQueries({ queryKey: ["student-path-diagnostics"] }); }} />;
+  if (session) return <Runner session={session} userId={user?.id ?? null} onLocked={() => { setSession(null); setLockTick(t => t + 1); }} onDone={() => { setSession(null); qc.invalidateQueries({ queryKey: ["student-path-diagnostics"] }); }} />;
   const paths = list.data?.filter((p) => !selectedPath || p.pathId === selectedPath) ?? [];
 
   return (
@@ -87,6 +94,7 @@ const PathwayDiagnostics = () => {
                   </div>}
                   </div>
                   {r.status === "completed" ? <Badge className="gap-1"><CheckCircle2 className="h-3 w-3" />Submitted — under review</Badge>
+                    : isPathwayRoundLocked(user?.id, r.id) ? <Badge variant="destructive" className="gap-1"><Lock className="h-3 w-3" />Locked — ask your instructor to reopen</Badge>
                     : !r.unlocked ? <Badge variant="outline" className="gap-1"><Lock className="h-3 w-3" />{(r as any).access === "revoked" ? "Access suspended" : "Opens after instructor review"}</Badge>
                     : <Button size="sm" onClick={() => start(r.id)}>{r.status === "in_progress" ? "Resume" : "Start"}</Button>}
                 </div>
@@ -99,7 +107,11 @@ const PathwayDiagnostics = () => {
   );
 };
 
-const Runner = ({ session, onDone }: { session: Session; onDone: () => void }) => {
+const Runner = ({ session, userId, onDone, onLocked }: { session: Session; userId: string | null; onDone: () => void; onLocked: () => void }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [started, setStarted] = useState(false);
+  const [warningOpen, setWarningOpen] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [adaptive, setAdaptive] = useState<Q[]>(session.adaptive);
   const [phase, setPhase] = useState<"standard" | "adaptive" | "voice">(session.kind === "behavioral" ? "voice" : session.tier ? "adaptive" : "standard");
@@ -162,6 +174,22 @@ const Runner = ({ session, onDone }: { session: Session; onDone: () => void }) =
     return () => { window.removeEventListener("blur", pause); window.removeEventListener("focus", resume); document.removeEventListener("visibilitychange", visibility); };
   }, []);
 
+  const proctor = useProctoring({
+    enabled: started && !locked,
+    paused: warningOpen || busy,
+    targetRef: containerRef,
+    allowedViolations: PATHWAY_ALLOWED_WARNINGS,
+    onWarn: () => setWarningOpen(true),
+    onVoid: () => {
+      submitted.current = true;
+      if (session.diagnosticId) lockPathwayRound(userId, session.diagnosticId);
+      setLocked(true);
+      void exitFullscreen();
+    },
+  });
+  useEffect(() => () => { void exitFullscreen(); }, []);
+  const begin = async () => { if (fullscreenSupported()) await proctor.enterFullscreen(); setStarted(true); };
+
   const submit = async () => {
     if (submitted.current) return; submitted.current = true; setBusy(true);
     const transcript = session.voiceQuestions.map((v) => ({ id: v.id, prompt: v.prompt, transcript: voice[v.id] ?? "" }));
@@ -171,12 +199,13 @@ const Runner = ({ session, onDone }: { session: Session; onDone: () => void }) =
     if (error) { submitted.current = false; setBusy(false); return toast.error(error.message); }
     const scored = await supabase.functions.invoke("score-pathway-diagnostic", { body: { attemptId: session.attemptId } });
     setBusy(false);
+    void exitFullscreen();
     if (scored.error || scored.data?.error) toast.warning("Round submitted. Scoring is pending instructor review.");
     else toast.success("Round submitted and scored. Your instructor will review it.");
     onDone();
   };
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  useEffect(() => { if (now >= deadline) submit(); }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (started && !locked && now >= deadline) submit(); }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const next = async () => {
     if (phase === "standard") {
@@ -193,8 +222,31 @@ const Runner = ({ session, onDone }: { session: Session; onDone: () => void }) =
   const qs = phase === "standard" ? session.standard : adaptive;
   const isLast = phase === "voice" || (phase === "adaptive" && session.kind !== "combination");
 
+  if (locked) return (
+    <Card className="mx-auto max-w-xl"><CardHeader><Lock className="mb-2 h-8 w-8 text-destructive" /><CardTitle>This round is locked</CardTitle>
+      <CardDescription>You left the assessment window more than once. Your instructor or an administrator has to reopen this round before you can continue.</CardDescription></CardHeader>
+      <CardContent><Button variant="outline" onClick={onLocked}>Back to diagnostics</Button></CardContent></Card>
+  );
+  if (!started) return (
+    <Card className="mx-auto max-w-xl"><CardHeader><CardTitle>{session.title}</CardTitle><CardDescription>Before you begin</CardDescription></CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+          <li>The round opens in fullscreen. Stay in this window until you submit.</li>
+          <li>Leaving fullscreen, switching tabs or switching windows shows a warning. The second time, the round locks and only your instructor can reopen it.</li>
+          <li>Copying, pasting, right-clicking and selecting question text are turned off.</li>
+        </ul>
+        <Button onClick={begin}>Start in fullscreen</Button>
+      </CardContent></Card>
+  );
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div ref={containerRef} className="mx-auto max-w-3xl space-y-4 overflow-y-auto bg-background p-4 select-none [&_textarea]:select-text" onDragStart={(e) => e.preventDefault()}>
+      <AlertDialog open={warningOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Warning: you left the assessment</AlertDialogTitle>
+            <AlertDialogDescription>Switching tabs, windows or leaving fullscreen is not allowed. If it happens again, this round will lock and your instructor will have to reopen it.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogAction onClick={async () => { setWarningOpen(false); if (fullscreenSupported()) await proctor.enterFullscreen(); }}>Return to assessment</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">{session.title}</h1>
         <Badge variant="outline" className="gap-1"><Clock className="h-3 w-3" />{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</Badge>
@@ -206,7 +258,7 @@ const Runner = ({ session, onDone }: { session: Session; onDone: () => void }) =
           <CardContent>
             {q.format === "mcq" || q.format === "true_false" ? (
               <RadioGroup value={answers[q.id] ?? ""} onValueChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))}>
-                {(q.format === "true_false" ? ["True", "False"] : q.options).map((o) => (
+                {(q.format === "true_false" ? ["True", "False"] : shuffleOptions(q.options, `${session.attemptId}:${q.id}`)).map((o) => (
                   <div key={o} className="flex items-center gap-2"><RadioGroupItem value={o} id={q.id + o} /><Label htmlFor={q.id + o}>{o}</Label></div>))}
               </RadioGroup>
             ) : <Textarea rows={q.format === "coding" ? 10 : 4} className={q.format === "coding" ? "font-mono text-sm" : ""} value={answers[q.id] ?? ""}

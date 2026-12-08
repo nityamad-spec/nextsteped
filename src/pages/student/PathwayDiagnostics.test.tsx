@@ -82,17 +82,37 @@ describe("pathway diagnostic availability", () => {
     });
     openPage();
     fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start in fullscreen" }));
     const answer = await screen.findByPlaceholderText("Your answer");
     fireEvent.change(answer, { target: { value: "A named reference" } });
-    for (let i = 0; i < 3; i++) fireEvent.paste(answer, { clipboardData: { getData: () => "first line\nsecond line" } });
-    for (let i = 0; i < 4; i++) { fireEvent.blur(window); fireEvent.focus(window); }
     fireEvent.click(screen.getByRole("button", { name: "Submit round" }));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("submit_path_diagnostic", expect.anything()));
     const call = rpc.mock.calls.find(([name]) => name === "submit_path_diagnostic");
     expect(call?.[1]._responses["question-1"].answer).toBe("A named reference");
     expect(call?.[1]._responses["question-1"].seconds).toEqual(expect.any(Number));
-    expect(call?.[1]._integrity).toEqual({ tabBlurs: 4, largePastes: 3 });
     expect(invoke).toHaveBeenCalledWith("score-pathway-diagnostic", { body: { attemptId: "attempt-1" } });
+  });
+
+  it("warns on the first window switch and locks the round on the second", async () => {
+    const available = [{ id: "round-1", order: 1, title: "Technical", kind: "technical", timeLimitMinutes: 30, voiceMinutes: 0, status: "not_started", unlocked: true, score: null }];
+    rpc.mockImplementation(async (name: string) => {
+      if (name === "student_path_diagnostics") return { data: [{ pathId: "path-1", pathTitle: "Employment", rounds: available }], error: null };
+      if (name === "start_path_diagnostic") return { data: { attemptId: "attempt-lock", startedAt: new Date().toISOString(), tier: null, title: "Round 1", kind: "technical", timeLimitMinutes: 20, voiceMinutes: 0, standard: [{ id: "question-1", format: "short_answer", difficulty: "easy", prompt: "Explain", options: [] }], adaptive: [], voiceQuestions: [] }, error: null };
+      return { data: { submitted: true }, error: null };
+    });
+    openPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start in fullscreen" }));
+    await screen.findByPlaceholderText("Your answer");
+    fireEvent.blur(window);
+    fireEvent.click(await screen.findByRole("button", { name: "Return to assessment" }));
+    const realNow = Date.now;
+    Date.now = () => realNow() + 5000;
+    fireEvent.blur(window);
+    expect(await screen.findByText("This round is locked")).toBeInTheDocument();
+    expect(rpc).not.toHaveBeenCalledWith("submit_path_diagnostic", expect.anything());
+    Date.now = realNow;
+    localStorage.clear();
   });
 
   it("does not display another pathway's rounds when a pathway is selected", async () => {
@@ -123,6 +143,7 @@ describe("pathway diagnostic availability", () => {
 
     openPage();
     fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start in fullscreen" }));
     fireEvent.click(await screen.findByLabelText("def"));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 

@@ -50,3 +50,4 @@
 - See student/AGENTS.md.
 - Diagnostic question sets (0055): set_id on questions/voice/attempts; start picks a random set once; saves without `sets` become Set 1.
 - Bolna: gated sync only; shared pool helper persists count in agent_prompt without schema changes; status RPC only.
+- Pathway diagnostic proctoring is client-only (src/lib/pathwayProctoring.ts): one warning, then a per-student round lock in browser storage; no DB changes were approved, so a durable lock/reopen needs a future table.
