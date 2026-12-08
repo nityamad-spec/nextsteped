@@ -19,6 +19,7 @@ vi.mock("@/components/teacher/PathModuleStructure", () => ({ default: ({ pathId 
 vi.mock("@/components/teacher/PathDraftWorkspace", () => ({ default: ({ pathId, step }: { pathId: string; step: string }) => <div data-testid="draft-workspace" data-path={pathId} data-step={step} /> }));
 vi.mock("@/components/teacher/EmploymentDiagnosticSetup", () => ({ default: ({ pathId }: { pathId: string }) => <div data-testid="employment-diagnostic" data-path={pathId} /> }));
 vi.mock("@/components/teacher/PathLessonPlan", () => ({ default: ({ pathId, editable }: { pathId: string; editable: boolean }) => <div data-testid="lesson-outline" data-path={pathId} data-editable={String(editable)} /> }));
+vi.mock("@/components/teacher/PathDailyDsaSetup", () => ({ default: ({ pathId }: { pathId: string }) => <div data-testid="daily-dsa" data-path={pathId} /> }));
 
 function open(step = "", section = "setup") {
   render(<MemoryRouter initialEntries={[`/teacher/learning-paths/path/${section}${step ? `/${step}` : ""}`]}><Routes><Route path="/teacher/learning-paths/:pathId/:section/*" element={<LearningPathSetup />} /><Route path="/teacher/setup" element={<div data-testid="overview" />} /></Routes></MemoryRouter>);
@@ -79,6 +80,14 @@ describe("professor setup gate", () => {
     open("lesson_plan");
     expect(screen.getByTestId("lesson-outline")).toHaveAttribute("data-editable", "false");
     expect(screen.getByTestId("lesson-outline")).toHaveAttribute("data-path", "path");
+  });
+  it("opens Daily DSA with the existing Lesson Plan grant and selected path", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "employment";
+    state.data.steps.push({ id: "lesson", step_key: "lesson_plan", display_name: "Lesson Plan" }, { id: "daily_dsa", step_key: "daily_dsa", display_name: "Daily DSA" });
+    state.allowed = ["setup", "step:lesson_plan"];
+    open("daily_dsa");
+    expect(screen.getByTestId("daily-dsa")).toHaveAttribute("data-path", "path");
   });
   it("does not open a new Diagnostic step until its saved navigation grant is enabled", () => {
     state.data.paths[0].type_id = "employment";

@@ -25,7 +25,7 @@ export function needsTypeChangeWarning(previous: string | null, next: string) {
   return Boolean(previous && previous !== next);
 }
 
-export function orderedPathSteps(steps: LearningPathStep[], typeId: string | null, typeCode?: string) {
+export function orderedPathSteps(steps: LearningPathStep[], typeId: string | null, typeCode?: string, includeDailyDsa = false) {
   const ordered = steps.filter(step => step.type_id === typeId).sort((a, b) => a.sort_order - b.sort_order || a.step_key.localeCompare(b.step_key));
   if (!typeId || typeCode !== "employment") return ordered;
   const lessonIndex = ordered.findIndex(step => step.step_key === "lesson_plan");
@@ -38,7 +38,11 @@ export function orderedPathSteps(steps: LearningPathStep[], typeId: string | nul
     id: `employment-academic-profile:${typeId}`, type_id: typeId, step_key: "academic_profile", display_name: "Student Academic Profile",
     sort_order: 4, description: "Marks, technical skills and certifications students submit after the diagnostic", scope: "path", is_required: false, created_at: "",
   };
-  const pipeline = ordered.filter(step => step.step_key !== "diagnostic" && step.step_key !== "academic_profile");
-  pipeline.splice(pipeline.findIndex(step => step.step_key === "lesson_plan") + 1, 0, diagnostic, academic);
+  const dailyDsa = {
+    id: `employment-daily-dsa:${typeId}`, type_id: typeId, step_key: "daily_dsa", display_name: "Daily DSA",
+    sort_order: 3, description: "Generate, review and publish sequential coding practice", scope: "path", is_required: false, created_at: "",
+  };
+  const pipeline = ordered.filter(step => step.step_key !== "diagnostic" && step.step_key !== "academic_profile" && step.step_key !== "daily_dsa");
+  pipeline.splice(pipeline.findIndex(step => step.step_key === "lesson_plan") + 1, 0, ...(includeDailyDsa ? [dailyDsa, diagnostic, academic] : [diagnostic, academic]));
   return pipeline.map((step, index) => ({ ...step, sort_order: index + 1 }));
 }

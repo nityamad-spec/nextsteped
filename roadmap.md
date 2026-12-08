@@ -1,5 +1,10 @@
 # Roadmap
 
+- [x] Add an Employment Pathway Setup Daily DSA step using the academic coding generator, with pathway-scoped private question-bank storage and no schema changes; the step follows existing Lesson Plan permissions.
+- [x] Show students the next sequential unsolved published DSA question on the pathway home, with server-side hidden-test grading, per-student solved progress, and streaks stored in private pathway documents rather than academic grading tables.
+- [x] Pass 67 focused checks and a clean preview build; verify the deployed signed-in student read and resolved desktop/mobile empty state without changing live pathway content.
+- [ ] Verify live professor AI generation/save and a populated student solve — blocked by the available session being a student and no live question bank being created for verification.
+
 - [ ] Add module-first Employment student curriculum and separate Communication & Soft Skills, Capstone Project, and Job Listings sidebar tabs.
 - [ ] Add professor module/unit visibility controls in Lesson Plan using existing publication and lock fields; verify student filtering without schema changes.
 - [ ] Replace Employment device-only drafts with permission-gated shared pathway documents for communication, capstone, target role, and individual job listings; render the same saved content for students.

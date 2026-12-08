@@ -7,7 +7,7 @@ import { rememberedStudentPath, rememberStudentPath } from "@/lib/studentPathway
 import type { Json } from "@/integrations/supabase/types";
 
 export type StudentPathway = {
-  id: string; name: string; description: string; typeName: string;
+  id: string; name: string; description: string; typeName: string; typeCode?: string;
   state: "available" | "under_review" | "diagnostic_required" | "unpublished";
   rounds: { order: number; status: string; unlocked: boolean }[];
   modules: { id: string; title: string; description: string; module_number: number; estimated_hours: number | null }[];

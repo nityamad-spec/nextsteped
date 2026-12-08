@@ -42,6 +42,13 @@ describe("admin-configured learning paths", () => {
     expect(orderedPathSteps(definitions, null)).toEqual([]);
     expect(definitions[0].step_key).toBe("thesis_milestones");
   });
+  it("adds professor-only Daily DSA between Lesson Plan and Diagnostic without changing admin definitions", () => {
+    const keys = ["modules_and_units", "lesson_plan", "job_listings"];
+    const definitions = keys.map((key, index) => ({ id: key, type_id: "employment-id", step_key: key, display_name: key, sort_order: index + 1, description: "", scope: "path", is_required: true, created_at: "" } satisfies LearningPathStep));
+    expect(orderedPathSteps(definitions, "employment-id", "employment", true).map(step => step.step_key)).toEqual(["modules_and_units", "lesson_plan", "daily_dsa", "diagnostic", "academic_profile", "job_listings"]);
+    expect(orderedPathSteps(definitions, "employment-id", "employment").some(step => step.step_key === "daily_dsa")).toBe(false);
+    expect(definitions).toHaveLength(3);
+  });
   it("adds Employment Diagnostic as Step 3 after Lesson Plan without altering stored definitions", () => {
     const keys = ["modules_and_units", "lesson_plan", "job_listings", "capstone_project", "communication", "enrollment"];
     const definitions = keys.map((key, index) => ({ id: key, type_id: "employment-id", step_key: key, display_name: key, sort_order: index + 1, description: "", scope: "path", is_required: true, created_at: "" } satisfies LearningPathStep));

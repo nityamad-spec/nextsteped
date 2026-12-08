@@ -9,6 +9,7 @@ import PathLessonPlan from "./PathLessonPlan";
 import PathDraftWorkspace from "./PathDraftWorkspace";
 import PathAcademicProfileSetup from "./PathAcademicProfileSetup";
 import EmploymentDiagnosticSetup from "./EmploymentDiagnosticSetup";
+import PathDailyDsaSetup from "./PathDailyDsaSetup";
 import { draftStepKeys } from "@/lib/pathSetupDrafts";
 
 export default function PathSetupStepPage({ pathId, pathName, step, nextStep, employment = false, canEditUnits = false }: {
@@ -37,6 +38,7 @@ export default function PathSetupStepPage({ pathId, pathName, step, nextStep, em
       {step.step_key === "enrollment" && <PathEnrollmentSettings pathId={pathId} />}
       {employment && step.step_key === "modules_and_units" && <PathModuleStructure pathId={pathId} />}
       {employment && step.step_key === "lesson_plan" && <PathLessonPlan pathId={pathId} editable={canEditUnits} />}
+      {employment && step.step_key === "daily_dsa" && <PathDailyDsaSetup key={pathId} pathId={pathId} onDirtyChange={setDirty} />}
       {employment && step.step_key === "diagnostic" && <EmploymentDiagnosticSetup key={pathId} pathId={pathId} onDirtyChange={setDirty} />}
       {employment && step.step_key === "academic_profile" && <PathAcademicProfileSetup key={pathId} pathId={pathId} onDirtyChange={setDirty} />}
       {employment && draftStep && draftStep !== "diagnostic" && <PathDraftWorkspace key={`${pathId}:${step.step_key}`} pathId={pathId} step={draftStep} onDirtyChange={setDirty} />}

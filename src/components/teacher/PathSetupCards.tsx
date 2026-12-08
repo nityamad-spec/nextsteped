@@ -1,12 +1,12 @@
 import { Link } from "react-router-dom";
-import { Layers, ClipboardList, Brain, Briefcase, MessageSquare, UserPlus, GraduationCap, BookOpen, FlaskConical, ListChecks, Users, CircleDashed, ArrowRight } from "lucide-react";
+import { Layers, ClipboardList, Brain, Briefcase, MessageSquare, UserPlus, GraduationCap, BookOpen, FlaskConical, ListChecks, Users, CircleDashed, ArrowRight, Code2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { LearningPathStep } from "@/lib/learningPaths";
 
 const icons: Record<string, typeof Layers> = {
-  modules_and_units: Layers, lesson_plan: ClipboardList, diagnostic: Brain, academic_profile: GraduationCap,
+  modules_and_units: Layers, lesson_plan: ClipboardList, daily_dsa: Code2, diagnostic: Brain, academic_profile: GraduationCap,
   job_listings: Briefcase, capstone_project: Briefcase, communication: MessageSquare,
   enrollment: UserPlus, exam_mode: GraduationCap, literature_review: BookOpen,
   research_methodology: FlaskConical, thesis_milestones: ListChecks, advisor_settings: Users,

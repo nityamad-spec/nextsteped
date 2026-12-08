@@ -98,12 +98,13 @@ interface CodingTerminalWidgetProps {
    */
   submission?: {
     exerciseId: string;
-    courseId: string;
+    courseId?: string;
+    /** Standalone pathway ID for the private Daily DSA bank; never an academic course ID. */
+    pathId?: string;
     studentId: string;
     testCases: CodingTestCase[];
-    /** "daily" = Daily DSA bank: attempts recorded in daily_dsa_attempts, and a
-     *  passing attempt is what marks the question solved (no progress row). */
-    bank?: "daily" | "weekly" | "practice";
+    /** Pathway Daily DSA uses its own storage and grading route, never academic attempts. */
+    bank?: "daily" | "weekly" | "practice" | "pathway_daily";
     /**
      * Daily-bank mastery context: a first full pass on a concept-tagged
      * question nudges mastery at practice strength. Pass through from the
@@ -234,8 +235,15 @@ export default function CodingTerminalWidget({
     setIsSubmitting(true);
     setTestResults(null);
     try {
-      const { data, error } = await supabase.functions.invoke("submit-coding-solution", {
-        body: {
+      const pathwayDaily = submission.bank === "pathway_daily";
+      const { data, error } = await supabase.functions.invoke(pathwayDaily ? "pathway-daily-dsa" : "submit-coding-solution", {
+        body: pathwayDaily ? {
+          action: "submit",
+          pathId: submission.pathId,
+          questionId: submission.exerciseId,
+          language: languageId,
+          code,
+        } : {
           bank: submission.bank ?? "weekly",
           exerciseId: submission.exerciseId,
           language: languageId,
@@ -277,7 +285,9 @@ export default function CodingTerminalWidget({
         submission.onSolved?.();
         toast({
           title: "Solved!",
-          description: submission.bank === "daily"
+          description: submission.bank === "pathway_daily"
+            ? "All test cases passed — your next unsolved question is ready."
+            : submission.bank === "daily"
             ? "All test cases passed — today's problem is done."
             : submission.bank === "practice"
               ? "All test cases passed."

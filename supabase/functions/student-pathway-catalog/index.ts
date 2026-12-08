@@ -26,7 +26,7 @@ Deno.serve(async req => {
     const ids = [...new Set((roster.data ?? []).map(r => r.learning_path_id))];
     if (!ids.length) return reply({ paths: [] });
     const [catalog, diagnostic] = await Promise.all([
-      db.from("learning_paths").select("id,name,description,status,learning_path_types!learning_paths_type_id_fkey(name)").in("id", ids).order("name"),
+      db.from("learning_paths").select("id,name,description,status,learning_path_types!learning_paths_type_id_fkey(name,code)").in("id", ids).order("name"),
       userClient.rpc("student_path_diagnostics"),
     ]);
     if (catalog.error) throw catalog.error;
@@ -39,7 +39,8 @@ Deno.serve(async req => {
       if (count.error) throw count.error;
       const state = studentCurriculumState(path.status, rounds.length ? rounds : count.count ? [{ order: 1, status: "not_started", unlocked: false }] : []);
       const base = { id: path.id, name: path.name, description: path.description,
-        typeName: (path.learning_path_types as unknown as { name: string } | null)?.name ?? "Learning Pathway", state, rounds };
+        typeName: (path.learning_path_types as unknown as { name: string } | null)?.name ?? "Learning Pathway",
+        typeCode: (path.learning_path_types as unknown as { code: string } | null)?.code, state, rounds };
       if (state !== "available") return { ...base, modules: [], units: [] };
       const modules = await db.from("learning_path_modules").select("id,title,description,module_number,estimated_hours")
         .eq("learning_path_id", path.id).eq("status", "published").order("module_number");
