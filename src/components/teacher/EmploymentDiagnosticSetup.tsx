@@ -56,8 +56,8 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
   const curriculum = usePathCurriculum(pathId);
   const concepts = useMemo(() => [...new Set((curriculum.data?.units ?? []).flatMap(u => unitConceptLabels(u.concepts)))], [curriculum.data]);
   const bolna = useQuery({ queryKey: ["bolna-status"], queryFn: async () => {
-    const { data, error } = await supabase.from("provider_connections").select("status").eq("provider", "bolna").maybeSingle();
-    if (error) return null; return data?.status ?? null;
+    const { data, error } = await supabase.rpc("bolna_connection_status");
+    if (error) return null; return (data as string | null) ?? null;
   }});
   const round = draft.rounds.find(r => r.id === activeId) ?? draft.rounds[0];
   const update = (patch: Partial<DiagnosticRound>) => setDraft(d => ({ ...d, rounds: d.rounds.map(r => r.id === round.id ? { ...r, ...patch } : r) }));

@@ -4974,6 +4974,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      bolna_connection_status: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       bump_cache_version: {
         Args: { _scope: string; _scope_id: string }
         Returns: number
