@@ -1,7 +1,7 @@
 -- Rollback-only end-to-end checks: professors saving Employment Diagnostic and Academic Profile steps.
 DO $tests$
 DECLARE owner_id uuid; collab uuid; outsider uuid; admin_id uuid; emp uuid; acad uuid; p_emp uuid; p_acad uuid; n int; ok boolean;
-  payload jsonb := '[{"title":"Round 1","kind":"technical","timeLimitMinutes":30,"questionCount":1,"voiceMinutes":5,"setCount":2,
+  payload jsonb := '[{"title":"Round 1","kind":"technical","timeLimitMinutes":30,"questionCount":2,"voiceMinutes":5,"setCount":2,
     "sets":[{"questions":[{"format":"mcq","difficulty":"standard","prompt":"Set 1 Q","options":["a","b"],"answer":"a","bloomLevel":3,"difficultyEstimate":0.7,"expectedTimeSeconds":90}]},
             {"questions":[{"format":"mcq","difficulty":"standard","prompt":"Set 2 Q","options":["a","b"],"answer":"b"}]}]}]';
 BEGIN
