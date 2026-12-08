@@ -28,6 +28,8 @@ import { useCourseType } from "@/hooks/useCourseType";
 import { useCodingAccess } from "@/hooks/useCodingAccess";
 import EmploymentPathwayHeader from "@/components/student/employment/EmploymentPathwayHeader";
 import MatchedOpeningsSection from "@/components/student/employment/MatchedOpeningsSection";
+import { useStudentPathId } from "@/hooks/useStudentPathway";
+import StudentPathwayView from "@/components/student/StudentPathwayView";
 
 
 /* Concepts are loaded from the DB for the student's enrolled course.
@@ -68,7 +70,7 @@ const markLearningPathOpened = (courseId: string | null | undefined) => {
 };
 
 
-const StudentHome = () => {
+const AcademicStudentHome = () => {
   const { studentProfile, currentCourse } = useApp();
   const { profileData } = useStudentStatus();
   const enrolledCourseId = useEnrolledCourseId();
@@ -904,4 +906,7 @@ const StudentHome = () => {
   );
 };
 
-export default StudentHome;
+export default function StudentHome() {
+  const pathId = useStudentPathId();
+  return pathId ? <StudentPathwayView key={pathId} pathId={pathId} view="home" /> : <AcademicStudentHome />;
+}

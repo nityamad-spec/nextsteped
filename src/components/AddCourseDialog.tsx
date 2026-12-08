@@ -8,6 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { extractFunctionError } from "@/lib/extractFunctionError";
 import { enrollmentDestination } from "@/lib/enrollmentDestination";
+import { useAuth } from "@/contexts/AuthContext";
+import { rememberStudentPath } from "@/lib/studentPathwaySelection";
 
 type CodeStatus = "idle" | "checking" | "valid" | "invalid";
 
@@ -17,6 +19,7 @@ interface AddCourseDialogProps {
 }
 
 const AddCourseDialog = ({ open, onOpenChange }: AddCourseDialogProps) => {
+  const { user } = useAuth();
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<CodeStatus>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +79,7 @@ const AddCourseDialog = ({ open, onOpenChange }: AddCourseDialogProps) => {
 
       const destination = enrollmentDestination(payload);
       if (payload.type !== "learning_path") localStorage.setItem("enrolledCourseId", payload.course_id);
+      if (user) rememberStudentPath(user.id, payload.type === "learning_path" ? payload.learning_path_id : null);
 
       // Always go through the diagnostic for a freshly added course.
       // (If they were already enrolled and the diagnostic exists, the

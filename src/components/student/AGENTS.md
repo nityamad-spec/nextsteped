@@ -1,0 +1,3 @@
+- Mount standalone student pathway views before academic consumers; selection is URL-driven and user-keyed, never written to academic profile or enrollment IDs.
+- Read pathway catalog/curriculum through the authenticated student-pathway-catalog function; it checks the caller's own roster and withholds unpublished or diagnostic-held curriculum without reusing round grants as curriculum approval.
+- Reuse academic presentation components for pathways but never academic progress, quizzes, chats or grading; unavailable pathway metrics remain unassessed.

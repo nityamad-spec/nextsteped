@@ -23,6 +23,8 @@ import { useUnitReadiness, READINESS_THRESHOLD } from "@/hooks/useUnitReadiness"
 import { useUnitProgress } from "@/hooks/useUnitProgress";
 import { fetchPublishedExercises, type PublishedCodingExercise } from "@/lib/codingExercises";
 import { useWeekVideos } from "@/hooks/useWeekVideos";
+import { useStudentPathId } from "@/hooks/useStudentPathway";
+import StudentPathwayView from "@/components/student/StudentPathwayView";
 
 interface QuizResultRow {
   quiz_day: number | string;
@@ -61,7 +63,7 @@ const ProgressRing = ({ value }: { value: number }) => {
   );
 };
 
-const StudentLearningPath = () => {
+const AcademicStudentLearningPath = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const enrolledCourseId = useEnrolledCourseId();
@@ -656,4 +658,7 @@ const StudentLearningPath = () => {
   );
 };
 
-export default StudentLearningPath;
+export default function StudentLearningPath() {
+  const pathId = useStudentPathId();
+  return pathId ? <StudentPathwayView key={pathId} pathId={pathId} view="curriculum" /> : <AcademicStudentLearningPath />;
+}

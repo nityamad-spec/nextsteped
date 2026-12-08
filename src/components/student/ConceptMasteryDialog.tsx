@@ -19,9 +19,11 @@ interface Props {
   courseMastery: number | null;
   unitByConcept?: Record<string, { unit: number; topic: string }>;
   onSelectConcept?: (conceptId: string) => void;
+  description?: string;
+  footer?: string;
 }
 
-const ConceptMasteryDialog = ({ open, onOpenChange, concepts, conceptMastery, courseMastery, unitByConcept = {}, onSelectConcept }: Props) => {
+const ConceptMasteryDialog = ({ open, onOpenChange, concepts, conceptMastery, courseMastery, unitByConcept = {}, onSelectConcept, description, footer }: Props) => {
   const overallPct = courseMastery !== null ? Math.round(courseMastery * 100) : 0;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -31,7 +33,7 @@ const ConceptMasteryDialog = ({ open, onOpenChange, concepts, conceptMastery, co
             <Brain className="h-4 w-4 text-primary" /> Concept mastery map
           </DialogTitle>
           <DialogDescription>
-            Your mastery per concept — grows as you work with the AI tutor, complete quizzes and exams. Separate from lesson completion.
+            {description ?? "Your mastery per concept — grows as you work with the AI tutor, complete quizzes and exams. Separate from lesson completion."}
           </DialogDescription>
         </DialogHeader>
 
@@ -107,7 +109,7 @@ const ConceptMasteryDialog = ({ open, onOpenChange, concepts, conceptMastery, co
           ))}
         </div>
         <p className="text-xs text-muted-foreground text-center mt-2">
-          The more you engage with the Teaching Assistant, the more accurate your exploration and mastery insights become.
+          {footer ?? "The more you engage with the Teaching Assistant, the more accurate your exploration and mastery insights become."}
         </p>
       </DialogContent>
     </Dialog>

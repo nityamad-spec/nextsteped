@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Home, Route, MessageSquare, MessageSquareHeart, ClipboardCheck } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { NavLink } from "@/components/NavLink";
@@ -10,6 +10,9 @@ import { useEnrolledCourseId } from "@/hooks/useEnrolledCourseId";
 import { useCourseAccess } from "@/hooks/useCourseAccess";
 import CourseSuspendedNotice from "@/components/student/CourseSuspendedNotice";
 import { supabase } from "@/integrations/supabase/client";
+import { useStudentPathId } from "@/hooks/useStudentPathway";
+import { studentPathUrl } from "@/lib/studentPathwaySelection";
+import { Button } from "@/components/ui/button";
 
 const studentNav: { title: string; path: string; icon: typeof Home; sub?: boolean }[] = [
   { title: "Home", path: "/student/home", icon: Home },
@@ -21,10 +24,13 @@ const studentNav: { title: string; path: string; icon: typeof Home; sub?: boolea
 
 
 const StudentLayout = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const { studentProfile } = useApp();
   const isMobile = useIsMobile();
   const [addCourseOpen, setAddCourseOpen] = useState(false);
   const enrolledCourseId = useEnrolledCourseId();
+  const pathId = useStudentPathId();
   const { suspended: courseSuspended } = useCourseAccess(enrolledCourseId);
   const [courseName, setCourseName] = useState<string | null>(null);
 
@@ -42,9 +48,12 @@ const StudentLayout = () => {
     return () => { cancelled = true; };
   }, [enrolledCourseId, courseSuspended]);
 
-  const nav = studentNav;
+  const nav = pathId ? studentNav.filter(item => ["/student/home", "/student/learning-path", "/student/pathway-diagnostics"].includes(item.path)).map(item => ({ ...item, path: studentPathUrl(item.path.slice("/student/".length) as "home" | "learning-path" | "pathway-diagnostics", pathId) })) : studentNav;
 
-  const content = courseSuspended
+  const unsupportedPathPage = pathId && !["/student/home", "/student/learning-path", "/student/pathway-diagnostics"].includes(location.pathname);
+  const content = unsupportedPathPage
+    ? <div className="space-y-3 p-6"><h1 className="text-xl font-semibold">Not available for this learning pathway</h1><Button variant="outline" onClick={() => navigate(studentPathUrl("home", pathId))}>Go to Dashboard</Button></div>
+    : courseSuspended && !pathId
     ? <CourseSuspendedNotice courseName={courseName} />
     : <Outlet />;
 
@@ -85,7 +94,7 @@ const StudentLayout = () => {
 
   return (
     <div className="flex min-h-screen bg-background">
-      <aside className="flex w-60 flex-col border-r bg-sidebar">
+      <aside className="flex w-60 shrink-0 flex-col border-r bg-sidebar">
         <div className="border-b p-4">
           <h1 className="font-heading text-xl font-bold">Next<span className="text-primary">Step</span></h1>
           <p className="mt-0.5 text-xs text-muted-foreground">Student View</p>
@@ -119,7 +128,7 @@ const StudentLayout = () => {
 
       </aside>
 
-      <main className="flex-1 overflow-auto">
+      <main className="min-w-0 flex-1 overflow-auto">
         {content}
 
       </main>

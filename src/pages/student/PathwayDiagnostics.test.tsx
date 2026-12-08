@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import PathwayDiagnostics from "./PathwayDiagnostics";
 
 const rpc = vi.hoisted(() => vi.fn());
@@ -14,9 +14,11 @@ function openPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/student/pathway-diagnostics?path=path-1"]}>
     <Routes><Route path="/student/pathway-diagnostics" element={<PathwayDiagnostics />} />
-      <Route path="/student/home" element={<div data-testid="dashboard" />} /></Routes>
+      <Route path="/student/home" element={<DashboardDestination />} /></Routes>
   </MemoryRouter></QueryClientProvider>);
 }
+
+function DashboardDestination() { const location = useLocation(); return <div data-testid="dashboard">{location.pathname}{location.search}</div>; }
 
 const rounds = [
   { id: "round-1", order: 1, title: "Technical", kind: "technical", timeLimitMinutes: 30, voiceMinutes: 0, status: "completed", unlocked: true, score: 80 },
@@ -31,6 +33,7 @@ describe("pathway diagnostic availability", () => {
     openPage();
     fireEvent.click(await screen.findByRole("button", { name: "Go to Dashboard" }));
     expect(screen.getByTestId("dashboard")).toBeInTheDocument();
+    expect(screen.getByTestId("dashboard")).toHaveTextContent("/student/home?path=path-1");
   });
 
   it("does not offer dashboard bypass while submitted round 1 awaits round 2 approval", async () => {

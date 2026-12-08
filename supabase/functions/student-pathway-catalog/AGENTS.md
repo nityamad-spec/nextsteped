@@ -1,0 +1,2 @@
+- This read-only endpoint derives roster email from verified auth, returns only enrolled pathway metadata and safe published curriculum fields, and never accepts client enrollment identity or exposes roster rows, answer keys, or environment configuration.
+- With configured diagnostics, curriculum remains held because there is no persisted curriculum approval permission; round access is not curriculum approval.

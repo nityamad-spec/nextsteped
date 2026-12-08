@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import StudentAcademicProfileGate from "@/components/pathway/StudentAcademicProfileGate";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { studentPathUrl } from "@/lib/studentPathwaySelection";
 
 const db = supabase as any;
 type Q = { id: string; format: string; difficulty: string; prompt: string; options: string[] };
@@ -51,7 +52,7 @@ const PathwayDiagnostics = () => {
             <CardTitle>Diagnostic not available</CardTitle>
             <CardDescription>{selectedPath ? "No diagnostics are currently available for this learning path." : "You have no pathway diagnostics available."}</CardDescription>
           </CardHeader>
-          <CardContent><Button onClick={() => navigate("/student/home")}>Go to Dashboard<ArrowRight className="ml-2 h-4 w-4" /></Button></CardContent>
+          <CardContent><Button onClick={() => navigate(studentPathUrl("home", selectedPath))}>Go to Dashboard<ArrowRight className="ml-2 h-4 w-4" /></Button></CardContent>
         </Card>
       )
         : paths.map((p) => (

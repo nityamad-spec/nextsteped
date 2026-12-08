@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, ChevronsUpDown, PlusCircle, BookOpen } from "lucide-react";
+import { Check, ChevronsUpDown, PlusCircle, BookOpen, Route } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -10,6 +10,9 @@ import {
   Command, CommandEmpty, CommandGroup, CommandItem, CommandList, CommandSeparator,
 } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { useStudentPathId, useStudentPathways, type StudentPathway } from "@/hooks/useStudentPathway";
+import { rememberStudentPath, studentPathUrl } from "@/lib/studentPathwaySelection";
 
 interface CourseRow {
   id: string;
@@ -27,6 +30,8 @@ interface StudentCourseSwitcherProps {
 const StudentCourseSwitcher = ({ onAddCourse }: StudentCourseSwitcherProps) => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const pathId = useStudentPathId();
+  const pathways = useStudentPathways();
   const [open, setOpen] = useState(false);
   const [courses, setCourses] = useState<CourseRow[]>([]);
   const [activeId, setActiveId] = useState<string | null>(
@@ -62,6 +67,7 @@ const StudentCourseSwitcher = ({ onAddCourse }: StudentCourseSwitcherProps) => {
 
   const switchTo = async (c: CourseRow) => {
     if (!user) return;
+    rememberStudentPath(user.id, null);
     localStorage.setItem("enrolledCourseId", c.id);
     setActiveId(c.id);
     setOpen(false);
@@ -88,37 +94,45 @@ const StudentCourseSwitcher = ({ onAddCourse }: StudentCourseSwitcherProps) => {
   };
 
 
+  const switchToPath = (path: StudentPathway) => {
+    if (!user) return;
+    rememberStudentPath(user.id, path.id);
+    setOpen(false);
+    navigate(studentPathUrl("home", path.id));
+  };
   const active = courses.find(c => c.id === activeId) ?? courses[0];
-  const label = active?.name ?? (loading ? "Loading…" : "No course");
+  const activePath = pathways.data?.find(p => p.id === pathId);
+  const label = pathId ? (activePath?.name ?? (pathways.isLoading ? "Loading pathway…" : "Learning Pathway")) : active?.name ?? (loading ? "Loading…" : "No course");
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <Button
+          variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="flex w-full items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-left text-sm shadow-sm transition-colors hover:bg-muted/50"
+          className="flex h-auto w-full items-center justify-between gap-2 bg-card px-3 py-2 text-left text-sm shadow-sm"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <BookOpen className="h-4 w-4 shrink-0 text-primary" />
+            {pathId ? <Route className="h-4 w-4 shrink-0 text-primary" /> : <BookOpen className="h-4 w-4 shrink-0 text-primary" />}
             <div className="min-w-0">
               <p className="truncate text-xs font-medium text-foreground">{label}</p>
-              {active?.course_code && (
-                <p className="truncate text-[10px] text-muted-foreground">{active.course_code}</p>
+              {(pathId || active?.course_code) && (
+                <p className="truncate text-[10px] text-muted-foreground">{pathId ? activePath?.typeName ?? "Learning Pathway" : active?.course_code}</p>
               )}
             </div>
           </div>
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[260px] p-0" align="start">
         <Command>
           <CommandList>
-            {courses.length === 0 && !loading && (
-              <CommandEmpty>No courses yet.</CommandEmpty>
+            {courses.length === 0 && !pathways.data?.length && !loading && !pathways.isLoading && (
+              <CommandEmpty>No courses or pathways yet.</CommandEmpty>
             )}
             {courses.length > 0 && (
-              <CommandGroup heading="Your courses">
+              <CommandGroup heading="Academic Courses">
                 {courses.map((c) => (
                   <CommandItem
                     key={c.id}
@@ -129,9 +143,10 @@ const StudentCourseSwitcher = ({ onAddCourse }: StudentCourseSwitcherProps) => {
                     <Check
                       className={cn(
                         "h-4 w-4",
-                        c.id === (active?.id ?? null) ? "opacity-100 text-primary" : "opacity-0",
+                        !pathId && c.id === (active?.id ?? null) ? "opacity-100 text-primary" : "opacity-0",
                       )}
                     />
+                    <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm">{c.name}</p>
                       {c.suspended ? (
@@ -147,6 +162,17 @@ const StudentCourseSwitcher = ({ onAddCourse }: StudentCourseSwitcherProps) => {
                 ))}
               </CommandGroup>
             )}
+            {!!pathways.data?.length && <>
+              <CommandSeparator />
+              <CommandGroup heading="Learning Pathways">
+                {pathways.data.map(path => <CommandItem key={path.id} value={`pathway ${path.name}`} onSelect={() => switchToPath(path)} className="gap-2">
+                  <Check className={cn("h-4 w-4 shrink-0", pathId === path.id ? "text-primary opacity-100" : "opacity-0")} />
+                  <Route className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1"><p className="truncate text-sm">{path.name}</p><p className="truncate text-[10px] text-muted-foreground">{path.typeName}</p></div>
+                </CommandItem>)}
+              </CommandGroup>
+            </>}
+            {pathways.isError && <CommandGroup heading="Learning Pathways"><CommandItem onSelect={() => pathways.refetch()}>Pathways unavailable — try again</CommandItem></CommandGroup>}
             <CommandSeparator />
             <CommandGroup>
               <CommandItem

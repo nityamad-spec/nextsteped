@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Add grouped student academic/pathway switching and preserve pathway selection through dashboard navigation without database changes; deployed a read-only, authenticated enrolled-pathway catalog function because direct student roster/curriculum reads are not granted.
+- [x] Show pathway-scoped dashboard and published modules/units with honest progress states; 23 focused tests passed and real signed-in diagnostic → dashboard, grouped menu, reload, mobile layout, unchanged academic selection and zero profile updates verified. Populated curriculum and review holds verified with preview-only examples; live pathway has no published modules.
+- [ ] Correct and rerun the added switcher test — awaiting approval; unstable mock user identity causes an update loop. Other 23 tests passed. Curriculum approval still requires a persisted permission and remains unavailable without database changes.
+
 - [x] Repair the student diagnostic listing and add a no-diagnostics card with dashboard navigation; preserve admin round gating and distinguish load failures from empty results. Five tests passed; signed-in listing returned 200 and desktop/mobile dashboard navigation verified without changing live access. Main pathway curriculum approval remains blocked by the missing persisted permission.
 
 - [x] Centralize diagnostic round approval controls in Admin Diagnostics; professor review remains read-only.

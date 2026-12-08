@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AddCourseDialog from "./AddCourseDialog";
 const state = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke: state.invoke } } }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "student-1" } }) }));
 beforeEach(() => state.invoke.mockReset());
 afterEach(cleanup);
 describe("additional enrollment catalog detection", () => {
