@@ -27,9 +27,9 @@
 - Reuse PathSetupCards for the professor pathway overview and path-scoped setup page; setup renders only the sidebar-selected entity with no course/path tabs or secondary path selector, keeping URL path selection isolated from academic course context and showing availability rather than invented completion status.
 - Use one tagged professor switcher list for course and standalone-path assignments; URLs select paths with user-scoped remembered IDs, never writing path IDs into course context, and path navigation reads only path access rules — this preserves curriculum and permission isolation while switching.
 - Pathway enrollment (dates, self_paced, code, roster_enforcement) lives on learning_paths and saves only through save_learning_path_enrollment RPC; rosters use learning_path_roster gated by can_edit_learning_path_step(...,'enrollment') — keeps pathway enrollment isolated from course rosters and lets permitted collaborators edit without broad learning_paths update rights.
-- RunPod uses one platform key (`RUNPOD_API_KEY` secret) read only by edge functions; the `runpod-handshake` function (admin-only) records status in `provider_connections`. Templates opt in with `integration_config.provider='runpod'` and a secret reference, never the key — keeps credentials server-side.
+- RunPod key (`RUNPOD_API_KEY`) is read only by edge functions; admin-only `runpod-handshake` records status; templates opt in via `integration_config.provider='runpod'` + secret reference.
 - RunPod per-environment settings live in existing configured_environments columns (`resource_specs.runpod`, `config.runpod`, `dockerfile_content`, `container_port`, `idle_shutdown_minutes`) via `src/lib/runpodConfig.ts`, mirrored by the `validate_runpod_environment` trigger; configuration never provisions pods.
-- Bolna uses one platform key (`BOLNA_API_KEY` secret) read only by the admin-only `bolna-handshake` edge function, which records status in `provider_connections`; connection-only for now (no agents/calls/webhook) — keeps credentials server-side until a use is decided.
+- Bolna key (`BOLNA_API_KEY`) is read only by edge functions; admin-only `bolna-handshake` records status in `provider_connections`.
 - Judge0 connection checks use the existing host/key in admin-only `judge0-handshake`, recording status in `provider_connections`; probe languages (and self-hosted authentication), never submit code — preserves grading and attempt allowances.
 - Notebook code cells use the shared Monaco Python editor and Pyodide import detection before execution, with separate bounded package-loading and execution phases; Markdown cells render through ReactMarkdown with GFM and raw HTML disabled, never reaching Python — keeps disposable mixed-cell previews readable and execution isolated.
 - Mastery drilldowns group each student once by mean of assessed concepts; unassessed shown separately — avoids count confusion.
@@ -49,3 +49,4 @@
 
 - See student/AGENTS.md.
 - Diagnostic question sets (0055): set_id on questions/voice/attempts; start picks a random set once; saves without `sets` become Set 1.
+- Bolna agents: only `sync-pathway-bolna-agent` (diagnostic-step check) calls Bolna; ID saved by save_employment_diagnostics.

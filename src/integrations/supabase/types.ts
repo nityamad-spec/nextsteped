@@ -3142,6 +3142,9 @@ export type Database = {
       learning_path_diagnostics: {
         Row: {
           agent_prompt: string
+          bolna_agent_id: string | null
+          bolna_role_title: string
+          bolna_welcome_message: string
           created_at: string
           format_mix: NonNullable<Json>
           id: string
@@ -3158,6 +3161,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           agent_prompt?: string
+          bolna_agent_id?: string | null
+          bolna_role_title?: string
+          bolna_welcome_message?: string
           created_at?: string
           format_mix?: NonNullable<Json>
           id?: string
@@ -3173,6 +3179,9 @@ export type Database = {
         }
         Update: {
           agent_prompt?: string
+          bolna_agent_id?: string | null
+          bolna_role_title?: string
+          bolna_welcome_message?: string
           created_at?: string
           format_mix?: NonNullable<Json>
           id?: string

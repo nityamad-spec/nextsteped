@@ -17,6 +17,7 @@ export async function loadEmploymentDiagnostics(pathId: string): Promise<Employm
       timeLimitMinutes: r.time_limit_minutes, questionCount: r.question_count,
       formatMix: { mcq: 0, true_false: 0, short_answer: 0, coding: 0, ...(r.format_mix as Record<TechFormat, number>) },
       voiceMinutes: r.voice_minutes, agentPrompt: r.agent_prompt,
+      bolnaAgentId: r.bolna_agent_id ?? null, bolnaRoleTitle: r.bolna_role_title ?? "", bolnaWelcomeMessage: r.bolna_welcome_message ?? "",
       questions: (questions.data ?? []).filter(q => q.diagnostic_id === r.id).map(q => ({
         id: q.id, format: q.format as TechFormat, difficulty: q.difficulty as DiagnosticRound["questions"][number]["difficulty"],
         prompt: q.prompt, options: Array.isArray(q.options) ? (q.options as string[]) : [], answer: q.answer, concept: q.concept, moduleId: q.module_id ?? "",

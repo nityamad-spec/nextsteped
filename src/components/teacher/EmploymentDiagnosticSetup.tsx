@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Minus, ListChecks, Trash2, Save, Download, Upload, FileDown, Sparkles, Mic, Code2, ArrowUp, ArrowDown, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { BolnaAgentPanel } from "@/components/teacher/BolnaAgentPanel";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePathCurriculum } from "@/hooks/usePathCurriculum";
 import { unitConceptLabels } from "@/lib/pathCurriculum";
@@ -122,7 +123,7 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
           </RadioGroup></fieldset>
         {validateRound(round).length > 0 && <ul className="list-disc space-y-1 rounded-md bg-muted p-3 pl-7 text-sm text-muted-foreground">{validateRound(round).map(e => <li key={e}>{e}</li>)}</ul>}
         {hasTechnical(round) && <TechnicalSection pathId={pathId} round={round} update={update} concepts={concepts} modules={curriculum.data?.modules ?? []} />}
-        {hasBehavioral(round) && <BehavioralSection round={round} update={update} bolnaStatus={bolna.data} />}
+        {hasBehavioral(round) && <BehavioralSection pathId={pathId} round={round} update={update} bolnaStatus={bolna.data} />}
       </div>}
     </div>
   </section>;
@@ -251,7 +252,7 @@ function TechnicalSection({ pathId, round, update, concepts, modules }: { pathId
   </section>;
 }
 
-function BehavioralSection({ round, update, bolnaStatus }: { round: DiagnosticRound; update: (p: Partial<DiagnosticRound>) => void; bolnaStatus: string | null | undefined }) {
+function BehavioralSection({ pathId, round, update, bolnaStatus }: { pathId: string; round: DiagnosticRound; update: (p: Partial<DiagnosticRound>) => void; bolnaStatus: string | null | undefined }) {
   const connected = bolnaStatus === "connected";
   const setQ = (id: string, patch: Partial<DiagnosticRound["voiceQuestions"][number]>) => update({ voiceQuestions: round.voiceQuestions.map(q => q.id === id ? { ...q, ...patch } : q) });
   return <section className="space-y-4 border-t pt-5">
@@ -262,6 +263,7 @@ function BehavioralSection({ round, update, bolnaStatus }: { round: DiagnosticRo
       <div className="space-y-2"><Label htmlFor="voice-min">Interview length (minutes)</Label><Input id="voice-min" type="number" min={5} max={60} value={round.voiceMinutes} onChange={e => update({ voiceMinutes: Number(e.target.value) || 0 })} /></div>
       <div className="space-y-2"><Label htmlFor="agent-prompt">Interviewer instructions</Label><Textarea id="agent-prompt" rows={3} placeholder="e.g. You are a friendly engineering manager. Ask each question, follow up once for missing STAR details, keep it conversational." value={round.agentPrompt} onChange={e => update({ agentPrompt: e.target.value })} /></div>
     </div>
+    <BolnaAgentPanel pathId={pathId} round={round} update={update} connected={connected} />
     <div className="space-y-2"><div className="flex items-center justify-between"><h4 className="text-sm font-medium">Interview questions · {round.voiceQuestions.length}</h4><Button size="sm" onClick={() => update({ voiceQuestions: [...round.voiceQuestions, { id: crypto.randomUUID(), prompt: "", competency: "", criteria: "", timeLimitSeconds: 120 }] })}><Plus />Add question</Button></div>
       <ol className="space-y-3">{round.voiceQuestions.map((q, i) => <li key={q.id} className="space-y-2 rounded-lg border p-3">
         <div className="flex items-start gap-2"><span className="mt-2 text-sm text-muted-foreground">{i + 1}.</span><Textarea aria-label={`Voice question ${i + 1}`} rows={2} placeholder="Tell me about a time you disagreed with a teammate…" value={q.prompt} onChange={e => setQ(q.id, { prompt: e.target.value })} />

@@ -13,6 +13,7 @@ export interface DiagnosticRound {
   formatMix: Record<TechFormat, number>;
   questions: TechQuestion[];
   voiceMinutes: number; agentPrompt: string; voiceQuestions: VoiceQuestion[];
+  bolnaAgentId: string | null; bolnaRoleTitle: string; bolnaWelcomeMessage: string;
 }
 export interface EmploymentDiagnosticDraft { version: 1; pathId: string; rounds: DiagnosticRound[] }
 
@@ -24,10 +25,13 @@ export const defaultExpectedTime = (format: TechFormat) => ({ true_false: 30, mc
 export const hasTechnical = (r: DiagnosticRound) => r.kind !== "behavioral";
 export const hasBehavioral = (r: DiagnosticRound) => r.kind !== "technical";
 
+export const DEFAULT_WELCOME = "Hello! Thanks for joining today. Shall we begin the interview?";
+
 export function newRound(index: number, kind: DiagnosticKind = "technical"): DiagnosticRound {
   return { id: crypto.randomUUID(), title: `Diagnostic ${index}`, kind, timeLimitMinutes: 45, questionCount: 20,
     formatMix: { mcq: 60, true_false: 20, short_answer: 0, coding: 20 }, questions: [],
-    voiceMinutes: 20, agentPrompt: "", voiceQuestions: [] };
+    voiceMinutes: 20, agentPrompt: "", voiceQuestions: [],
+    bolnaAgentId: null, bolnaRoleTitle: "", bolnaWelcomeMessage: DEFAULT_WELCOME };
 }
 export const emptyDraft = (pathId: string): EmploymentDiagnosticDraft => ({ version: 1, pathId, rounds: [] });
 export const draftKey = (userId: string, pathId: string) => `employment-diagnostics:${userId}:${pathId}`;
@@ -138,6 +142,7 @@ export function readDraft(raw: string | null, pathId: string): EmploymentDiagnos
     version: 1, pathId,
     rounds: parsed.rounds.map((r: DiagnosticRound) => ({
       ...r,
+      bolnaAgentId: r.bolnaAgentId ?? null, bolnaRoleTitle: r.bolnaRoleTitle ?? "", bolnaWelcomeMessage: r.bolnaWelcomeMessage ?? DEFAULT_WELCOME,
       formatMix: { ...r.formatMix, short_answer: r.formatMix.short_answer ?? 0 },
       questions: (r.questions ?? []).map(q => ({
         ...q,
