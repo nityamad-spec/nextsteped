@@ -31,6 +31,8 @@ BEGIN
   -- Rule: set-aware fetch returns only that set's questions
   INSERT INTO public.learning_path_diagnostic_questions(diagnostic_id, learning_path_id, set_id, format, difficulty, prompt, sort_order)
   VALUES (d1, path_id, s1, 'mcq', 'standard', 'set one', 1), (d1, path_id, s2, 'mcq', 'standard', 'set two', 1);
+  INSERT INTO public.learning_path_diagnostic_voice_questions(diagnostic_id, learning_path_id, set_id, prompt, sort_order)
+  VALUES (d1, path_id, s2, 'voice two', 1);
   IF public.lpd_question_json(d1, 'standard', s1)->0->>'prompt' <> 'set one'
      OR jsonb_array_length(public.lpd_question_json(d1, 'standard', s2)) <> 1 THEN
     RAISE EXCEPTION 'Set filter leaked questions';
