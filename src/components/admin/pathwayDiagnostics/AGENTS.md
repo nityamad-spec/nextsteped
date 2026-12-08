@@ -1,0 +1,2 @@
+- Keep professor review embeds read-only and require server-read admin status for approval controls; this centralizes the app workflow without relying on client-stored roles.
+- Never use diagnostic round grants as curriculum approval; curriculum unlocking requires its own persisted permission and must remain unavailable without one.

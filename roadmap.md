@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Centralize diagnostic round approval controls in Admin Diagnostics; professor review remains read-only.
+- [ ] Enable curriculum approval and student curriculum gating — blocked by missing persisted curriculum-access permission; database changes prohibited for this request.
+- [x] Pass 33 focused tests and confirm the signed-in student is redirected away from admin approvals; live admin approval flow unverified because the available session is a student. No live access or database changes made.
+
 - [x] Add publication control to Pathway Enrollment and save status atomically with enrollment settings through a permission-gated RPC overload; existing callers remain compatible.
 - [x] Pass 18 enrollment/publication tests and verify signed-in desktop/mobile controls and unsaved-state reload; live publication save intentionally unverified to avoid changing the user's pathway status.
 

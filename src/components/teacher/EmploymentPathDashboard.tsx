@@ -102,7 +102,7 @@ export default function EmploymentPathDashboard({ pathId, pathName = "Learning p
         </TabsContent>
         <TabsContent value="interviews" className="mt-0 space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"><MetricCard label="Technical readiness" value="—" detail="Awaiting Bolna student evaluations" icon={Code2} /><MetricCard label="Behavioral readiness" value="—" detail="Awaiting Bolna student evaluations" icon={MessageSquare} /><MetricCard label="Evaluated students" value="—" detail="Student interview results unavailable" icon={Users} /></div>
-          <Section title="Diagnostic rounds" description="Review results, then unlock or suspend the next round per student"><EmploymentDiagnosticsAdmin fixedPathId={pathId} /></Section>
+          <Section title="Diagnostic rounds" description="Review student results. Access approvals are managed in Admin Diagnostics."><EmploymentDiagnosticsAdmin fixedPathId={pathId} /></Section>
           <Section title="Technical interviews" description="Problem solving, technical knowledge and implementation"><EmptyState title="No technical evaluations available" description="Readiness scores and feedback are pending student interview results." /></Section>
           <Section title="Behavioral interviews" description="Communication, STAR responses and collaboration"><EmptyState title="No behavioral evaluations available" description="Readiness scores and feedback are pending student interview results." /></Section>
           <Section title="Student performance" description="Technical and behavioral interview outcomes" count={rosterCount} tools={searchControl}>{studentTable(true)}</Section>
