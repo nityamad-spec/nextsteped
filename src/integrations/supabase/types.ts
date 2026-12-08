@@ -2419,6 +2419,136 @@ export type Database = {
           },
         ]
       }
+      learning_path_capstone_projects: {
+        Row: {
+          brief: string
+          created_at: string
+          due_info: string | null
+          id: string
+          is_published: boolean
+          learning_path_id: string
+          requirements: NonNullable<Json>
+          sort_order: number
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          brief?: string
+          created_at?: string
+          due_info?: string | null
+          id?: string
+          is_published?: boolean
+          learning_path_id: string
+          requirements?: NonNullable<Json>
+          sort_order?: number
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          brief?: string
+          created_at?: string
+          due_info?: string | null
+          id?: string
+          is_published?: boolean
+          learning_path_id?: string
+          requirements?: NonNullable<Json>
+          sort_order?: number
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_capstone_projects_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_chat_messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          learning_path_id: string
+          role: string
+          session_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          learning_path_id: string
+          role: string
+          session_id: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          learning_path_id?: string
+          role?: string
+          session_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_chat_messages_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_chat_messages_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_chat_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_chat_sessions: {
+        Row: {
+          created_at: string
+          id: string
+          learning_path_id: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          learning_path_id: string
+          title?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          learning_path_id?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_chat_sessions_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learning_path_collaborators: {
         Row: {
           created_at: string
@@ -2452,6 +2582,136 @@ export type Database = {
             columns: ["teacher_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_communication_documents: {
+        Row: {
+          created_at: string
+          file_name: string
+          id: string
+          learning_path_id: string
+          mime_type: string | null
+          section: string
+          size_bytes: number | null
+          storage_path: string
+          uploaded_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          file_name: string
+          id?: string
+          learning_path_id: string
+          mime_type?: string | null
+          section: string
+          size_bytes?: number | null
+          storage_path: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          file_name?: string
+          id?: string
+          learning_path_id?: string
+          mime_type?: string | null
+          section?: string
+          size_bytes?: number | null
+          storage_path?: string
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_communication_documents_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_communication_settings: {
+        Row: {
+          created_at: string
+          id: string
+          is_published: boolean
+          learning_path_id: string
+          sections: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          learning_path_id: string
+          sections?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          learning_path_id?: string
+          sections?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_communication_settings_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: true
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_concept_mastery: {
+        Row: {
+          concept_id: string
+          id: string
+          last_assessed_at: string | null
+          learning_path_id: string
+          score: number
+          tier: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          concept_id: string
+          id?: string
+          last_assessed_at?: string | null
+          learning_path_id: string
+          score?: number
+          tier?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          concept_id?: string
+          id?: string
+          last_assessed_at?: string | null
+          learning_path_id?: string
+          score?: number
+          tier?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_concept_mastery_concept_id_fkey"
+            columns: ["concept_id"]
+            isOneToOne: false
+            referencedRelation: "concepts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_concept_mastery_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
             referencedColumns: ["id"]
           },
         ]
@@ -2808,6 +3068,157 @@ export type Database = {
           },
         ]
       }
+      learning_path_job_listings: {
+        Row: {
+          apply_url: string | null
+          company: string
+          created_at: string
+          description: string
+          id: string
+          is_published: boolean
+          learning_path_id: string
+          location: string
+          sort_order: number
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          apply_url?: string | null
+          company?: string
+          created_at?: string
+          description?: string
+          id?: string
+          is_published?: boolean
+          learning_path_id: string
+          location?: string
+          sort_order?: number
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          apply_url?: string | null
+          company?: string
+          created_at?: string
+          description?: string
+          id?: string
+          is_published?: boolean
+          learning_path_id?: string
+          location?: string
+          sort_order?: number
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_job_listings_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_mock_attempts: {
+        Row: {
+          created_at: string
+          duration_seconds: number | null
+          id: string
+          learning_path_id: string
+          question_id: string
+          recording_path: string | null
+          review_notes: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          duration_seconds?: number | null
+          id?: string
+          learning_path_id: string
+          question_id: string
+          recording_path?: string | null
+          review_notes?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          duration_seconds?: number | null
+          id?: string
+          learning_path_id?: string
+          question_id?: string
+          recording_path?: string | null
+          review_notes?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_mock_attempts_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_mock_attempts_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_mock_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_mock_questions: {
+        Row: {
+          bolna_agent_id: string | null
+          created_at: string
+          id: string
+          is_published: boolean
+          kind: string
+          learning_path_id: string
+          prompt: string
+          sort_order: number
+          time_limit_seconds: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          bolna_agent_id?: string | null
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          kind: string
+          learning_path_id: string
+          prompt: string
+          sort_order?: number
+          time_limit_seconds?: number
+          updated_at?: string
+        }
+        Update: {
+          bolna_agent_id?: string | null
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          kind?: string
+          learning_path_id?: string
+          prompt?: string
+          sort_order?: number
+          time_limit_seconds?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_mock_questions_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learning_path_modules: {
         Row: {
           created_at: string
@@ -2998,6 +3409,217 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "learning_path_modules"
             referencedColumns: ["learning_path_id", "id"]
+          },
+        ]
+      }
+      learning_path_story_questions: {
+        Row: {
+          created_at: string
+          id: string
+          is_published: boolean
+          learning_path_id: string
+          prompt: string
+          sort_order: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          learning_path_id: string
+          prompt: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          learning_path_id?: string
+          prompt?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_story_questions_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_story_responses: {
+        Row: {
+          constraint_text: string
+          context: string
+          created_at: string
+          decision: string
+          id: string
+          learning_path_id: string
+          outcome: string
+          question_id: string
+          updated_at: string
+          user_id: string
+          would_change: string
+        }
+        ComputedFields: never
+        Insert: {
+          constraint_text?: string
+          context?: string
+          created_at?: string
+          decision?: string
+          id?: string
+          learning_path_id: string
+          outcome?: string
+          question_id: string
+          updated_at?: string
+          user_id: string
+          would_change?: string
+        }
+        Update: {
+          constraint_text?: string
+          context?: string
+          created_at?: string
+          decision?: string
+          id?: string
+          learning_path_id?: string
+          outcome?: string
+          question_id?: string
+          updated_at?: string
+          user_id?: string
+          would_change?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_story_responses_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_story_responses_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_story_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_student_navigation_rules: {
+        Row: {
+          id: string
+          is_enabled: boolean
+          learning_path_id: string
+          section: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          is_enabled?: boolean
+          learning_path_id: string
+          section: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          is_enabled?: boolean
+          learning_path_id?: string
+          section?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_student_navigation_rules_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_student_progress: {
+        Row: {
+          completed_at: string | null
+          id: string
+          learning_path_id: string
+          started_at: string | null
+          status: string
+          unit_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          id?: string
+          learning_path_id: string
+          started_at?: string | null
+          status?: string
+          unit_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          id?: string
+          learning_path_id?: string
+          started_at?: string | null
+          status?: string
+          unit_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_student_progress_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_path_target_roles: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          is_published: boolean
+          learning_path_id: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string
+          id?: string
+          is_published?: boolean
+          learning_path_id: string
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          is_published?: boolean
+          learning_path_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_target_roles_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: true
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -4272,6 +4894,11 @@ export type Database = {
         Returns: boolean
       }
       is_path_roster_student: { Args: { _path_id: string }; Returns: boolean }
+      lp_can_edit: {
+        Args: { _path_id: string; _step: string }
+        Returns: boolean
+      }
+      lp_can_view_staff: { Args: { _path_id: string }; Returns: boolean }
       lpd_is_correct: {
         Args: {
           _q: Omit<
