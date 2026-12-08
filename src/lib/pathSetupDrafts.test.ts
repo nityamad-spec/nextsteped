@@ -13,7 +13,7 @@ describe("pathway setup draft boundaries", () => {
     const draft = readPathDraft(null, "path", "diagnostic");
     draft.questionCount = 12;
     draft.items.push({ id: "question", moduleId: "module", values: { title: "Explain SQL indexes", format: "Short answer", difficulty: "Intermediate", concept: "SQL", answer: "Explain indexed lookup" } });
-    expect(readPathDraft(JSON.stringify(draft), "path", "diagnostic")).toEqual(draft);
+    expect(readPathDraft(JSON.stringify(draft), "path", "diagnostic")).toEqual({ ...draft, targetRole: "" });
     expect(draft).not.toHaveProperty("course_id");
   });
   it("rejects another pathway's exported draft", () => {
