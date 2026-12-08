@@ -3,8 +3,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import StudentCourseSwitcher from "./StudentCourseSwitcher";
 
-const state = vi.hoisted(() => ({ update: vi.fn(), pathId: null as string | null }));
-vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "student-1" } }) }));
+const state = vi.hoisted(() => ({ update: vi.fn(), pathId: null as string | null, user: { id: "student-1" } }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: state.user }) }));
 vi.mock("@/hooks/useStudentPathway", () => ({ useStudentPathId: () => state.pathId, useStudentPathways: () => ({ data: [{ id: "path-1", name: "Test Employment Path", typeName: "Employment Upskilling" }], isLoading: false, isError: false }) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => {
   const q: any = { select: () => q, eq: () => q, order: () => Promise.resolve({ data: [{ courses: { id: "academic-1", name: "Academic Python", course_code: "PY101" }, enrolled_at: "2026-12-01", suspended_at: null }], error: null }), update: state.update };
