@@ -57,7 +57,7 @@ const StudentLayout = () => {
     return () => { cancelled = true; };
   }, [enrolledCourseId, courseSuspended]);
 
-  const nav = pathId ? pathwayNav.map(item => ({ title: item.title, icon: item.icon, path: studentPathUrl(item.page, pathId) })) : studentNav;
+  const nav = pathId ? pathwayNav.map(item => ({ title: item.title, icon: item.icon, sub: item.sub, path: studentPathUrl(item.page, pathId) })) : studentNav;
 
   const unsupportedPathPage = pathId && !["/student/home", "/student/learning-path", "/student/communication", "/student/capstone", "/student/job-listings", "/student/pathway-diagnostics"].includes(location.pathname);
   const content = unsupportedPathPage
