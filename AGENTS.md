@@ -48,4 +48,4 @@
 - Employment academic profile (0047): step after Diagnostic; own-row roster-gated student writes, filled after a completed round; admins review beside results.
 
 - See student/AGENTS.md.
-- Employment diagnostic question sets (0055): questions, voice questions and attempts carry set_id; start_path_diagnostic picks a random usable set once per attempt and every fetch filters by the attempt's set; saves without `sets` become Set 1 — keeps batches from seeing identical sheets while old clients keep working.
+- Diagnostic question sets (0055): set_id on questions/voice/attempts; start picks a random set once; saves without `sets` become Set 1.
