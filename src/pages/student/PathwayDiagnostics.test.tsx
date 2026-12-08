@@ -101,4 +101,47 @@ describe("pathway diagnostic availability", () => {
     await screen.findByRole("button", { name: "Go to Dashboard" });
     expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
   });
+  it("runs an end-to-end attempt: start, standard MCQ, adaptive routing, submit, scoring and refreshed status", async () => {
+    let completed = false;
+    const round = { id: "round-1", order: 1, title: "Technical", kind: "technical", timeLimitMinutes: 30, voiceMinutes: 0, unlocked: true };
+    rpc.mockImplementation(async (name: string) => {
+      if (name === "student_path_diagnostics") return { data: [{ pathId: "path-1", pathTitle: "Employment", rounds: [
+        completed ? { ...round, status: "completed", score: 72, technicalScore: 72 } : { ...round, status: "not_started", score: null },
+      ] }], error: null };
+      if (name === "start_path_diagnostic") return { data: {
+        attemptId: "attempt-e2e", startedAt: new Date().toISOString(), tier: null, title: "Technical", kind: "technical", timeLimitMinutes: 30, voiceMinutes: 0,
+        standard: [{ id: "q-mcq", format: "mcq", difficulty: "standard", prompt: "Which keyword defines a function?", options: ["def", "func"] }],
+        adaptive: [], voiceQuestions: [],
+      }, error: null };
+      if (name === "route_path_diagnostic") return { data: { adaptive: [{ id: "q-short", format: "short_answer", difficulty: "hard", prompt: "Explain recursion", options: [] }] }, error: null };
+      if (name === "submit_path_diagnostic") { completed = true; return { data: { submitted: true }, error: null }; }
+      return { data: null, error: null };
+    });
+    invoke.mockImplementation(async (fn: string) => fn === "score-pathway-diagnostic"
+      ? { data: { compositeScore: 72 }, error: null }
+      : { data: { effective: ["pathway-diagnostics"] }, error: null });
+
+    openPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    fireEvent.click(await screen.findByLabelText("def"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("route_path_diagnostic", expect.anything()));
+    const route = rpc.mock.calls.find(([name]) => name === "route_path_diagnostic");
+    expect(route?.[1]._attempt_id).toBe("attempt-e2e");
+    expect(route?.[1]._responses["q-mcq"].answer).toBe("def");
+
+    fireEvent.change(await screen.findByPlaceholderText("Your answer"), { target: { value: "A function calling itself" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit round" }));
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("score-pathway-diagnostic", { body: { attemptId: "attempt-e2e" } }));
+    const submit = rpc.mock.calls.find(([name]) => name === "submit_path_diagnostic");
+    expect(submit?.[1]._responses["q-mcq"].answer).toBe("def");
+    expect(submit?.[1]._responses["q-short"].answer).toBe("A function calling itself");
+    expect(submit?.[1]._responses["q-short"].seconds).toEqual(expect.any(Number));
+    expect(submit?.[1]._integrity).toEqual({ tabBlurs: 0, largePastes: 0 });
+    expect(rpc.mock.calls.filter(([name]) => name === "submit_path_diagnostic")).toHaveLength(1);
+    expect(await screen.findByText(/Technical 72%/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
+  });
 });
