@@ -4370,16 +4370,28 @@ export type Database = {
         Args: { _path_id: string; _rounds: Json }
         Returns: undefined
       }
-      save_learning_path_enrollment: {
-        Args: {
-          _end: string
-          _enforce: boolean
-          _path_id: string
-          _self_paced: boolean
-          _start: string
-        }
-        Returns: undefined
-      }
+      save_learning_path_enrollment:
+        | {
+            Args: {
+              _end: string
+              _enforce: boolean
+              _path_id: string
+              _self_paced: boolean
+              _start: string
+            }
+            Returns: undefined
+          }
+        | {
+            Args: {
+              _end: string
+              _enforce: boolean
+              _path_id: string
+              _self_paced: boolean
+              _start: string
+              _status: string
+            }
+            Returns: undefined
+          }
       set_learning_path_diagnostic_access: {
         Args: {
           _diagnostic_id: string

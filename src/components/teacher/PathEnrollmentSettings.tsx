@@ -10,9 +10,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
 import { parseRosterEmails, validatePathSchedule } from "@/lib/pathEnrollment";
 
-type Settings = { start_date: string | null; end_date: string | null; self_paced: boolean; enrollment_code: string | null; roster_enforcement: boolean };
+type Settings = { start_date: string | null; end_date: string | null; self_paced: boolean; enrollment_code: string | null; roster_enforcement: boolean; status: string; type_id: string | null };
 
 export default function PathEnrollmentSettings({ pathId }: { pathId: string }) {
   const { user } = useAuth();
@@ -21,7 +22,7 @@ export default function PathEnrollmentSettings({ pathId }: { pathId: string }) {
   const settings = useQuery({
     queryKey: ["path-enrollment", pathId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("learning_paths").select("start_date,end_date,self_paced,enrollment_code,roster_enforcement").eq("id", pathId).single();
+      const { data, error } = await supabase.from("learning_paths").select("start_date,end_date,self_paced,enrollment_code,roster_enforcement,status,type_id").eq("id", pathId).single();
       if (error) throw error;
       return data as Settings;
     },
@@ -42,10 +43,10 @@ export default function PathEnrollmentSettings({ pathId }: { pathId: string }) {
     mutationFn: async () => {
       const problem = validatePathSchedule(s.start_date, s.end_date, s.self_paced);
       if (problem) throw new Error(problem);
-      const { error } = await supabase.rpc("save_learning_path_enrollment", { _path_id: pathId, _start: s.start_date || null, _end: s.end_date || null, _self_paced: s.self_paced, _enforce: s.roster_enforcement });
+      const { error } = await supabase.rpc("save_learning_path_enrollment", { _path_id: pathId, _start: s.start_date || null, _end: s.end_date || null, _self_paced: s.self_paced, _enforce: s.roster_enforcement, _status: s.status });
       if (error) throw error;
     },
-    onSuccess: () => { setDraft({}); qc.invalidateQueries({ queryKey: ["path-enrollment", pathId] }); toast.success("Enrollment settings saved."); },
+    onSuccess: () => { setDraft({}); qc.invalidateQueries({ queryKey: ["path-enrollment", pathId] }); qc.invalidateQueries({ queryKey: ["learning-paths"] }); toast.success("Pathway status and enrollment settings saved."); },
     onError: (e: Error) => toast.error(e.message),
   });
   const add = useMutation({
@@ -71,6 +72,12 @@ export default function PathEnrollmentSettings({ pathId }: { pathId: string }) {
   if (settings.error) return <p role="alert" className="py-6">Could not load enrollment settings.</p>;
 
   return <div className="space-y-6 py-6">
+    <section className="space-y-4 border-b pb-6" aria-labelledby="path-status-title">
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="path-status-title" className="text-lg font-semibold">Pathway Status</h2><Badge variant={settings.data?.status === "published" ? "default" : "secondary"}>{settings.data?.status === "published" ? "Published" : "Draft"}</Badge></div>
+      <div className="flex items-center gap-3"><Switch id="publish-pathway" checked={s.status === "published"} disabled={!s.type_id || save.isPending} onCheckedChange={v => setDraft(d => ({ ...d, status: v ? "published" : "draft" }))} /><Label htmlFor="publish-pathway">Publish Pathway</Label></div>
+      {!s.type_id && <p className="text-sm text-muted-foreground">An admin must assign a pathway type before publication.</p>}
+      {draft.status !== undefined && draft.status !== settings.data?.status && <p className="text-sm text-muted-foreground">Unsaved status: {s.status === "published" ? "Published" : "Draft"}</p>}
+    </section>
     <Card><CardHeader><CardTitle>Schedule</CardTitle><CardDescription>Set the pathway dates, or let learners go at their own pace.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-center gap-3"><Switch id="self-paced" checked={s.self_paced} onCheckedChange={v => setDraft(d => ({ ...d, self_paced: v }))} /><Label htmlFor="self-paced">Self-paced / rolling enrollment</Label></div>

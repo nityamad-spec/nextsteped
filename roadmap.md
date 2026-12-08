@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Add publication control to Pathway Enrollment and save status atomically with enrollment settings through a permission-gated RPC overload; existing callers remain compatible.
+- [x] Pass 18 enrollment/publication tests and verify signed-in desktop/mobile controls and unsaved-state reload; live publication save intentionally unverified to avoid changing the user's pathway status.
+
 - [x] Detect academic/pathway enrollment codes, dynamically label the student dialog, and open pathway diagnostics without schema changes.
 - [x] Enforce pathway publication/schedule and optional roster restriction; 13 tests passed and live test-student detection, open enrollment, restricted rejection and repeat enrollment verified. Populated diagnostics unverified: existing diagnostic guard rejects saving rounds; no schema changes made.
 
