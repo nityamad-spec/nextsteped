@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Add single-agent behavioral question-pool count controls and shared sampling prompts without database changes; 32 tests pass, function deployed, signed-in desktop/mobile controls and simulated sync verified without live writes. Live call sampling remains unverified and model-directed, not guaranteed random assignment.
+
 - [x] Add Employment-only diagnostic question calibration, active-time/integrity capture, weighted technical and structured voice scoring, and persisted score breakdowns.
 - [x] Add admin composite ranking, advisory flags, low-technical filtering, detailed score review, and scoring retry without automatic disqualification.
 - [x] Apply migration 0054; deploy generation/scoring functions; pass 69 focused checks and all 659 executed full-suite tests, with clean typecheck/build and anonymous-request rejection. Two unrelated test files cannot load because document.queryCommandSupported is missing.

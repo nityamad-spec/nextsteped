@@ -49,4 +49,4 @@
 
 - See student/AGENTS.md.
 - Diagnostic question sets (0055): set_id on questions/voice/attempts; start picks a random set once; saves without `sets` become Set 1.
-- Bolna agents: only `sync-pathway-bolna-agent` (diagnostic-step check) calls Bolna; ID via save_employment_diagnostics; teachers read status via bolna_connection_status().
+- Bolna: gated sync only; shared pool helper persists count in agent_prompt without schema changes; status RPC only.

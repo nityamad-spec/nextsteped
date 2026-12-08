@@ -1,6 +1,7 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
+import { buildBolnaSystemPrompt } from '../_shared/bolna-question-pool.ts';
 
 const BASE = 'https://api.bolna.ai';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -13,14 +14,9 @@ const Body = z.object({
   agentPrompt: z.string().trim().min(1).max(8000),
   questions: z.array(z.object({ prompt: z.string().trim().min(1).max(2000), competency: z.string().max(200).optional() })).min(1).max(50),
   existingAgentId: z.string().trim().max(100).regex(/^[A-Za-z0-9_-]*$/).optional().nullable(),
+  poolSampleCount: z.number().int().min(1).max(50).optional(),
 });
 type Input = z.infer<typeof Body>;
-
-function systemPrompt(d: Input) {
-  const role = d.roleTitle || 'this role';
-  const list = d.questions.map((q, i) => `${i + 1}. ${q.prompt}`).join('\n');
-  return `You are an AI interviewer for the role of ${role}. Conduct a professional, friendly voice interview. Ask one question at a time, listen carefully, and ask brief follow-ups when useful. Keep your spoken responses concise.\n\n${d.agentPrompt}\n\nCover these questions during the interview, naturally and in order:\n${list}`;
-}
 
 function payload(d: Input) {
   return {
@@ -38,7 +34,7 @@ function payload(d: Input) {
         toolchain: { execution: 'parallel', pipelines: [['transcriber', 'llm', 'synthesizer']] },
       }],
     },
-    agent_prompts: { task_1: { system_prompt: systemPrompt(d) } },
+    agent_prompts: { task_1: { system_prompt: buildBolnaSystemPrompt(d) } },
   };
 }
 
@@ -47,7 +43,10 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   const auth = req.headers.get('Authorization') ?? '';
   if (!auth.startsWith('Bearer ')) return json({ error: 'Sign in required' }, 401);
-  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
+  const url = Deno.env.get('SUPABASE_URL');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  if (!url || !anonKey) return json({ error: 'Interview service configuration unavailable.' }, 503);
+  const db = createClient(url, anonKey, { global: { headers: { Authorization: auth } } });
   const { data: claims, error: authErr } = await db.auth.getClaims(auth.slice(7));
   if (authErr || !claims?.claims) return json({ error: 'Sign in required' }, 401);
 
@@ -55,6 +54,7 @@ Deno.serve(async (req) => {
   const parsed = Body.safeParse(raw);
   if (!parsed.success) return json({ error: 'Invalid request', fields: parsed.error.flatten().fieldErrors }, 400);
   const d = parsed.data;
+  try { buildBolnaSystemPrompt(d); } catch (e) { return json({ error: (e as Error).message }, 400); }
 
   const [{ data: isAdmin }, { data: canEdit }] = await Promise.all([
     db.rpc('is_admin', { _user_id: claims.claims.sub }),
