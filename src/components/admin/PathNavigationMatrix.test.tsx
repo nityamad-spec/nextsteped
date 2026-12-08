@@ -9,7 +9,7 @@ describe("admin student access controls", () => {
     const onChange = vi.fn(), onStudentChange = vi.fn();
     render(<PathNavigationMatrix rules={defaultPathRules(["job_listings"])} steps={[{ step_key: "job_listings", display_name: "Target Role & Job Listings" }]} saving={false} onChange={onChange} onSave={vi.fn()} studentAllowed={defaultStudentSections()} onStudentChange={onStudentChange} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Target Role & Job Listings: Student" }));
-    expect(onStudentChange).toHaveBeenCalledWith(["learning-path", "daily-dsa", "pathway-diagnostics", "capstone", "communication"]);
+    expect(onStudentChange).toHaveBeenCalledWith(["learning-path", "pathway-diagnostics", "capstone", "communication"]);
     expect(onChange).not.toHaveBeenCalled();
   });
   it("does not permit student enablement when the path section is off", () => {

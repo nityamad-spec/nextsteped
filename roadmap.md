@@ -8,7 +8,7 @@
 - [x] Apply the approved file-text mock correction, isolate backend tests from browser compilation, and rerun storage permission checks; all 41 checks pass and preview build is clean.
 - [ ] Verify live student section revocation and admin save/read-back — blocked by read-only live verification; simulated save/reload passes and no live settings were changed.
 
-- [x] Add an Employment Pathway Setup Daily DSA step using the academic coding generator, with pathway-scoped private question-bank storage and no schema changes; the step follows existing Lesson Plan permissions.
+- [x] Removed (Dec 2026): Employment Pathway Daily DSA step. Was: Add an Employment Pathway Setup Daily DSA step using the academic coding generator, with pathway-scoped private question-bank storage and no schema changes; the step follows existing Lesson Plan permissions.
 - [x] Show students the next sequential unsolved published DSA question on the pathway home, with server-side hidden-test grading, per-student solved progress, and streaks stored in private pathway documents rather than academic grading tables.
 - [x] Pass 67 focused checks and a clean preview build; verify the deployed signed-in student read and resolved desktop/mobile empty state without changing live pathway content.
 - [ ] Verify live professor AI generation/save and a populated student solve — blocked by the available session being a student and no live question bank being created for verification.

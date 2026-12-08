@@ -13,7 +13,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import ConceptMasteryDialog from "@/components/student/ConceptMasteryDialog";
 import StudentAcademicProfileGate from "@/components/pathway/StudentAcademicProfileGate";
 import StudentPathwayResources, { pathwayResourceTitle } from "@/components/student/StudentPathwayResources";
-import PathwayDailyDsaCard from "@/components/student/PathwayDailyDsaCard";
 
 export type StudentPathwayPage = "home" | "curriculum" | SharedPathwayStep;
 
@@ -40,7 +39,6 @@ function PathwayContent({ path, view }: { path: StudentPathway; view: "home" | "
           <Button variant="outline" onClick={() => navigate(studentPathUrl("learning-path", path.id))}>View full learning path<ArrowRight className="ml-2 h-4 w-4" /></Button>
         </div>
       </section>}
-      {path.typeCode === "employment" && (path.studentSections?.includes("daily-dsa") ?? true) && <PathwayDailyDsaCard pathId={path.id} />}
       {(path.studentSections?.includes("learning-path") ?? true) && <div className="grid gap-4 md:grid-cols-2">
         <Card><CardHeader><CardTitle>Pathway progress</CardTitle><CardDescription>{path.modules.length} modules · {path.units.length} units</CardDescription></CardHeader><CardContent><p className="text-2xl font-bold">—</p><p className="mt-2 text-sm text-muted-foreground">No curriculum progress recorded yet.</p></CardContent></Card>
         <Card><CardHeader><CardTitle>Concept mastery</CardTitle><CardDescription>{concepts.length} concepts</CardDescription></CardHeader><CardContent><p className="text-sm text-muted-foreground">No assessed concept mastery yet.</p><Button variant="link" className="mt-3 h-auto px-0" onClick={() => setMasteryOpen(true)}>View full mastery map<ArrowRight className="ml-1 h-4 w-4" /></Button></CardContent></Card>

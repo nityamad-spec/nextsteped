@@ -18,9 +18,7 @@ export default function LearningPathSetup({ sectionOverride }: { sectionOverride
   const { path, steps, allowed, role } = access;
   const query = access.paths;
   const type = query.data?.types.find(item => item.id === path?.type_id);
-  // Daily DSA is a runtime setup screen backed by Lesson Plan permissions; it
-  // does not introduce a new database step or navigation grant.
-  const visibleSteps = steps.filter(step => canUsePathStep(allowed, step.step_key === "daily_dsa" ? "lesson_plan" : step.step_key));
+  const visibleSteps = steps.filter(step => canUsePathStep(allowed, step.step_key));
   const currentStep = visibleSteps.find(step => step.step_key === childStep);
   const permitted = allowed.includes(section) && (!childStep || (section === "setup" && Boolean(currentStep)));
   if (section !== "setup") {

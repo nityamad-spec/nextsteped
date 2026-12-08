@@ -12,9 +12,9 @@ describe("stored pathway student access", () => {
     expect((await loadStudentNavigation(client(null), "path-1")).effective).toContain("job-listings");
   });
   it("denies student content when its saved section is off", async () => {
-    const db = client({ version: 1, pathId: "path-1", allowed: ["daily-dsa"] });
+    const db = client({ version: 1, pathId: "path-1", allowed: ["capstone"] });
     await expect(requireStudentSection(db, "path-1", "job-listings")).rejects.toMatchObject({ status: 403 });
-    await expect(requireStudentSection(db, "path-1", "daily-dsa")).resolves.toBeUndefined();
+    await expect(requireStudentSection(db, "path-1", "capstone")).resolves.toBeUndefined();
   });
   it("fails closed on storage failures rather than granting default access", async () => {
     await expect(loadStudentNavigation(client(null, null, "Service unavailable"), "path-1")).rejects.toMatchObject({ status: 503 });

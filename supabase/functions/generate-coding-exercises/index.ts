@@ -40,12 +40,6 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { loggedGatewayFetch } from "../_shared/ai-log.ts";
 import { starterFor, SOLUTION_STRUCTURE_RULE } from "../_shared/starterTemplate.ts";
-import {
-  loadPathwayDsaBank,
-  PATHWAY_DSA_RUNNABLE_LANGUAGES,
-  requireEmploymentPath,
-  type PathwayDsaQuestion,
-} from "../_shared/pathway-daily-dsa.ts";
 
 const FUNCTION_NAME = "generate-coding-exercises";
 const MODEL = "openai/gpt-5.6-sol";
@@ -470,103 +464,6 @@ function withTheme(prompts: { system: string; user: string }, theme: string | un
   return { system: prompts.system, user };
 }
 
-async function runPathwayGeneration(opts: {
-  pathId: string;
-  count: number;
-  language: Language;
-  hint: string | null;
-  lovableKey: string;
-  userId: string;
-  userClient: any;
-  admin: any;
-}): Promise<{ status: number; payload: unknown }> {
-  const { pathId, count, language, hint, lovableKey, userId, userClient, admin } = opts;
-  const editable = await userClient.rpc("can_edit_learning_path_step", { _path_id: pathId, _step: "lesson_plan" });
-  if (editable.error || editable.data !== true) return { status: 403, payload: { error: "Lesson Plan editing permission is required to generate Daily DSA questions." } };
-  const path = await requireEmploymentPath(admin, pathId);
-  const weeks = await admin.from("lesson_plan_weeks").select("week_name,overview,concepts").eq("learning_path_id", pathId).is("course_id", null).order("unit_number");
-  if (weeks.error) return { status: 500, payload: { error: "Could not load pathway concepts." } };
-  const conceptNames = [...new Set((weeks.data ?? []).flatMap((week: any) => Array.isArray(week.concepts) ? week.concepts.map((concept: any) => asStr(concept?.name ?? concept)).filter(Boolean) : []))];
-  if (!conceptNames.length) return { status: 400, payload: { error: "Add concepts to the pathway lesson plan before generating Daily DSA questions." } };
-
-  const bank = await loadPathwayDsaBank(admin.storage, pathId);
-  const existing = bank.questions;
-  const avoidTitles = existing.map(question => question.title).filter(Boolean);
-  const nextPosition = existing.reduce((max, question) => Math.max(max, question.position), -1) + 1;
-  const prompts = buildPrompts({
-    courseName: String(path.name ?? "Employment pathway"),
-    courseObjectives: [],
-    weekNumber: 1,
-    weekName: "Daily DSA interview practice",
-    overview: `${asStr(path.description)}\nCreate sequential technical-interview practice for this Employment Upskilling pathway.`,
-    conceptNames,
-    language,
-    avoidTitles,
-    hint,
-  });
-  const logMeta = { teacher_id: userId, course_id: null, week: 0 };
-  const themes = await planThemes(lovableKey, prompts, count, logMeta);
-  const results = await Promise.allSettled(Array.from({ length: count }, (_, index) =>
-    generateOne(lovableKey, withTheme(prompts, themes[index], themes.filter((_, other) => other !== index)), logMeta)));
-  const quotaError = results.find(result => result.status === "rejected" && (result.reason as any)?.httpStatus) as PromiseRejectedResult | undefined;
-  const seen: Fingerprint[] = existing.map(question => fingerprint(question.title, question.problem_statement));
-  const exercises: GeneratedExercise[] = [];
-  let skippedDuplicates = 0;
-  for (let index = 0; index < results.length; index++) {
-    const result = results[index];
-    if (result.status !== "fulfilled" || !result.value) continue;
-    let exercise: GeneratedExercise | null = result.value;
-    let print = fingerprint(exercise.title, exercise.problem_statement);
-    if (isDuplicate(print, seen)) {
-      const taken = [...avoidTitles, ...exercises.map(item => item.title)];
-      try {
-        exercise = await generateOne(lovableKey, withTheme(prompts, undefined, themes.filter((_, other) => other !== index),
-          `YOUR PREVIOUS DRAFT DUPLICATED ANOTHER EXERCISE. Choose a completely different scenario and task from: ${taken.join(" | ")}`), logMeta);
-      } catch { exercise = null; }
-      print = exercise ? fingerprint(exercise.title, exercise.problem_statement) : print;
-      if (!exercise || isDuplicate(print, seen)) { skippedDuplicates++; continue; }
-    }
-    seen.push(print);
-    exercises.push(exercise);
-  }
-  if (!exercises.length && quotaError) {
-    const error = quotaError.reason as any;
-    return { status: error.httpStatus, payload: { error: error.message } };
-  }
-  if (!exercises.length) return { status: skippedDuplicates ? 409 : 502, payload: { error: skippedDuplicates ? "Every generated question duplicated the existing bank. Add guidance and try again." : "The AI could not produce a valid question. Try again or reduce the quantity." } };
-
-  const generated: PathwayDsaQuestion[] = exercises.map((exercise, index) => ({
-    id: crypto.randomUUID(),
-    week_number: 1,
-    position: nextPosition + index,
-    title: exercise.title,
-    problem_statement: exercise.problem_statement,
-    language,
-    input_spec: exercise.input_spec,
-    output_spec: exercise.output_spec,
-    constraints: exercise.constraints,
-    examples: exercise.examples,
-    starter_code: starterFor(language),
-    primary_language: language,
-    standard_test_cases: exercise.standard_test_cases,
-    reference_solution: exercise.reference_solution,
-    hidden_test_cases: exercise.hidden_test_cases,
-    bloom_level: exercise.bloom_level,
-    bloom_justification: exercise.bloom_justification,
-    published: false,
-    published_at: null,
-    reviewed_at: null,
-  }));
-  return { status: 200, payload: {
-    generated: generated.length,
-    requested: count,
-    skipped_duplicates: skippedDuplicates,
-    total_for_pathway: existing.length + generated.length,
-    language,
-    exercises: generated,
-  } };
-}
-
 async function run(req: Request): Promise<{ status: number; payload: unknown }> {
   const lovableKey = Deno.env.get("LOVABLE_API_KEY");
   if (!lovableKey) throw new Error("LOVABLE_API_KEY not configured");
@@ -592,14 +489,13 @@ async function run(req: Request): Promise<{ status: number; payload: unknown }> 
   // ─── Input validation ───
   const body = await req.json().catch(() => null);
   const courseId = typeof body?.course_id === "string" ? body.course_id : null;
-  const pathId = typeof body?.path_id === "string" ? body.path_id : null;
   const weekNumber = Number(body?.week_number);
   const count = Number(body?.count ?? 1);
   const languageRaw = asStr(body?.language).toLowerCase() || "python";
   const hint = asStr(body?.hint) || null;
 
-  if ((!courseId && !pathId) || (courseId && pathId) || (!pathId && (!Number.isInteger(weekNumber) || weekNumber < 1))) {
-    return { status: 400, payload: { error: "Provide either course_id and week_number (>= 1), or path_id." } };
+  if (!courseId || !Number.isInteger(weekNumber) || weekNumber < 1) {
+    return { status: 400, payload: { error: "Provide course_id and week_number (>= 1)." } };
   }
   if (!Number.isInteger(count) || count < 1 || count > MAX_PER_REQUEST) {
     return { status: 400, payload: { error: `count must be an integer between 1 and ${MAX_PER_REQUEST}` } };
@@ -611,15 +507,11 @@ async function run(req: Request): Promise<{ status: number; payload: unknown }> 
     };
   }
   const language = languageRaw as Language;
-  if (pathId && !(PATHWAY_DSA_RUNNABLE_LANGUAGES as readonly string[]).includes(language)) {
-    return { status: 400, payload: { error: `Pathway questions must use: ${PATHWAY_DSA_RUNNABLE_LANGUAGES.join(", ")}` } };
-  }
   if (hint && hint.length > 500) {
     return { status: 400, payload: { error: "hint must be 500 characters or fewer" } };
   }
 
   const admin = createClient(supabaseUrl, serviceKey);
-  if (pathId) return runPathwayGeneration({ pathId, count, language, hint, lovableKey, userId, userClient, admin });
 
   // ─── Authorize: course teacher, collaborator, or admin ───
   const { data: course } = await admin

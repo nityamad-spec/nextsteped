@@ -1,6 +1,5 @@
 export const STUDENT_PATH_SECTIONS = [
   { key: "learning-path", title: "Learning Path", step: "lesson_plan" },
-  { key: "daily-dsa", title: "Daily DSA", step: "lesson_plan" },
   { key: "pathway-diagnostics", title: "Diagnostics", step: "diagnostic" },
   { key: "job-listings", title: "Job Listings", step: "job_listings" },
   { key: "capstone", title: "Capstone Project", step: "capstone_project" },

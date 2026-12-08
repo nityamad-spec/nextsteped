@@ -3,7 +3,7 @@ import { STUDENT_PATH_SECTIONS, defaultStudentSections, effectiveStudentSections
 
 describe("student pathway navigation access", () => {
   it("defaults existing pathways to the six student-facing sections", () => {
-    expect(defaultStudentSections()).toEqual(["learning-path", "daily-dsa", "pathway-diagnostics", "job-listings", "capstone", "communication"]);
+    expect(defaultStudentSections()).toEqual(["learning-path", "pathway-diagnostics", "job-listings", "capstone", "communication"]);
   });
   for (const section of STUDENT_PATH_SECTIONS) {
     it(`withholds ${section.title} when the admin removes student access`, () => {
@@ -18,9 +18,6 @@ describe("student pathway navigation access", () => {
   it("keeps Home available with every student section disabled", () => {
     expect(studentPageAllowed([], "home")).toBe(true);
     expect(studentPageAllowed([], "job-listings")).toBe(false);
-  });
-  it("allows DSA independently of curriculum using the existing Lesson Plan path switch", () => {
-    expect(effectiveStudentSections(["daily-dsa"], ["step:lesson_plan"])).toEqual(["daily-dsa"]);
   });
   it("does not turn professor portal grants into student-facing sections", () => {
     expect(effectiveStudentSections(["analytics", "setup", "assistant", "support"], null)).toEqual([]);

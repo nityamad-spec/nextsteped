@@ -3,7 +3,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { pathResponse, pathFailure, PathwayError } from "../_shared/pathway-access.ts";
 import { loadStudentNavigation } from "../_shared/student-navigation-storage.ts";
-const schema = z.object({ pathId: z.string().uuid(), allowed: z.array(z.enum(["learning-path", "daily-dsa", "pathway-diagnostics", "job-listings", "capstone", "communication"])).max(6).optional() }).strict();
+const schema = z.object({ pathId: z.string().uuid(), allowed: z.array(z.enum(["learning-path", "pathway-diagnostics", "job-listings", "capstone", "communication"])).max(6).optional() }).strict();
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {

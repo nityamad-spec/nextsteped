@@ -26,7 +26,7 @@ export default function PathNavigationMatrix({ rules, steps, saving, onChange, o
   const rows = [
     ...PATH_PORTAL_SECTIONS.map(item => ({ ...item, group: "Portal Sections" })),
     ...steps.map(step => ({ key: `step:${step.step_key}`, title: step.display_name, group: "Setup Steps" })),
-    ...STUDENT_PATH_SECTIONS.filter(item => !steps.some(step => step.step_key === (item.key === "daily-dsa" ? "daily_dsa" : item.step))).map(item => ({ key: `student:${item.key}`, title: item.title, group: "Student Sections" })),
+    ...STUDENT_PATH_SECTIONS.filter(item => !steps.some(step => step.step_key === item.step)).map(item => ({ key: `student:${item.key}`, title: item.title, group: "Student Sections" })),
   ];
   return <section className="space-y-5 py-4">
     <h3 className="text-base font-semibold">Navigation Access</h3>
@@ -34,7 +34,7 @@ export default function PathNavigationMatrix({ rules, steps, saving, onChange, o
       <thead><tr className="border-b text-muted-foreground"><th className="w-[32%] py-3 text-left font-medium">Section</th>{[...labels, "Student"].map(label => <th key={label} className="px-1 font-medium break-words">{label}</th>)}</tr></thead>
       <tbody>{rows.map((row, index) => {
         const enabled = rules.enabled_sections.includes(row.key);
-        const studentSection = STUDENT_PATH_SECTIONS.find(item => row.key === `student:${item.key}` || row.key === `step:${item.key === "daily-dsa" ? "daily_dsa" : item.step}`);
+        const studentSection = STUDENT_PATH_SECTIONS.find(item => row.key === `student:${item.key}` || row.key === `step:${item.step}`);
         const studentEnabled = studentSection && rules.enabled_sections.includes(`step:${studentSection.step}`);
         const Icon = sectionIcons[row.key] ?? ClipboardList;
         return <tr key={row.key} className="border-b"><th className="py-4 pr-1 text-left font-medium">

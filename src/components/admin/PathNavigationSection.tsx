@@ -36,7 +36,7 @@ export default function PathNavigationSection({ pathId, steps }: { pathId: strin
         await client.invalidateQueries({ queryKey: ["path-navigation"] });
         throw new Error("Professor access saved, but student access could not be saved. Please retry.");
       }
-      await Promise.all([client.invalidateQueries({ queryKey: ["admin-student-path-navigation", pathId] }), client.invalidateQueries({ queryKey: ["student-path-navigation"] }), client.invalidateQueries({ queryKey: ["student-pathway-catalog"] }), client.invalidateQueries({ queryKey: ["pathway-daily-dsa"] })]);
+      await Promise.all([client.invalidateQueries({ queryKey: ["admin-student-path-navigation", pathId] }), client.invalidateQueries({ queryKey: ["student-path-navigation"] }), client.invalidateQueries({ queryKey: ["student-pathway-catalog"] })]);
       await Promise.all([client.invalidateQueries({ queryKey: ["admin-path-navigation", pathId] }), client.invalidateQueries({ queryKey: ["path-navigation"] })]);
       toast.success("Learning path navigation access saved");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save learning path access."); }
