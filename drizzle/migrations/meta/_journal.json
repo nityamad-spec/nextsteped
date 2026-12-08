@@ -358,6 +358,13 @@
       "when": 1796701430829,
       "tag": "0050_fix_student_path_diagnostic_names",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796742616850,
+      "tag": "0051_global_enrollment_code_uniqueness",
+      "breakpoints": true
     }
   ]
 }

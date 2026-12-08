@@ -2204,6 +2204,25 @@ export type Database = {
         }
         Relationships: []
       }
+      enrollment_code_registry: {
+        Row: {
+          code: string
+          entity_id: string
+          entity_kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          entity_id: string
+          entity_kind: string
+        }
+        Update: {
+          code?: string
+          entity_id?: string
+          entity_kind?: string
+        }
+        Relationships: []
+      }
       enrollments: {
         Row: {
           course_id: string

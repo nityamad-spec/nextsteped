@@ -1,7 +1,7 @@
 # Roadmap
 
-- [ ] Enforce enrollment-code uniqueness within and across academic courses and learning pathways, ignoring case and surrounding spaces while preserving existing codes.
-- [ ] Run rollback-only database regression checks and existing enrollment tests; verify the applied safeguards without changing live offerings.
+- [x] Enforce enrollment-code uniqueness within and across academic courses and learning pathways, ignoring case and surrounding spaces while preserving existing codes.
+- [x] Pass seven rollback-only database regression checks and five existing enrollment UI tests; confirm 14 matching reservations, no duplicates, both triggers enabled, and a clean preview build without changing live offerings.
 
 - [x] Add admin Student navigation column for student-facing sections, private JSON persistence, student sidebar/direct-page and content enforcement without database changes. Diagnostic navigation does not revoke existing RPC round permissions.
 - [x] Verify 41 passing checks and real signed-in admin read/toggle controls on tablet/mobile with no overflow or runtime errors; four functions deployed, no live settings changed.
