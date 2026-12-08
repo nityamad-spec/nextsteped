@@ -46,3 +46,5 @@
 - Pathway diagnostic attempts (0045): roster-gated RPCs, no answer keys; rounds >1 need admin grants.
 - Pathway diagnostic AI generation: theory only; results load into the unsaved draft.
 - Employment academic profile (0047): step after Diagnostic; own-row roster-gated student writes, filled after a completed round; admins review beside results.
+
+- See student/AGENTS.md.

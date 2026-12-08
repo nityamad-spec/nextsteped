@@ -5,6 +5,18 @@ import { pathFailure, pathResponse, PathwayError } from "../_shared/pathway-acce
 import { studentCurriculumState } from "../_shared/student-pathway-access.ts";
 import { requireStudentSection } from "../_shared/student-navigation-storage.ts";
 
+import { validStoryQuestions } from "../_shared/path-communication.ts";
+const text = z.string().max(12000);
+const question = z.object({ id: z.string().uuid(), prompt: text.min(1), guidance: text, seconds: z.number().int().min(15).max(900) });
+const mock = z.object({ guidance: text, agentId: z.string().max(200), questions: z.array(question).max(50) });
+const fileSchema = z.object({ id: z.string().uuid(), name: z.string().min(1).max(255), section: z.enum(["hiring", "referrals"]), mime: z.enum(["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]) });
+const communicationSchema = z.object({
+  review: z.object({ overview: text, beginner: text, developing: text, proficient: text, expert: text }),
+  hiring: z.object({ startup: text, gcc: text, bigTech: text }), stories: z.array(question).max(50),
+  referrals: z.object({ guidance: text, template: text }), behavioral: mock, technical: mock,
+  files: z.array(fileSchema).max(50),
+});
+const answersSchema = z.record(z.string().uuid(), z.object({ context: text, constraint: text, decision: text, outcome: text, change: text }));
 const steps = ["job_listings", "capstone_project", "communication"] as const;
 const documentSchema = z.object({
   version: z.literal(1),
@@ -12,13 +24,17 @@ const documentSchema = z.object({
   step: z.enum(steps),
   questionCount: z.number().int().min(1).max(100).default(10),
   targetRole: z.string().max(120).default(""),
+  communication: communicationSchema.optional(),
   items: z.array(z.object({
     id: z.string().min(1).max(100),
     moduleId: z.union([z.literal(""), z.string().uuid()]),
     values: z.record(z.string().max(12000)),
   })).max(50),
 }).strict();
-const requestSchema = z.object({ pathId: z.string().uuid(), step: z.enum(steps), document: documentSchema.optional() }).strict();
+const requestSchema = z.object({ pathId: z.string().uuid(), step: z.enum(steps), document: documentSchema.optional(),
+  action: z.enum(["stories", "upload", "download"]).optional(), answers: answersSchema.optional(),
+  file: fileSchema.extend({ base64: z.string().max(14000000) }).optional(), fileId: z.string().uuid().optional(),
+}).strict();
 type ContentDocument = z.infer<typeof documentSchema>;
 
 const requiredFields: Record<typeof steps[number], string[]> = {
@@ -57,7 +73,9 @@ Deno.serve(async req => {
     if (req.method !== "POST") throw new PathwayError(405, "Use POST.");
     const parsed = requestSchema.safeParse(await req.json());
     if (!parsed.success) throw new PathwayError(400, "Provide a valid pathway and content section.");
-    const { pathId, step, document } = parsed.data;
+    const { pathId, step, document, action, answers, file, fileId } = parsed.data;
+    if ((action || answers || file || fileId) && step !== "communication") throw new PathwayError(400, "This action is only available for communication.");
+    if (action && document || answers && action !== "stories" || file && action !== "upload" || fileId && action !== "download") throw new PathwayError(400, "Invalid content action.");
     const authorization = req.headers.get("Authorization");
     if (!authorization?.startsWith("Bearer ")) throw new PathwayError(401, "Please sign in again.");
     const url = Deno.env.get("SUPABASE_URL");
@@ -93,6 +111,21 @@ Deno.serve(async req => {
     }
     if (document && !isAdmin && !canEdit) throw new PathwayError(403, "You do not have permission to edit this pathway section.");
     if (document) validateDocument(document, pathId, step);
+    if (action === "upload") {
+      if (!isAdmin && !canEdit) throw new PathwayError(403, "Only permitted professors or admins can upload materials.");
+      if (!file) throw new PathwayError(400, "Choose a document.");
+      let bytes: Uint8Array;
+      try { bytes = Uint8Array.from(atob(file.base64), char => char.charCodeAt(0)); } catch { throw new PathwayError(400, "Invalid file content."); }
+      if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new PathwayError(400, "Documents must be no larger than 10 MB.");
+      const pdf = bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70;
+      const docx = bytes[0] === 80 && bytes[1] === 75;
+      const doc = bytes[0] === 208 && bytes[1] === 207 && bytes[2] === 17 && bytes[3] === 224;
+      if (!(file.mime === "application/pdf" && pdf || file.mime === "application/msword" && doc || file.mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" && docx)) throw new PathwayError(400, "Choose a valid PDF or Word document.");
+      const uploaded = await db.storage.from("course-materials").upload(`pathway-content/${pathId}/communication/documents/${file.id}`, bytes, { contentType: file.mime, upsert: false });
+      if (uploaded.error) throw new PathwayError(500, "Could not upload document.");
+      const { base64: _, ...metadata } = file;
+      return pathResponse({ file: metadata });
+    }
 
     const moduleIds = [...new Set((document?.items ?? []).map(item => item.moduleId).filter(Boolean))];
     if (moduleIds.length) {
@@ -125,6 +158,39 @@ Deno.serve(async req => {
         validateDocument(stored.data, pathId, step);
         saved = stored.data;
       }
+    }
+    if (action === "download") {
+      const attachment = saved?.communication?.files.find(item => item.id === fileId);
+      if (!attachment) throw new PathwayError(404, "Document is not part of this pathway content.");
+      const signed = await db.storage.from("course-materials").createSignedUrl(`pathway-content/${pathId}/communication/documents/${attachment.id}`, 300);
+      if (signed.error) throw new PathwayError(500, "Could not open document.");
+      return pathResponse({ url: signed.data.signedUrl });
+    }
+    if (action === "stories") {
+      // Student identity is always derived from verified auth, never from request data.
+      if (!auth.user.email_confirmed_at || !auth.user.email) throw new PathwayError(403, "Student enrollment required.");
+      const roster = await db.from("learning_path_roster").select("learning_path_id").eq("learning_path_id", pathId).eq("email", auth.user.email.trim().toLowerCase()).maybeSingle();
+      if (roster.error || !roster.data) throw new PathwayError(403, "Student enrollment required.");
+      await requireStudentSection(db, pathId, "communication");
+      const listing = await client.rpc("student_path_diagnostics");
+      if (listing.error) throw new PathwayError(503, "Could not verify diagnostic review status.");
+      const rounds = (listing.data as { pathId: string; rounds: { order: number; status: string; unlocked: boolean }[] }[]).find(item => item.pathId === pathId)?.rounds ?? [];
+      if (studentCurriculumState(pathResult.data.status, rounds) !== "available") throw new PathwayError(403, "Pathway content is awaiting review.");
+      const storyPath = `pathway-content/${pathId}/story-bank/${auth.user.id}.json`;
+      if (answers) {
+        if (JSON.stringify(answers).length > 250000 || !validStoryQuestions(answers, saved?.communication?.stories ?? [])) throw new PathwayError(400, "These stories do not match the current pathway questions or are too large.");
+        const upload = await db.storage.from("course-materials").upload(storyPath, JSON.stringify({ version: 1, answers }), { contentType: "application/json", upsert: true });
+        if (upload.error) throw new PathwayError(500, "Could not save your stories.");
+        return pathResponse({ answers });
+      }
+      const downloaded = await db.storage.from("course-materials").download(storyPath);
+      if (downloaded.error) {
+        if (!/not found|does not exist/i.test(downloaded.error.message)) throw new PathwayError(503, "Could not load your stories.");
+        return pathResponse({ answers: {} });
+      }
+      const stored = z.object({ version: z.literal(1), answers: answersSchema }).safeParse(JSON.parse(await downloaded.data.text()));
+      if (!stored.success) throw new PathwayError(503, "Your saved story bank is invalid.");
+      return pathResponse({ answers: stored.data.answers });
     }
     const environments: Record<string, string> = {};
     if (step === "capstone_project") {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { communicationSchema } from "./pathCommunication";
 
 export const draftStepKeys = ["diagnostic", "job_listings", "capstone_project", "communication"] as const;
 export type DraftStepKey = typeof draftStepKeys[number];
@@ -38,6 +39,7 @@ export const pathDraftSchema = z.object({
   version: z.literal(1), pathId: z.string(), step: z.enum(draftStepKeys),
   questionCount: z.number().int().min(1).max(100).default(10),
   targetRole: z.string().max(120).default(""),
+  communication: communicationSchema.optional(),
   items: z.array(z.object({ id: z.string(), moduleId: z.string(), values: z.record(z.string()) })), 
 });
 export type PathSetupDraft = z.infer<typeof pathDraftSchema>;

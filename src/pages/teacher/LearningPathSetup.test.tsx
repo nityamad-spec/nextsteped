@@ -16,6 +16,7 @@ vi.mock("@/components/teacher/EmploymentPathDashboard", () => ({ default: ({ pat
 vi.mock("@/components/teacher/PathwayAssistant", () => ({ default: ({ pathId }: { pathId: string }) => <div data-testid="pathway-assistant" data-path={pathId} /> }));
 vi.mock("@/components/teacher/PathwayContentLibrary", () => ({ default: ({ pathId, canManage }: { pathId: string; canManage: boolean }) => <div data-testid="pathway-content" data-path={pathId} data-editable={String(canManage)} /> }));
 vi.mock("@/components/teacher/PathModuleStructure", () => ({ default: ({ pathId }: { pathId: string }) => { state.editor(pathId); return <input aria-label="Module title" />; } }));
+vi.mock("@/components/teacher/PathCommunicationSetup", () => ({ default: ({ pathId }: { pathId: string }) => <div data-testid="communication-setup" data-path={pathId} /> }));
 vi.mock("@/components/teacher/PathDraftWorkspace", () => ({ default: ({ pathId, step }: { pathId: string; step: string }) => <div data-testid="draft-workspace" data-path={pathId} data-step={step} /> }));
 vi.mock("@/components/teacher/EmploymentDiagnosticSetup", () => ({ default: ({ pathId }: { pathId: string }) => <div data-testid="employment-diagnostic" data-path={pathId} /> }));
 vi.mock("@/components/teacher/PathLessonPlan", () => ({ default: ({ pathId, editable }: { pathId: string; editable: boolean }) => <div data-testid="lesson-outline" data-path={pathId} data-editable={String(editable)} /> }));
@@ -104,7 +105,7 @@ describe("professor setup gate", () => {
     open("diagnostic");
     expect(screen.getByTestId("employment-diagnostic")).toHaveAttribute("data-path", "path");
   });
-  it.each(["job_listings", "capstone_project", "communication"])("opens the permitted %s draft with path scope, not course scope", key => {
+  it.each(["job_listings", "capstone_project"])("opens the permitted %s draft with path scope, not course scope", key => {
     state.data.paths[0].type_id = "employment";
     state.data.types[0].code = "employment";
     state.data.steps.push({ id: key, step_key: key, display_name: key });
@@ -112,6 +113,22 @@ describe("professor setup gate", () => {
     open(key);
     expect(screen.getByTestId("draft-workspace")).toHaveAttribute("data-path", "path");
     expect(screen.getByTestId("draft-workspace")).toHaveAttribute("data-step", key);
+  });
+  it("opens the six-section communication setup only for an approved Employment pathway", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "employment";
+    state.data.steps.push({ id: "communication", step_key: "communication", display_name: "Communication" });
+    state.allowed.push("step:communication");
+    open("communication");
+    expect(screen.getByTestId("communication-setup")).toHaveAttribute("data-path", "path");
+  });
+  it("does not mount Employment communication for another pathway type", () => {
+    state.data.paths[0].type_id = "employment";
+    state.data.types[0].code = "other";
+    state.data.steps.push({ id: "communication", step_key: "communication", display_name: "Communication" });
+    state.allowed.push("step:communication");
+    open("communication");
+    expect(screen.queryByTestId("communication-setup")).not.toBeInTheDocument();
   });
   it("opens the dashboard on the layout's exact analytics route without a section parameter", () => {
     state.data.paths[0].type_id = "employment";

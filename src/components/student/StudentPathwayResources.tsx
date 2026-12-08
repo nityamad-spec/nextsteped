@@ -1,3 +1,4 @@
+import StudentCommunicationView from "./StudentCommunicationView";
 import { ArrowUpRight, Briefcase, FileText, MessagesSquare, RefreshCw } from "lucide-react";
 import { usePathwayContent, type SharedPathwayStep } from "@/hooks/usePathwayContent";
 import type { StudentPathway } from "@/hooks/useStudentPathway";
@@ -22,6 +23,10 @@ function safeUrl(value: string | undefined) {
 }
 
 export default function StudentPathwayResources({ path, step }: { path: StudentPathway; step: SharedPathwayStep }) {
+  if (step === "communication" && path.typeCode === "employment") return <StudentCommunicationView key={path.id} path={path} />;
+  return <LegacyPathwayResources path={path} step={step} />;
+}
+function LegacyPathwayResources({ path, step }: { path: StudentPathway; step: SharedPathwayStep }) {
   const query = usePathwayContent(path.id, step);
   if (query.isLoading) return <Skeleton className="h-56" />;
   if (query.isError) return <div role="alert" className="space-y-3 border-y py-8"><p>Could not load this pathway content.</p><Button variant="outline" onClick={() => void query.refetch()}><RefreshCw />Try again</Button></div>;

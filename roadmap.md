@@ -163,3 +163,9 @@
 
 - [x] Update Employment diagnostic drafts with four-format 10% controls, adjustable Standard/adaptive pools, tier filtering and compatible uploads; no database changes
 - [x] Pass 14 diagnostic tests and verify signed-in teacher draft editing, save/reload, tier filters and desktop/mobile layouts; AI generation and student delivery remain unconnected
+
+- [x] Phase 1: Employment-only six-section professor communication setup and matching student views, private shared content/documents and own story bank, browser voice plus Bolna configuration; no database changes.
+- [x] Verify Phase 1: 78 focused checks pass, preview build clean, live authenticated content read returns 200; preview-only professor publish/reload, student story save/reload and microphone playback verified on desktop/mobile with no overflow or runtime errors. Diagnostic holds preserved and no live content/settings changed.
+- [x] Apply the approved communication test question ID correction and rerun all focused checks.
+- [ ] Phase 1 live professor/student save and document upload read-back — blocked by available session being an admin and read-only live verification; preview-only workflows pass.
+- [ ] Live Bolna interview orchestration and persisted mock response/evaluation data — deferred to Phase 2 approval; Phase 1 stores Agent IDs only and captures downloadable audio in-session.
