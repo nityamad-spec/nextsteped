@@ -17,7 +17,9 @@ describe("standalone student pathway dashboard", () => {
     open();
     expect(screen.getByRole("heading", { name: "Test Employment Path" })).toBeInTheDocument();
     expect(screen.queryByText("Other pathway")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Unit 1: Foundations" }));
+    expect(screen.getByRole("heading", { name: "Python" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Module 1: Python" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Foundations" }));
     expect(screen.getByText("Python lesson")).toBeInTheDocument();
   });
   it("holds curriculum while diagnostics are under review", () => {

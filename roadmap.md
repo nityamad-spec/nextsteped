@@ -1,5 +1,10 @@
 # Roadmap
 
+- [ ] Add module-first Employment student curriculum and separate Communication & Soft Skills, Capstone Project, and Job Listings sidebar tabs.
+- [ ] Add professor module/unit visibility controls in Lesson Plan using existing publication and lock fields; verify student filtering without schema changes.
+- [ ] Replace Employment device-only drafts with permission-gated shared pathway documents for communication, capstone, target role, and individual job listings; render the same saved content for students.
+- [ ] Run focused tests and signed-in desktop/mobile verification without changing live pathway content.
+
 - [x] Add grouped student academic/pathway switching and preserve pathway selection through dashboard navigation without database changes; deployed a read-only, authenticated enrolled-pathway catalog function because direct student roster/curriculum reads are not granted.
 - [x] Show pathway-scoped dashboard and published modules/units with honest progress states; 23 focused tests passed and real signed-in diagnostic → dashboard, grouped menu, reload, mobile layout, unchanged academic selection and zero profile updates verified. Populated curriculum and review holds verified with preview-only examples; live pathway has no published modules.
 - [x] Correct the approved switcher test sign-in mock; stable user identity resolves the update loop without production changes.

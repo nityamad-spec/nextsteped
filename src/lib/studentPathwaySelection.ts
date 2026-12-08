@@ -12,6 +12,6 @@ export function rememberStudentPath(userId: string, pathId: string | null) {
   } catch { /* Navigation still works when storage is unavailable. */ }
 }
 
-export function studentPathUrl(page: "home" | "learning-path" | "pathway-diagnostics", pathId: string | null) {
+export function studentPathUrl(page: "home" | "learning-path" | "pathway-diagnostics" | "communication" | "capstone" | "job-listings", pathId: string | null) {
   return `/student/${page}${pathId ? `?path=${encodeURIComponent(pathId)}` : ""}`;
 }

@@ -46,6 +46,7 @@ import VerifyEmail from "./pages/student/VerifyEmail";
 import DiagnosticQuiz from "./pages/student/DiagnosticQuiz";
 import StudentHome from "./pages/student/StudentHome";
 import StudentLearningPath from "./pages/student/StudentLearningPath";
+import { StudentPathwayRoute } from "@/components/student/StudentPathwayView";
 import AIChat from "./pages/student/AIChat";
 import StudentProgress from "./pages/student/Progress";
 import Feedback from "./pages/student/Feedback";
@@ -389,6 +390,9 @@ const App = () => (
               <Route element={<ProtectedRoute><RoleGuard allow={["student"]}><StudentLayout /></RoleGuard></ProtectedRoute>}>
                 <Route path="/student/home" element={<StudentHome />} />
                 <Route path="/student/learning-path" element={<StudentLearningPath />} />
+                <Route path="/student/communication" element={<StudentPathwayRoute view="communication" />} />
+                <Route path="/student/capstone" element={<StudentPathwayRoute view="capstone_project" />} />
+                <Route path="/student/job-listings" element={<StudentPathwayRoute view="job_listings" />} />
                 <Route path="/student/chat" element={<AIChat />} />
                 <Route path="/student/feedback" element={<Feedback />} />
                 <Route path="/student/progress" element={<StudentProgress />} />

@@ -12,8 +12,8 @@ export const draftDefinitions: Record<DraftStepKey, { title: string; singular: s
     { key: "options", label: "Answer options (one per line)", multiline: true },
     { key: "answer", label: "Expected answer / evaluation criteria", multiline: true, required: true },
   ] },
-  job_listings: { title: "Target roles & job listings", singular: "role", fields: [
-    { key: "title", label: "Target role", required: true }, { key: "company", label: "Company / industry" },
+  job_listings: { title: "Target role & job listings", singular: "job listing", fields: [
+    { key: "title", label: "Job title", required: true }, { key: "company", label: "Company" },
     { key: "competencies", label: "Required competencies", multiline: true, required: true },
     { key: "description", label: "Sample job description", multiline: true }, { key: "url", label: "Job listing URL" },
   ] },
@@ -37,7 +37,8 @@ export const draftDefinitions: Record<DraftStepKey, { title: string; singular: s
 export const pathDraftSchema = z.object({
   version: z.literal(1), pathId: z.string(), step: z.enum(draftStepKeys),
   questionCount: z.number().int().min(1).max(100).default(10),
-  items: z.array(z.object({ id: z.string(), moduleId: z.string(), values: z.record(z.string()) })),
+  targetRole: z.string().max(120).default(""),
+  items: z.array(z.object({ id: z.string(), moduleId: z.string(), values: z.record(z.string()) })), 
 });
 export type PathSetupDraft = z.infer<typeof pathDraftSchema>;
 export type DraftItem = PathSetupDraft["items"][number];

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Home, Route, MessageSquare, MessageSquareHeart, ClipboardCheck } from "lucide-react";
+import { Home, Route, MessageSquare, MessageSquareHeart, ClipboardCheck, MessagesSquare, FolderKanban, Briefcase } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { NavLink } from "@/components/NavLink";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -20,6 +20,15 @@ const studentNav: { title: string; path: string; icon: typeof Home; sub?: boolea
   { title: "Teaching Assistant", path: "/student/chat", icon: MessageSquare },
   { title: "Feedback", path: "/student/feedback", icon: MessageSquareHeart },
   { title: "Pathway Diagnostics", path: "/student/pathway-diagnostics", icon: ClipboardCheck },
+];
+
+const pathwayNav: { title: string; page: "home" | "learning-path" | "communication" | "capstone" | "job-listings" | "pathway-diagnostics"; icon: typeof Home }[] = [
+  { title: "Home", page: "home", icon: Home },
+  { title: "Learning Path", page: "learning-path", icon: Route },
+  { title: "Communication & Soft Skills", page: "communication", icon: MessagesSquare },
+  { title: "Capstone Project", page: "capstone", icon: FolderKanban },
+  { title: "Job Listings", page: "job-listings", icon: Briefcase },
+  { title: "Pathway Diagnostics", page: "pathway-diagnostics", icon: ClipboardCheck },
 ];
 
 
@@ -48,9 +57,9 @@ const StudentLayout = () => {
     return () => { cancelled = true; };
   }, [enrolledCourseId, courseSuspended]);
 
-  const nav = pathId ? studentNav.filter(item => ["/student/home", "/student/learning-path", "/student/pathway-diagnostics"].includes(item.path)).map(item => ({ ...item, path: studentPathUrl(item.path.slice("/student/".length) as "home" | "learning-path" | "pathway-diagnostics", pathId) })) : studentNav;
+  const nav = pathId ? pathwayNav.map(item => ({ title: item.title, icon: item.icon, path: studentPathUrl(item.page, pathId) })) : studentNav;
 
-  const unsupportedPathPage = pathId && !["/student/home", "/student/learning-path", "/student/pathway-diagnostics"].includes(location.pathname);
+  const unsupportedPathPage = pathId && !["/student/home", "/student/learning-path", "/student/communication", "/student/capstone", "/student/job-listings", "/student/pathway-diagnostics"].includes(location.pathname);
   const content = unsupportedPathPage
     ? <div className="space-y-3 p-6"><h1 className="text-xl font-semibold">Not available for this learning pathway</h1><Button variant="outline" onClick={() => navigate(studentPathUrl("home", pathId))}>Go to Dashboard</Button></div>
     : courseSuspended && !pathId
@@ -73,13 +82,13 @@ const StudentLayout = () => {
           {content}
 
         </main>
-        <nav className="flex border-t bg-card">
+        <nav className={pathId ? "flex overflow-x-auto border-t bg-card" : "flex border-t bg-card"}>
           {nav.map((item) => (
             <NavLink
               key={item.path}
               to={item.path}
               end={false}
-              className="flex flex-1 flex-col items-center gap-1 py-2 text-muted-foreground"
+              className={pathId ? "flex min-w-[76px] shrink-0 flex-col items-center gap-1 px-3 py-2 text-muted-foreground" : "flex flex-1 flex-col items-center gap-1 py-2 text-muted-foreground"}
               activeClassName="text-primary"
             >
               <item.icon className="h-5 w-5" />

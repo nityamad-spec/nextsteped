@@ -15,7 +15,7 @@
 - Capstone setup is optional and completed by saved project presence, never a prerequisite for enrollment or existing course setup completion; project publication stores metadata only and does not implement student submissions or compute provisioning.
 - Classify standalone catalogs through nullable learning_paths.type_id referencing learning_path_types, with ordered learning_path_type_steps managed only by admins; definitions are metadata and do not move course-scoped runtime settings or alter setup UI automatically.
 - Configure standalone paths in the Learning Paths tab of Admin Courses; database triggers reserve type assignment for admins and require a type for module, curriculum, progress writes and publication, so direct API access cannot bypass the setup gate.
-- Render Employment setup with existing path-scoped module/unit JSON concept and outline writes; unsupported diagnostics, jobs, projects and communication use user/path/step-keyed exportable device drafts, never course APIs or student delivery. Other types retain shells; Next follows permitted order and Finish never marks completion.
+- Employment setup uses path-scoped curriculum and diagnostic tables; jobs, projects and communication use permission-gated private JSON documents in course-materials, never course APIs. Other types retain shells; Next follows permitted order and Finish never marks completion.
 - Professor creation branches into academic courses or standalone learning_paths requests with requested_type_id; only admin confirmation sets type_id and unlocks setup, preserving course context and existing curriculum.
 - Admin type changes require explicit confirmation and update only type_id; existing curriculum and linked course settings must remain intact.
 
