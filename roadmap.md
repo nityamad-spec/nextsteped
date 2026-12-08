@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Add technical diagnostic set switching, labels and independent question editing using existing save/load support; retain Combination and shared behavioral agent pool, with no database changes.
+- [x] Pass 55 focused checks and signed-in desktop/mobile set switching, upload, edit, remove, exclusive sections and Combination; preview-intercepted generation/save/reload verified without live data writes. Live persistence and student random assignment not exercised in this request.
+
 - [x] Add single-agent behavioral question-pool count controls and shared sampling prompts without database changes; 32 tests pass, function deployed, signed-in desktop/mobile controls and simulated sync verified without live writes. Live call sampling remains unverified and model-directed, not guaranteed random assignment.
 
 - [x] Add Employment-only diagnostic question calibration, active-time/integrity capture, weighted technical and structured voice scoring, and persisted score breakdowns.

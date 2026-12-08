@@ -7,11 +7,13 @@ export interface TechQuestion {
   bloomLevel: number; difficultyEstimate: number; expectedTimeSeconds: number;
 }
 export interface VoiceQuestion { id: string; prompt: string; competency: string; criteria: string; timeLimitSeconds: number }
+export interface DiagnosticSet { id: string; label: string; questions: TechQuestion[]; voiceQuestions: VoiceQuestion[] }
 export interface DiagnosticRound {
   id: string; title: string; kind: DiagnosticKind;
   timeLimitMinutes: number; questionCount: number;
   formatMix: Record<TechFormat, number>;
   questions: TechQuestion[];
+  sets?: DiagnosticSet[];
   voiceMinutes: number; agentPrompt: string; voiceQuestions: VoiceQuestion[];
   bolnaAgentId: string | null; bolnaRoleTitle: string; bolnaWelcomeMessage: string;
 }
@@ -33,6 +35,22 @@ export function newRound(index: number, kind: DiagnosticKind = "technical"): Dia
     voiceMinutes: 20, agentPrompt: "", voiceQuestions: [],
     bolnaAgentId: null, bolnaRoleTitle: "", bolnaWelcomeMessage: DEFAULT_WELCOME };
 }
+/** Existing flat drafts remain Set 1; saved sets retain their question ownership. */
+export function diagnosticSets(round: DiagnosticRound): DiagnosticSet[] {
+  return round.sets?.length ? round.sets : [{ id: round.id, label: "Set 1", questions: round.questions, voiceQuestions: round.voiceQuestions }];
+}
+
+export function diagnosticSaveRounds(rounds: DiagnosticRound[]) {
+  return rounds.map(round => ({ ...round, setCount: diagnosticSets(round).length, sets: diagnosticSets(round) }));
+}
+
+/** Shared behavioral edits keep per-set row IDs unique for the existing save procedure. */
+export function sharedVoiceSets(round: DiagnosticRound, questions: VoiceQuestion[]): DiagnosticSet[] {
+  return diagnosticSets(round).map((set, index) => ({ ...set, voiceQuestions: questions.map(q => ({
+    ...q, id: index === 0 ? q.id : set.voiceQuestions.find(existing => existing.prompt === q.prompt)?.id ?? crypto.randomUUID(),
+  })) }));
+}
+
 export const emptyDraft = (pathId: string): EmploymentDiagnosticDraft => ({ version: 1, pathId, rounds: [] });
 export const draftKey = (userId: string, pathId: string) => `employment-diagnostics:${userId}:${pathId}`;
 
@@ -56,6 +74,9 @@ export function validateRound(r: DiagnosticRound): string[] {
     if (!(r.timeLimitMinutes >= 5 && r.timeLimitMinutes <= 180)) e.push("Time limit must be between 5 and 180 minutes.");
     if (!(Number.isInteger(r.questionCount) && r.questionCount >= 2 && r.questionCount <= 100)) e.push("Questions shown must be a whole number between 2 and 100.");
     if (mixTotal(r.formatMix) !== 100) e.push("Question formats must add up to 100%.");
+    if (r.sets?.length) for (const [i, set] of r.sets.entries()) {
+      if (set.questions.length < r.questionCount) e.push(`${set.label || `Set ${i + 1}`} needs at least ${r.questionCount} technical questions.`);
+    }
 
   }
   if (hasBehavioral(r)) {
@@ -144,13 +165,18 @@ export function readDraft(raw: string | null, pathId: string): EmploymentDiagnos
       ...r,
       bolnaAgentId: r.bolnaAgentId ?? null, bolnaRoleTitle: r.bolnaRoleTitle ?? "", bolnaWelcomeMessage: r.bolnaWelcomeMessage ?? DEFAULT_WELCOME,
       formatMix: { ...r.formatMix, short_answer: r.formatMix.short_answer ?? 0 },
-      questions: (r.questions ?? []).map(q => ({
+      sets: r.sets?.map(set => ({ ...set, voiceQuestions: set.voiceQuestions ?? r.voiceQuestions ?? [], questions: set.questions.map(normalizeQuestion) })),
+      questions: (r.questions ?? []).map(normalizeQuestion),
+    })),
+  };
+}
+
+function normalizeQuestion(q: TechQuestion): TechQuestion {
+  return {
         ...q,
         bloomLevel: q.bloomLevel ?? 2,
         difficultyEstimate: q.difficultyEstimate ?? defaultDifficultyEstimate(q.difficulty),
         expectedTimeSeconds: q.expectedTimeSeconds ?? defaultExpectedTime(q.format),
-      })),
-    })),
   };
 }
 

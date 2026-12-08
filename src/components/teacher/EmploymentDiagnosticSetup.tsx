@@ -8,7 +8,7 @@ import { usePathCurriculum } from "@/hooks/usePathCurriculum";
 import { unitConceptLabels } from "@/lib/pathCurriculum";
 import {
   adaptivePool, adjustFormatMix, allocate, CSV_TEMPLATE, defaultDifficultyEstimate, defaultExpectedTime, DIFFICULTY_LABELS, draftKey, FORMAT_LABELS, hasBehavioral, hasTechnical, newRound,
-  generationPlan, parseQuestionUpload, readDraft, TIME_PRESETS, validateQuestion, validateRound,
+  diagnosticSets, sharedVoiceSets, generationPlan, parseQuestionUpload, readDraft, TIME_PRESETS, validateQuestion, validateRound,
   type DiagnosticKind, type DiagnosticRound, type Difficulty, type EmploymentDiagnosticDraft, type TechFormat, type TechQuestion,
 } from "@/lib/employmentDiagnostics";
 import { loadEmploymentDiagnostics, saveEmploymentDiagnostics } from "@/lib/employmentDiagnosticsDb";
@@ -60,7 +60,11 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
     if (error) return null; return (data as string | null) ?? null;
   }});
   const round = draft.rounds.find(r => r.id === activeId) ?? draft.rounds[0];
-  const update = (patch: Partial<DiagnosticRound>) => setDraft(d => ({ ...d, rounds: d.rounds.map(r => r.id === round.id ? { ...r, ...patch } : r) }));
+  const update = (patch: Partial<DiagnosticRound> | ((current: DiagnosticRound) => Partial<DiagnosticRound>)) => setDraft(d => ({ ...d, rounds: d.rounds.map(r => {
+    if (r.id !== round.id) return r;
+    const next = typeof patch === "function" ? patch(r) : patch;
+    return { ...r, ...next, ...(next.voiceQuestions && r.sets ? { sets: sharedVoiceSets(r, next.voiceQuestions) } : {}) };
+  }) }));
 
   function addRound() { const r = newRound(draft.rounds.length + 1); setDraft(d => ({ ...d, rounds: [...d.rounds, r] })); setActiveId(r.id); }
   function removeRound(id: string) {
@@ -122,7 +126,7 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
               <RadioGroupItem id={`kind-${k.value}`} value={k.value} className="mt-0.5" /><span><span className="block font-medium">{k.label}</span><span className="text-xs font-normal text-muted-foreground">{k.hint}</span></span></Label>)}
           </RadioGroup></fieldset>
         {validateRound(round).length > 0 && <ul className="list-disc space-y-1 rounded-md bg-muted p-3 pl-7 text-sm text-muted-foreground">{validateRound(round).map(e => <li key={e}>{e}</li>)}</ul>}
-        {hasTechnical(round) && <TechnicalSection pathId={pathId} round={round} update={update} concepts={concepts} modules={curriculum.data?.modules ?? []} />}
+        {hasTechnical(round) && <TechnicalSection key={round.id} pathId={pathId} round={round} update={update} concepts={concepts} modules={curriculum.data?.modules ?? []} />}
         {hasBehavioral(round) && <BehavioralSection pathId={pathId} round={round} update={update} bolnaStatus={bolna.data} />}
       </div>}
     </div>
@@ -147,7 +151,41 @@ function FormatMixEditor({ round, update }: { round: DiagnosticRound; update: (p
   </section>;
 }
 
-function TechnicalSection({ pathId, round, update, concepts, modules }: { pathId: string; round: DiagnosticRound; update: (p: Partial<DiagnosticRound>) => void; concepts: string[]; modules: { id: string; title: string; module_number: number }[] }) {
+function TechnicalSection({ round, update, ...props }: { pathId: string; round: DiagnosticRound; update: (p: Partial<DiagnosticRound> | ((current: DiagnosticRound) => Partial<DiagnosticRound>)) => void; concepts: string[]; modules: { id: string; title: string; module_number: number }[] }) {
+  const sets = diagnosticSets(round);
+  const [activeSetId, setActiveSetId] = useState(sets[0]?.id ?? "");
+  const selected = sets.find(set => set.id === activeSetId) ?? sets[0];
+  if (!selected) return null;
+  const setUpdate = (patch: Partial<DiagnosticRound>) => update(current => {
+    if (!patch.questions) return patch;
+    const nextSets = diagnosticSets(current).map(set => set.id === selected.id ? { ...set, questions: patch.questions ?? [] } : set);
+    return { ...patch, sets: nextSets, questions: nextSets[0]?.questions ?? [] };
+  });
+  function addSet() {
+    const id = crypto.randomUUID();
+    update(current => ({ sets: [...diagnosticSets(current), { id, label: `Set ${diagnosticSets(current).length + 1}`, questions: [], voiceQuestions: current.voiceQuestions.map(q => ({ ...q, id: crypto.randomUUID() })) }] }));
+    setActiveSetId(id);
+  }
+  function removeSet() {
+    if (sets.length <= 1 || !window.confirm(`Remove "${selected.label}" and its technical questions?`)) return;
+    const remaining = sets.filter(set => set.id !== selected.id);
+    update({ sets: remaining, questions: remaining[0]?.questions ?? [] });
+    setActiveSetId(remaining[0]?.id ?? "");
+  }
+  return <div className="space-y-4 border-t pt-5">
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Technical question sets">
+      {sets.map((set, i) => <Button key={set.id} size="sm" variant={set.id === selected.id ? "default" : "outline"} aria-pressed={set.id === selected.id} onClick={() => setActiveSetId(set.id)} className="h-auto max-w-full whitespace-normal break-words">{set.label || `Set ${i + 1}`} ({set.questions.length})</Button>)}
+      <Button size="sm" variant="outline" onClick={addSet}><Plus />Add set</Button>
+    </div>
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="min-w-0 flex-1 space-y-2"><Label htmlFor="set-label">Set label</Label><Input id="set-label" value={selected.label} onChange={e => update(current => ({ sets: diagnosticSets(current).map(set => set.id === selected.id ? { ...set, label: e.target.value } : set) }))} /></div>
+      <Button variant="ghost" size="icon" title="Remove set" aria-label="Remove set" disabled={sets.length === 1} onClick={removeSet}><Trash2 /></Button>
+    </div>
+    <TechnicalQuestionBank key={selected.id} {...props} round={{ ...round, questions: selected.questions }} update={setUpdate} />
+  </div>;
+}
+
+function TechnicalQuestionBank({ pathId, round, update, concepts, modules }: { pathId: string; round: DiagnosticRound; update: (p: Partial<DiagnosticRound>) => void; concepts: string[]; modules: { id: string; title: string; module_number: number }[] }) {
   const [editing, setEditing] = useState<TechQuestion | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
