@@ -22,7 +22,7 @@ const studentNav: { title: string; path: string; icon: typeof Home; sub?: boolea
   { title: "Pathway Diagnostics", path: "/student/pathway-diagnostics", icon: ClipboardCheck },
 ];
 
-const pathwayNav: { title: string; page: "home" | "learning-path" | "communication" | "capstone" | "job-listings" | "pathway-diagnostics"; icon: typeof Home }[] = [
+const pathwayNav: { title: string; page: "home" | "learning-path" | "communication" | "capstone" | "job-listings" | "pathway-diagnostics"; icon: typeof Home; sub?: boolean }[] = [
   { title: "Home", page: "home", icon: Home },
   { title: "Learning Path", page: "learning-path", icon: Route },
   { title: "Communication & Soft Skills", page: "communication", icon: MessagesSquare },
