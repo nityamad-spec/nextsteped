@@ -407,6 +407,13 @@
       "when": 1796759917676,
       "tag": "0057_employment_diagnostic_profile_steps",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796760175010,
+      "tag": "0058_e2e_employment_step_permissions_check_v2",
+      "breakpoints": true
     }
   ]
 }
