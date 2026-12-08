@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { pathResponse, pathFailure, PathwayError } from "../_shared/pathway-access.ts";
-import { loadStudentNavigation } from "../_shared/student-navigation-storage.ts";
+import { loadStudentNavigation, saveStudentNavigation } from "../_shared/student-navigation-storage.ts";
 const schema = z.object({ pathId: z.string().uuid(), allowed: z.array(z.enum(["learning-path", "pathway-diagnostics", "job-listings", "capstone", "communication"])).max(6).optional() }).strict();
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -30,8 +30,7 @@ Deno.serve(async req => {
     const path = await db.from("learning_paths").select("id").eq("id", pathId).maybeSingle();
     if (path.error || !path.data) throw new PathwayError(404, "Learning pathway not found.");
     if (allowed !== undefined) {
-      const result = await db.storage.from("course-materials").upload(`pathway-content/${pathId}/student-navigation.json`, JSON.stringify({ version: 1, pathId, allowed: [...new Set(allowed)] }), { upsert: true, contentType: "application/json" });
-      if (result.error) throw new PathwayError(503, "Could not save student navigation access.");
+      await saveStudentNavigation(db, pathId, [...new Set(allowed)]);
     }
     return pathResponse(await loadStudentNavigation(db, pathId));
   } catch (error) { return pathFailure(error); }

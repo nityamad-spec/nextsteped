@@ -6,6 +6,7 @@ import { studentCurriculumState } from "../_shared/student-pathway-access.ts";
 import { requireStudentSection } from "../_shared/student-navigation-storage.ts";
 
 import { validStoryQuestions } from "../_shared/path-communication.ts";
+import { loadContent, loadStories, saveContent, saveStories } from "../_shared/pathway-content-tables.ts";
 const text = z.string().max(12000);
 const question = z.object({ id: z.string().uuid(), prompt: text.min(1), guidance: text, seconds: z.number().int().min(15).max(900) });
 const mock = z.object({ guidance: text, agentId: z.string().max(200), questions: z.array(question).max(50) });
@@ -138,26 +139,17 @@ Deno.serve(async req => {
       if (environments.error || environments.data?.length !== environmentIds.length) throw new PathwayError(400, "A selected environment is not part of this pathway.");
     }
 
-    const storagePath = `pathway-content/${pathId}/${step}.json`;
-    if (document) {
-      const uploaded = await db.storage.from("course-materials").upload(storagePath, JSON.stringify(document), { contentType: "application/json", upsert: true });
-      if (uploaded.error) throw new PathwayError(500, "Could not save pathway content. Please try again.");
-    }
+    if (document) await saveContent(db, document, auth.user.id);
     let saved = document;
     let hasContent = true;
     if (!saved) {
-      const downloaded = await db.storage.from("course-materials").download(storagePath);
-      if (downloaded.error) {
-        const message = String((downloaded.error as { message?: string }).message ?? "");
-        if (!/not found|does not exist/i.test(message)) throw new PathwayError(500, "Could not load pathway content.");
-        saved = emptyDocument(pathId, step);
-        hasContent = false;
-      } else {
-        const stored = documentSchema.safeParse(JSON.parse(await downloaded.data.text()));
-        if (!stored.success) throw new PathwayError(500, "The saved pathway content is invalid.");
-        validateDocument(stored.data, pathId, step);
-        saved = stored.data;
-      }
+      const stored = await loadContent(db, pathId, step);
+      if (stored) {
+        const parsedStored = documentSchema.safeParse(stored);
+        if (!parsedStored.success) throw new PathwayError(500, "The saved pathway content is invalid.");
+        validateDocument(parsedStored.data, pathId, step);
+        saved = parsedStored.data;
+      } else { saved = emptyDocument(pathId, step); hasContent = false; }
     }
     if (action === "download") {
       const attachment = saved?.communication?.files.find(item => item.id === fileId);
@@ -176,21 +168,12 @@ Deno.serve(async req => {
       if (listing.error) throw new PathwayError(503, "Could not verify diagnostic review status.");
       const rounds = (listing.data as { pathId: string; rounds: { order: number; status: string; unlocked: boolean }[] }[]).find(item => item.pathId === pathId)?.rounds ?? [];
       if (studentCurriculumState(pathResult.data.status, rounds) !== "available") throw new PathwayError(403, "Pathway content is awaiting review.");
-      const storyPath = `pathway-content/${pathId}/story-bank/${auth.user.id}.json`;
       if (answers) {
         if (JSON.stringify(answers).length > 250000 || !validStoryQuestions(answers, saved?.communication?.stories ?? [])) throw new PathwayError(400, "These stories do not match the current pathway questions or are too large.");
-        const upload = await db.storage.from("course-materials").upload(storyPath, JSON.stringify({ version: 1, answers }), { contentType: "application/json", upsert: true });
-        if (upload.error) throw new PathwayError(500, "Could not save your stories.");
+        await saveStories(db, pathId, auth.user.id, answers);
         return pathResponse({ answers });
       }
-      const downloaded = await db.storage.from("course-materials").download(storyPath);
-      if (downloaded.error) {
-        if (!/not found|does not exist/i.test(downloaded.error.message)) throw new PathwayError(503, "Could not load your stories.");
-        return pathResponse({ answers: {} });
-      }
-      const stored = z.object({ version: z.literal(1), answers: answersSchema }).safeParse(JSON.parse(await downloaded.data.text()));
-      if (!stored.success) throw new PathwayError(503, "Your saved story bank is invalid.");
-      return pathResponse({ answers: stored.data.answers });
+      return pathResponse({ answers: await loadStories(db, pathId, auth.user.id) });
     }
     const environments: Record<string, string> = {};
     if (step === "capstone_project") {

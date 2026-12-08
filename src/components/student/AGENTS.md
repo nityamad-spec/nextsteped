@@ -1,5 +1,5 @@
 - Mount standalone student pathway views before academic consumers; selection is URL-driven and user-keyed, never written to academic profile or enrollment IDs.
 - Read pathway catalog/curriculum through the authenticated student-pathway-catalog function; it checks the caller's own roster and withholds unpublished or diagnostic-held curriculum without reusing round grants as curriculum approval.
 - Reuse academic presentation components for pathways but never academic progress, quizzes, chats or grading; unavailable pathway metrics remain unassessed.
-- Employment communication uses an optional six-section document in the existing pathway-content store and auth-derived own story-bank documents; attachment IDs resolve only against saved pathway metadata, preserving academic isolation and student navigation/review holds without migrations.
+- Employment content, story bank and student page access persist in dedicated learning_path_* tables via pathway-content/pathway-student-navigation (migrations 0052–0053), keeping the same request/response shape; attachments resolve only against saved document rows.
 - Phase 1 communication mocks capture timed browser audio locally for playback/download; Bolna agent IDs are configuration only until authenticated live-call orchestration is implemented, preventing false call or grading claims.

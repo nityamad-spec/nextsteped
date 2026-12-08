@@ -372,6 +372,13 @@
       "when": 1796748529636,
       "tag": "0052_pathway_content_and_progress_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796749259659,
+      "tag": "0053_secure_pathway_content_scope",
+      "breakpoints": true
     }
   ]
 }

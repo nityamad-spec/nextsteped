@@ -2427,10 +2427,13 @@ export type Database = {
           id: string
           is_published: boolean
           learning_path_id: string
+          module_id: string | null
           requirements: NonNullable<Json>
           sort_order: number
+          source_key: string | null
           title: string
           updated_at: string
+          values_json: NonNullable<Json>
         }
         ComputedFields: never
         Insert: {
@@ -2440,10 +2443,13 @@ export type Database = {
           id?: string
           is_published?: boolean
           learning_path_id: string
+          module_id?: string | null
           requirements?: NonNullable<Json>
           sort_order?: number
+          source_key?: string | null
           title: string
           updated_at?: string
+          values_json?: NonNullable<Json>
         }
         Update: {
           brief?: string
@@ -2452,10 +2458,13 @@ export type Database = {
           id?: string
           is_published?: boolean
           learning_path_id?: string
+          module_id?: string | null
           requirements?: NonNullable<Json>
           sort_order?: number
+          source_key?: string | null
           title?: string
           updated_at?: string
+          values_json?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -2463,6 +2472,13 @@ export type Database = {
             columns: ["learning_path_id"]
             isOneToOne: false
             referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_capstone_projects_module_id_fkey"
+            columns: ["module_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_modules"
             referencedColumns: ["id"]
           },
         ]
@@ -3078,9 +3094,12 @@ export type Database = {
           is_published: boolean
           learning_path_id: string
           location: string
+          module_id: string | null
           sort_order: number
+          source_key: string | null
           title: string
           updated_at: string
+          values_json: NonNullable<Json>
         }
         ComputedFields: never
         Insert: {
@@ -3092,9 +3111,12 @@ export type Database = {
           is_published?: boolean
           learning_path_id: string
           location?: string
+          module_id?: string | null
           sort_order?: number
+          source_key?: string | null
           title: string
           updated_at?: string
+          values_json?: NonNullable<Json>
         }
         Update: {
           apply_url?: string | null
@@ -3105,9 +3127,12 @@ export type Database = {
           is_published?: boolean
           learning_path_id?: string
           location?: string
+          module_id?: string | null
           sort_order?: number
+          source_key?: string | null
           title?: string
           updated_at?: string
+          values_json?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -3115,6 +3140,13 @@ export type Database = {
             columns: ["learning_path_id"]
             isOneToOne: false
             referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_job_listings_module_id_fkey"
+            columns: ["module_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_modules"
             referencedColumns: ["id"]
           },
         ]
@@ -3175,6 +3207,7 @@ export type Database = {
         Row: {
           bolna_agent_id: string | null
           created_at: string
+          guidance: string
           id: string
           is_published: boolean
           kind: string
@@ -3188,6 +3221,7 @@ export type Database = {
         Insert: {
           bolna_agent_id?: string | null
           created_at?: string
+          guidance?: string
           id?: string
           is_published?: boolean
           kind: string
@@ -3200,6 +3234,7 @@ export type Database = {
         Update: {
           bolna_agent_id?: string | null
           created_at?: string
+          guidance?: string
           id?: string
           is_published?: boolean
           kind?: string
@@ -3415,30 +3450,36 @@ export type Database = {
       learning_path_story_questions: {
         Row: {
           created_at: string
+          guidance: string
           id: string
           is_published: boolean
           learning_path_id: string
           prompt: string
           sort_order: number
+          time_limit_seconds: number
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          guidance?: string
           id?: string
           is_published?: boolean
           learning_path_id: string
           prompt: string
           sort_order?: number
+          time_limit_seconds?: number
           updated_at?: string
         }
         Update: {
           created_at?: string
+          guidance?: string
           id?: string
           is_published?: boolean
           learning_path_id?: string
           prompt?: string
           sort_order?: number
+          time_limit_seconds?: number
           updated_at?: string
         }
         Relationships: [
@@ -3580,6 +3621,13 @@ export type Database = {
             columns: ["learning_path_id"]
             isOneToOne: false
             referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lp_progress_unit_fk"
+            columns: ["unit_id"]
+            isOneToOne: false
+            referencedRelation: "lesson_plan_weeks"
             referencedColumns: ["id"]
           },
         ]
@@ -4899,6 +4947,10 @@ export type Database = {
         Returns: boolean
       }
       lp_can_view_staff: { Args: { _path_id: string }; Returns: boolean }
+      lp_student_section: {
+        Args: { _path_id: string; _section: string }
+        Returns: boolean
+      }
       lpd_is_correct: {
         Args: {
           _q: Omit<

@@ -1,5 +1,11 @@
 # Roadmap
 
+- [x] Create independent Employment pathway tables for jobs/target role, capstones, communication, story bank, mocks, student page access, unit progress, concept mastery and assistant chats, with Employment-only, scope and ownership checks.
+- [x] Move pathway content and student page access saving to these tables (no prior saved files existed to copy); signed-out requests are refused.
+- [ ] Show saved unit progress, mastery and pathway chat history on student screens — no student pathway assistant or scoring exists yet to feed these tables.
+- [ ] Save mock interview recordings as single submitted attempts for professor review.
+- [ ] Verify signed-in professor save and student read on the new tables — no matching signed-in professor/student session available.
+
 - [x] Mark Employment Target Role & Job Listings and Capstone Project optional through the shared step resolver, preserving publication, existing content, permissions, and student empty states without database changes; 54 focused checks pass and preview build is clean.
 - [ ] Verify these optional steps in the live signed-in professor setup — blocked because the requesting admin has no matching app account; no live pathway content or publication settings changed.
 
