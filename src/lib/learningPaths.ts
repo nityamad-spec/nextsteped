@@ -26,7 +26,11 @@ export function needsTypeChangeWarning(previous: string | null, next: string) {
 }
 
 export function orderedPathSteps(steps: LearningPathStep[], typeId: string | null, typeCode?: string, _includeProfessorSteps = false) {
-  const ordered = steps.filter(step => step.type_id === typeId).sort((a, b) => a.sort_order - b.sort_order || a.step_key.localeCompare(b.step_key));
+  const ordered = steps.filter(step => step.type_id === typeId)
+    .map(step => typeCode === "employment" && (step.step_key === "job_listings" || step.step_key === "capstone_project")
+      ? { ...step, is_required: false }
+      : step)
+    .sort((a, b) => a.sort_order - b.sort_order || a.step_key.localeCompare(b.step_key));
   if (!typeId || typeCode !== "employment") return ordered;
   const lessonIndex = ordered.findIndex(step => step.step_key === "lesson_plan");
   if (lessonIndex < 0) return ordered;

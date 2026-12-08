@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Mark Employment Target Role & Job Listings and Capstone Project optional through the shared step resolver, preserving publication, existing content, permissions, and student empty states without database changes; 54 focused checks pass and preview build is clean.
+- [ ] Verify these optional steps in the live signed-in professor setup — blocked because the requesting admin has no matching app account; no live pathway content or publication settings changed.
+
 - [x] Enforce enrollment-code uniqueness within and across academic courses and learning pathways, ignoring case and surrounding spaces while preserving existing codes.
 - [x] Pass seven rollback-only database regression checks and five existing enrollment UI tests; confirm 14 matching reservations, no duplicates, both triggers enabled, and a clean preview build without changing live offerings.
 

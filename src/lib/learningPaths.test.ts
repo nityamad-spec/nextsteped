@@ -42,6 +42,16 @@ describe("admin-configured learning paths", () => {
     expect(orderedPathSteps(definitions, null)).toEqual([]);
     expect(definitions[0].step_key).toBe("thesis_milestones");
   });
+  it.each(["job_listings", "capstone_project"])("makes Employment %s optional without changing stored requirements or other tracks", key => {
+    const definition: LearningPathStep = { id: key, type_id: "type-id", step_key: key, display_name: key, sort_order: 1, description: "", scope: "path", is_required: true, created_at: "" };
+    expect(orderedPathSteps([definition], "type-id", "employment")[0].is_required).toBe(false);
+    expect(orderedPathSteps([definition], "type-id", "research")[0].is_required).toBe(true);
+    expect(definition.is_required).toBe(true);
+  });
+  it("keeps other required Employment steps required", () => {
+    const definition: LearningPathStep = { id: "lesson_plan", type_id: "type-id", step_key: "lesson_plan", display_name: "Lesson Plan", sort_order: 1, description: "", scope: "path", is_required: true, created_at: "" };
+    expect(orderedPathSteps([definition], "type-id", "employment").find(step => step.step_key === "lesson_plan")?.is_required).toBe(true);
+  });
   it("places Diagnostic after Lesson Plan with no Daily DSA step without changing admin definitions", () => {
     const keys = ["modules_and_units", "lesson_plan", "job_listings"];
     const definitions = keys.map((key, index) => ({ id: key, type_id: "employment-id", step_key: key, display_name: key, sort_order: index + 1, description: "", scope: "path", is_required: true, created_at: "" } satisfies LearningPathStep));
