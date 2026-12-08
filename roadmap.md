@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Detect academic/pathway enrollment codes, dynamically label the student dialog, and open pathway diagnostics without schema changes.
+- [x] Enforce pathway publication/schedule and optional roster restriction; 13 tests passed and live test-student detection, open enrollment, restricted rejection and repeat enrollment verified. Populated diagnostics unverified: existing diagnostic guard rejects saving rounds; no schema changes made.
+
 - [x] Cap Python notebook cell growth at 25 lines before scrolling for both code and text cells
 
 - [x] Connect pathway Assistant, Content Library and Support within the teacher sidebar, preserving path scope and existing permissions without schema changes

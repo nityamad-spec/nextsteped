@@ -15,22 +15,20 @@
  *   1. Validate the body with Zod.
  *   2. Look up the course by enrollment_code.
  *   3. Return typed errors for not-found / not-published / not-open.
- *   4. On success return { valid: true, course: { id, name, course_code } }.
+ *   4. On success return { valid: true, type: "academic", course: { id, name, course_code } }.
  */
 
 // Public endpoint to validate an enrollment code in real time during signup.
-// Returns { valid: true, course: { id, name, course_code } } or { valid: false, error }.
+// Returns { valid: true, type: "academic", course: { id, name, course_code } } or { valid: false, error }.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "https://esm.sh/zod@3.23.8";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { PATH_ENROLLMENT_COLUMNS, pathEnrollmentError } from "../_shared/path-enrollment.ts";
 
 const BodySchema = z.object({
   enrollment_code: z.string().trim().min(1).max(50),
+  include_learning_paths: z.boolean().optional().default(false),
 });
 
 Deno.serve(async (req) => {
@@ -53,12 +51,26 @@ Deno.serve(async (req) => {
       { auth: { autoRefreshToken: false, persistSession: false } },
     );
 
-    const { data: course } = await adminClient
+    const { data: course, error: courseError } = await adminClient
       .from("courses")
       .select("id, name, course_code, enrollment_open, published")
       .eq("enrollment_code", code)
       .maybeSingle();
 
+    if (courseError) throw courseError;
+    if (!course && parsed.data.include_learning_paths) {
+      // Path codes are generated uppercase; academic codes retain their existing exact matching.
+      const { data: path, error: pathError } = await adminClient
+        .from("learning_paths").select(PATH_ENROLLMENT_COLUMNS)
+        .eq("enrollment_code", code.toUpperCase()).maybeSingle();
+      if (pathError) throw pathError;
+      if (path) {
+        const error = pathEnrollmentError(path);
+        return new Response(JSON.stringify(error ? { valid: false, error } : {
+          valid: true, type: "learning_path", learning_path: { id: path.id, name: path.name },
+        }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+    }
     if (!course) {
       return new Response(
         JSON.stringify({ valid: false, error: "Invalid enrollment code. Please check with your instructor." }),
@@ -79,7 +91,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ valid: true, course: { id: course.id, name: course.name, course_code: course.course_code } }),
+      JSON.stringify({ valid: true, type: "academic", course: { id: course.id, name: course.name, course_code: course.course_code } }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (err: any) {

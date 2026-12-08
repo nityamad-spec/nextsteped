@@ -28,11 +28,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "https://esm.sh/zod@3.23.8";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { PATH_ENROLLMENT_COLUMNS, pathEnrollmentError, pathRosterError } from "../_shared/path-enrollment.ts";
 
 const BodySchema = z.object({
   enrollment_code: z.string().trim().min(1).max(50),
@@ -79,7 +76,7 @@ Deno.serve(async (req) => {
     // Verify caller is a student
     const { data: profile } = await adminClient
       .from("profiles")
-      .select("role")
+      .select("role, name")
       .eq("id", user.id)
       .maybeSingle();
     if (profile?.role !== "student") {
@@ -89,11 +86,38 @@ Deno.serve(async (req) => {
     }
 
     // Validate code
-    const { data: course } = await adminClient
+    const { data: course, error: courseError } = await adminClient
       .from("courses")
       .select("id, name, enrollment_open, published, roster_enforcement")
       .eq("enrollment_code", parsed.data.enrollment_code.trim())
       .maybeSingle();
+    if (courseError) throw courseError;
+    if (!course) {
+      const { data: path, error: lookupError } = await adminClient.from("learning_paths")
+        .select(PATH_ENROLLMENT_COLUMNS).eq("enrollment_code", parsed.data.enrollment_code.toUpperCase()).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (path) {
+        const scheduleError = pathEnrollmentError(path);
+        if (scheduleError) return new Response(JSON.stringify({ error: scheduleError }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        const email = (user.email ?? "").trim().toLowerCase();
+        if (!email || !user.email_confirmed_at) return new Response(JSON.stringify({ error: "Please verify your email before enrolling." }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        const { data: roster, error: rosterError } = await adminClient.from("learning_path_roster")
+          .select("id").eq("learning_path_id", path.id).eq("email", email).maybeSingle();
+        if (rosterError) throw rosterError;
+        const denied = pathRosterError(path.roster_enforcement, Boolean(roster));
+        if (denied) return new Response(JSON.stringify({ error: denied }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        if (!roster) {
+          const { error: joinError } = await adminClient.from("learning_path_roster").upsert({
+            learning_path_id: path.id, email, full_name: profile.name?.slice(0, 200) || null,
+            added_by: user.id, source: "manual",
+          }, { onConflict: "learning_path_id,email", ignoreDuplicates: true });
+          if (joinError) throw joinError;
+        }
+        // Never write a path ID to academic enrollments or active_course_id.
+        return new Response(JSON.stringify({ ok: true, type: "learning_path", learning_path_id: path.id,
+          learning_path_name: path.name, already_enrolled: Boolean(roster) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+    }
     if (!course || !course.published) {
       return new Response(JSON.stringify({ error: "Invalid enrollment code." }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -133,7 +157,7 @@ Deno.serve(async (req) => {
       // Still set active so dashboard switches to it
       await adminClient.from("profiles").update({ active_course_id: course.id }).eq("id", user.id);
       return new Response(
-        JSON.stringify({ ok: true, course_id: course.id, course_name: course.name, already_enrolled: true }),
+        JSON.stringify({ ok: true, type: "academic", course_id: course.id, course_name: course.name, already_enrolled: true }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -149,7 +173,7 @@ Deno.serve(async (req) => {
     await adminClient.from("profiles").update({ active_course_id: course.id }).eq("id", user.id);
 
     return new Response(
-      JSON.stringify({ ok: true, course_id: course.id, course_name: course.name }),
+      JSON.stringify({ ok: true, type: "academic", course_id: course.id, course_name: course.name }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (err: any) {

@@ -11,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import StudentAcademicProfileGate from "@/components/pathway/StudentAcademicProfileGate";
+import { useSearchParams } from "react-router-dom";
 
 const db = supabase as any;
 type Q = { id: string; format: string; difficulty: string; prompt: string; options: string[] };
@@ -19,6 +20,8 @@ type Session = { attemptId: string; startedAt: string; tier: string | null; titl
 
 const PathwayDiagnostics = () => {
   const qc = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const selectedPath = searchParams.get("path");
   const [session, setSession] = useState<Session | null>(null);
   const list = useQuery({
     queryKey: ["student-path-diagnostics"],
@@ -30,13 +33,14 @@ const PathwayDiagnostics = () => {
     setSession(data);
   };
   if (session) return <Runner session={session} onDone={() => { setSession(null); qc.invalidateQueries({ queryKey: ["student-path-diagnostics"] }); }} />;
+  const paths = list.data?.filter((p) => !selectedPath || p.pathId === selectedPath) ?? [];
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <h1 className="text-2xl font-bold">Pathway diagnostics</h1>
       {list.isLoading ? <Skeleton className="h-32" /> : list.error ? <p className="text-destructive">Could not load your diagnostics.</p>
-        : !list.data?.length ? <p className="text-muted-foreground">You have no pathway diagnostics yet.</p>
-        : list.data.map((p) => (
+        : !paths.length ? <p className="text-muted-foreground">{selectedPath ? "Enrollment confirmed. Your instructor hasn't made diagnostics available for this learning path yet." : "You have no pathway diagnostics yet."}</p>
+        : paths.map((p) => (
           <Card key={p.pathId}>
             <CardHeader><CardTitle>{p.pathTitle}</CardTitle></CardHeader>
             <CardContent className="space-y-2">

@@ -154,7 +154,7 @@ const StudentCourseSwitcher = ({ onAddCourse }: StudentCourseSwitcherProps) => {
                 className="gap-2 text-primary"
               >
                 <PlusCircle className="h-4 w-4" />
-                Add a Course
+                Add Course or Learning Path
               </CommandItem>
             </CommandGroup>
           </CommandList>
