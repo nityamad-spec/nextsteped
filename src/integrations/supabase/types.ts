@@ -2783,15 +2783,22 @@ export type Database = {
       }
       learning_path_diagnostic_attempts: {
         Row: {
+          advisory_flags: NonNullable<Json>
           behavioral_score: number | null
           completed_at: string | null
+          composite_score: number | null
           correct_count: number
           diagnostic_id: string
           gradable_count: number
           id: string
+          integrity_events: NonNullable<Json>
           learning_path_id: string
           overall_readiness: string | null
+          pace_adjustment: number | null
           round_order: number | null
+          score_breakdown: NonNullable<Json>
+          scored_at: string | null
+          scoring_version: string | null
           standard_score: number | null
           started_at: string
           status: string
@@ -2800,18 +2807,26 @@ export type Database = {
           technical_score: number | null
           tier: string | null
           voice_transcript: NonNullable<Json>
+          weighted_accuracy: number | null
         }
         ComputedFields: never
         Insert: {
+          advisory_flags?: NonNullable<Json>
           behavioral_score?: number | null
           completed_at?: string | null
+          composite_score?: number | null
           correct_count?: number
           diagnostic_id: string
           gradable_count?: number
           id?: string
+          integrity_events?: NonNullable<Json>
           learning_path_id: string
           overall_readiness?: string | null
+          pace_adjustment?: number | null
           round_order?: number | null
+          score_breakdown?: NonNullable<Json>
+          scored_at?: string | null
+          scoring_version?: string | null
           standard_score?: number | null
           started_at?: string
           status?: string
@@ -2820,17 +2835,25 @@ export type Database = {
           technical_score?: number | null
           tier?: string | null
           voice_transcript?: NonNullable<Json>
+          weighted_accuracy?: number | null
         }
         Update: {
+          advisory_flags?: NonNullable<Json>
           behavioral_score?: number | null
           completed_at?: string | null
+          composite_score?: number | null
           correct_count?: number
           diagnostic_id?: string
           gradable_count?: number
           id?: string
+          integrity_events?: NonNullable<Json>
           learning_path_id?: string
           overall_readiness?: string | null
+          pace_adjustment?: number | null
           round_order?: number | null
+          score_breakdown?: NonNullable<Json>
+          scored_at?: string | null
+          scoring_version?: string | null
           standard_score?: number | null
           started_at?: string
           status?: string
@@ -2839,6 +2862,7 @@ export type Database = {
           technical_score?: number | null
           tier?: string | null
           voice_transcript?: NonNullable<Json>
+          weighted_accuracy?: number | null
         }
         Relationships: [
           {
@@ -2860,10 +2884,13 @@ export type Database = {
       learning_path_diagnostic_questions: {
         Row: {
           answer: string
+          bloom_level: number
           concept: string
           created_at: string
           diagnostic_id: string
           difficulty: string
+          difficulty_estimate: number
+          expected_time_seconds: number
           format: string
           id: string
           learning_path_id: string
@@ -2876,10 +2903,13 @@ export type Database = {
         ComputedFields: never
         Insert: {
           answer?: string
+          bloom_level?: number
           concept?: string
           created_at?: string
           diagnostic_id: string
           difficulty: string
+          difficulty_estimate?: number
+          expected_time_seconds?: number
           format: string
           id?: string
           learning_path_id: string
@@ -2891,10 +2921,13 @@ export type Database = {
         }
         Update: {
           answer?: string
+          bloom_level?: number
           concept?: string
           created_at?: string
           diagnostic_id?: string
           difficulty?: string
+          difficulty_estimate?: number
+          expected_time_seconds?: number
           format?: string
           id?: string
           learning_path_id?: string
@@ -2926,6 +2959,7 @@ export type Database = {
           attempt_id: string
           created_at: string
           difficulty: string
+          evaluation: NonNullable<Json>
           format: string
           id: string
           is_correct: boolean | null
@@ -2941,6 +2975,7 @@ export type Database = {
           attempt_id: string
           created_at?: string
           difficulty: string
+          evaluation?: NonNullable<Json>
           format: string
           id?: string
           is_correct?: boolean | null
@@ -2955,6 +2990,7 @@ export type Database = {
           attempt_id?: string
           created_at?: string
           difficulty?: string
+          evaluation?: NonNullable<Json>
           format?: string
           id?: string
           is_correct?: boolean | null
@@ -5104,10 +5140,20 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
-      submit_path_diagnostic: {
-        Args: { _attempt_id: string; _responses: Json; _voice: Json }
-        Returns: Json
-      }
+      submit_path_diagnostic:
+        | {
+            Args: { _attempt_id: string; _responses: Json; _voice: Json }
+            Returns: Json
+          }
+        | {
+            Args: {
+              _attempt_id: string
+              _integrity: Json
+              _responses: Json
+              _voice: Json
+            }
+            Returns: Json
+          }
       suspend_learning_path_diagnostic_rounds: {
         Args: {
           _diagnostic_id: string

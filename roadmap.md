@@ -1,5 +1,10 @@
 # Roadmap
 
+- [x] Add Employment-only diagnostic question calibration, active-time/integrity capture, weighted technical and structured voice scoring, and persisted score breakdowns.
+- [x] Add admin composite ranking, advisory flags, low-technical filtering, detailed score review, and scoring retry without automatic disqualification.
+- [x] Apply migration 0054; deploy generation/scoring functions; pass 69 focused checks and all 659 executed full-suite tests, with clean typecheck/build and anonymous-request rejection. Two unrelated test files cannot load because document.queryCommandSupported is missing.
+- [ ] Verify a populated live admin ranking and AI-scored submission — the available signed-in account is a student, no pathway attempts exist, and live verification must remain read-only.
+
 - [x] Create independent Employment pathway tables for jobs/target role, capstones, communication, story bank, mocks, student page access, unit progress, concept mastery and assistant chats, with Employment-only, scope and ownership checks.
 - [x] Move pathway content and student page access saving to these tables (no prior saved files existed to copy); signed-out requests are refused.
 - [ ] Show saved unit progress, mastery and pathway chat history on student screens — no student pathway assistant or scoring exists yet to feed these tables.

@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usePathCurriculum } from "@/hooks/usePathCurriculum";
 import { unitConceptLabels } from "@/lib/pathCurriculum";
 import {
-  adaptivePool, adjustFormatMix, allocate, CSV_TEMPLATE, DIFFICULTY_LABELS, draftKey, FORMAT_LABELS, hasBehavioral, hasTechnical, newRound,
+  adaptivePool, adjustFormatMix, allocate, CSV_TEMPLATE, defaultDifficultyEstimate, defaultExpectedTime, DIFFICULTY_LABELS, draftKey, FORMAT_LABELS, hasBehavioral, hasTechnical, newRound,
   generationPlan, parseQuestionUpload, readDraft, TIME_PRESETS, validateQuestion, validateRound,
   type DiagnosticKind, type DiagnosticRound, type Difficulty, type EmploymentDiagnosticDraft, type TechFormat, type TechQuestion,
 } from "@/lib/employmentDiagnostics";
@@ -158,7 +158,10 @@ function TechnicalSection({ pathId, round, update, concepts, modules }: { pathId
   const visibleQuestions = round.questions.filter(q => q.difficulty === selectedTier);
   const tiers = Object.keys(DIFFICULTY_LABELS) as Difficulty[];
   const bank = (f: TechFormat, d: Difficulty) => round.questions.filter(q => q.format === f && q.difficulty === d).length;
-  const blank = (): TechQuestion => ({ id: crypto.randomUUID(), format: "mcq", difficulty: selectedTier, prompt: "", options: ["", "", "", ""], answer: "", concept: "", moduleId: "" });
+  const blank = (): TechQuestion => ({
+    id: crypto.randomUUID(), format: "mcq", difficulty: selectedTier, prompt: "", options: ["", "", "", ""], answer: "", concept: "", moduleId: "",
+    bloomLevel: 2, difficultyEstimate: defaultDifficultyEstimate(selectedTier), expectedTimeSeconds: defaultExpectedTime("mcq"),
+  });
   const [generating, setGenerating] = useState(false);
   const plan = generationPlan(round);
   const planTotal = plan.reduce((s, r) => s + r.mcq + r.true_false + r.short_answer, 0);
@@ -182,6 +185,7 @@ function TechnicalSection({ pathId, round, update, concepts, modules }: { pathId
   }
   return <section className="space-y-4 border-t pt-5">
     <h3 className="flex items-center gap-2 font-semibold"><Code2 className="h-4 w-4" />Technical assessment</h3>
+    <p className="text-sm text-muted-foreground">Scores weight difficulty and Bloom level within each format, then apply your format mix. Accuracy is the core score; pace can adjust it by only −5 to +5 points.</p>
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="space-y-2"><Label>Time limit</Label>
         <div className="flex flex-wrap gap-2">{TIME_PRESETS.map(m => <Button key={m} type="button" size="sm" variant={round.timeLimitMinutes === m ? "default" : "outline"} onClick={() => update({ timeLimitMinutes: m })}>{m === 60 ? "1 hour" : `${m} min`}</Button>)}
@@ -213,7 +217,7 @@ function TechnicalSection({ pathId, round, update, concepts, modules }: { pathId
       {tiers.some(tier => round.questions.filter(q => q.difficulty === tier).length < pool[tier]) && <p className="text-xs text-muted-foreground">Pool still needed: {tiers.map(tier => `${DIFFICULTY_LABELS[tier]} ${Math.max(0, pool[tier] - round.questions.filter(q => q.difficulty === tier).length)}`).join(" · ")}</p>}
       <ul className="divide-y rounded-lg border">{visibleQuestions.map(q => <li key={q.id} className="flex items-start gap-3 p-3">
         <div className="min-w-0 flex-1"><p className="whitespace-pre-wrap break-words text-sm">{q.prompt}</p>
-          <div className="mt-1 flex flex-wrap gap-1"><Badge variant="outline">{FORMAT_LABELS[q.format]}</Badge><Badge variant="outline">{DIFFICULTY_LABELS[q.difficulty]}</Badge>{q.concept && <Badge variant="secondary">{q.concept}</Badge>}</div></div>
+          <div className="mt-1 flex flex-wrap gap-1"><Badge variant="outline">{FORMAT_LABELS[q.format]}</Badge><Badge variant="outline">{DIFFICULTY_LABELS[q.difficulty]}</Badge><Badge variant="outline">Bloom {q.bloomLevel}</Badge><Badge variant="outline">Difficulty {q.difficultyEstimate.toFixed(1)}</Badge><Badge variant="outline">{q.expectedTimeSeconds}s expected</Badge>{q.concept && <Badge variant="secondary">{q.concept}</Badge>}</div></div>
         <Button variant="ghost" size="icon" aria-label="Edit question" onClick={() => { setErr(null); setEditing({ ...q, options: q.format === "mcq" ? [...q.options] : ["", "", "", ""] }); }}><Pencil className="h-4 w-4" /></Button>
         <Button variant="ghost" size="icon" aria-label="Delete question" onClick={() => update({ questions: round.questions.filter(x => x.id !== q.id) })}><Trash2 className="h-4 w-4" /></Button>
       </li>)}{!visibleQuestions.length && <li className="p-6 text-center text-sm text-muted-foreground">No questions in this tier yet.</li>}</ul>
@@ -226,6 +230,12 @@ function TechnicalSection({ pathId, round, update, concepts, modules }: { pathId
           <div className="space-y-2"><Label>Tier</Label><Select value={editing.difficulty} onValueChange={v => setEditing({ ...editing, difficulty: v as Difficulty })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{(Object.keys(DIFFICULTY_LABELS) as Difficulty[]).map(d => <SelectItem key={d} value={d}>{DIFFICULTY_LABELS[d]}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2"><Label>Module</Label><Select value={editing.moduleId || "any"} onValueChange={v => setEditing({ ...editing, moduleId: v === "any" ? "" : v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="any">Whole pathway</SelectItem>{modules.map(m => <SelectItem key={m.id} value={m.id}>{m.module_number}. {m.title}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2"><Label>Concept</Label><Select value={editing.concept || "none"} onValueChange={v => setEditing({ ...editing, concept: v === "none" ? "" : v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">None</SelectItem>{concepts.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
+        </div>
+        <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-3">
+          <div className="space-y-2"><Label>Bloom level</Label><Select value={String(editing.bloomLevel)} onValueChange={v => setEditing({ ...editing, bloomLevel: Number(v) })}><SelectTrigger aria-label="Bloom level"><SelectValue /></SelectTrigger><SelectContent>{["Remember", "Understand", "Apply", "Analyze", "Evaluate", "Create"].map((label, i) => <SelectItem key={label} value={String(i + 1)}>{i + 1} · {label}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-2"><Label htmlFor="q-difficulty">Difficulty (0.1–1.0)</Label><Input id="q-difficulty" type="number" min={0.1} max={1} step={0.1} value={editing.difficultyEstimate} onChange={e => setEditing({ ...editing, difficultyEstimate: Number(e.target.value) })} /></div>
+          <div className="space-y-2"><Label htmlFor="q-expected">Expected seconds</Label><Input id="q-expected" type="number" min={5} max={7200} step={5} value={editing.expectedTimeSeconds} onChange={e => setEditing({ ...editing, expectedTimeSeconds: Number(e.target.value) })} /></div>
+          <p className="text-xs text-muted-foreground sm:col-span-3">These calibrate weighted accuracy and the small pace adjustment. Bloom 1–2 = 1×, 3–4 = 1.5×, 5–6 = 2×.</p>
         </div>
         <div className="space-y-2"><Label htmlFor="q-prompt">{editing.format === "coding" ? "Problem statement" : "Question"}</Label><Textarea id="q-prompt" rows={4} value={editing.prompt} onChange={e => setEditing({ ...editing, prompt: e.target.value })} /></div>
         {editing.format === "mcq" && <div className="space-y-2"><Label>Options (pick the correct one)</Label><RadioGroup value={editing.answer} onValueChange={v => setEditing({ ...editing, answer: v })}>
@@ -247,6 +257,7 @@ function BehavioralSection({ round, update, bolnaStatus }: { round: DiagnosticRo
   return <section className="space-y-4 border-t pt-5">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-semibold"><Mic className="h-4 w-4" />Behavioral voice interview</h3>
       <Badge variant={connected ? "outline" : "secondary"}>Bolna: {connected ? "connected" : bolnaStatus ? bolnaStatus : "status unavailable"}</Badge></div>
+    <p className="text-sm text-muted-foreground">Voice evaluation scores answer substance only: 30% directness, 40% concrete context/action, and 30% structured reasoning. Accent and speaking polish are not scored.</p>
     <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
       <div className="space-y-2"><Label htmlFor="voice-min">Interview length (minutes)</Label><Input id="voice-min" type="number" min={5} max={60} value={round.voiceMinutes} onChange={e => update({ voiceMinutes: Number(e.target.value) || 0 })} /></div>
       <div className="space-y-2"><Label htmlFor="agent-prompt">Interviewer instructions</Label><Textarea id="agent-prompt" rows={3} placeholder="e.g. You are a friendly engineering manager. Ask each question, follow up once for missing STAR details, keep it conversational." value={round.agentPrompt} onChange={e => update({ agentPrompt: e.target.value })} /></div>

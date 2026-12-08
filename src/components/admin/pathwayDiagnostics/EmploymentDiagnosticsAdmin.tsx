@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Lock, Unlock, Loader2 } from "lucide-react";
+import { Lock, Unlock, Loader2, AlertTriangle, ShieldAlert, ArrowUpDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,9 +37,11 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
   const pathId = fixedPathId ?? params.get("path") ?? "";
   const [search, setSearch] = useState("");
   const [readiness, setReadiness] = useState("all");
+  const [hideLowTech, setHideLowTech] = useState(false);
+  const [sortByScore, setSortByScore] = useState(true);
   const [selected, setSelected] = useState<Record<string, Set<string>>>({});
   const [busy, setBusy] = useState(false);
-  const [detail, setDetail] = useState<{ attemptId: string | null; name: string; transcript: any[]; profile?: any } | null>(null);
+  const [detail, setDetail] = useState<{ attemptId: string | null; name: string; transcript: any[]; profile?: any; student?: RoundRow["students"][number] } | null>(null);
 
   const paths = useQuery({
     queryKey: ["admin-employment-paths"],
@@ -71,10 +73,15 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
   const rows = useMemo(() => {
     const all = cohort.data ? buildRoundRows(cohort.data) : [];
     const q = search.trim().toLowerCase();
-    return all.map((r) => ({ ...r, students: r.students.filter((s) =>
-      (!q || s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q)) &&
-      (readiness === "all" || (readiness === "none" ? !s.readiness : s.readiness === readiness))) }));
-  }, [cohort.data, search, readiness]);
+    return all.map((r) => {
+      const students = r.students.filter((s) =>
+        (!q || s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q)) &&
+        (!hideLowTech || !s.advisoryFlags.includes("low_technical")) &&
+        (readiness === "all" || (readiness === "none" ? !s.readiness : s.readiness === readiness)));
+      if (sortByScore) students.sort((a, b) => (b.compositeScore ?? -1) - (a.compositeScore ?? -1) || a.name.localeCompare(b.name));
+      return { ...r, students };
+    });
+  }, [cohort.data, search, readiness, hideLowTech, sortByScore]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-path-diagnostics", pathId] });
 
@@ -87,6 +94,16 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
     if (error) return toast.error(error.message);
     toast.success(open ? `Unlocked for ${studentIds.length} student(s)` : `Suspended ${studentIds.length} student(s)`);
     setSelected((s) => ({ ...s, [diagnosticId]: new Set() }));
+    refresh();
+  };
+
+  const scoreAttempt = async (attemptId: string) => {
+    if (!canApprove) return;
+    setBusy(true);
+    const { data, error } = await supabase.functions.invoke("score-pathway-diagnostic", { body: { attemptId } });
+    setBusy(false);
+    if (error || data?.error) return toast.error(data?.error ?? "Could not score this attempt. Please try again.");
+    toast.success("Diagnostic scored with weighted technical and voice rubrics.");
     refresh();
   };
 
@@ -106,6 +123,8 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
           <SelectTrigger className="sm:w-56" aria-label="Filter by readiness"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="all">All readiness tiers</SelectItem><SelectItem value="expert">Expert (80%+)</SelectItem><SelectItem value="proficient">Proficient (60–79%)</SelectItem><SelectItem value="developing">Developing (40–59%)</SelectItem><SelectItem value="beginner">Beginner (&lt;40%)</SelectItem><SelectItem value="none">Not scored</SelectItem></SelectContent>
         </Select>
+        <Button variant={sortByScore ? "default" : "outline"} aria-pressed={sortByScore} onClick={() => setSortByScore(v => !v)}><ArrowUpDown className="mr-1 h-4 w-4" />Composite rank</Button>
+        <Button variant={hideLowTech ? "default" : "outline"} aria-pressed={hideLowTech} onClick={() => setHideLowTech(v => !v)}>Hide low-tech flags</Button>
       </div>}
 
       {!pathId ? <p className="text-sm text-muted-foreground">Pick a pathway to see its diagnostic rounds and students.</p>
@@ -116,7 +135,8 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
             onToggle={(sid) => toggle(round.id, sid)}
             onSelectAll={(ids) => setSelected((s) => ({ ...s, [round.id]: new Set(ids) }))}
             onAccess={(ids, open) => setAccess(round.id, ids, open)}
-            onDetail={(st) => setDetail({ attemptId: st.attemptId, name: st.name, transcript: st.attemptId ? st.transcript : [], profile: st.studentId ? profileBy.get(st.studentId) : undefined })} />)}
+            onScore={scoreAttempt}
+            onDetail={(st) => setDetail({ attemptId: st.attemptId, name: st.name, transcript: st.attemptId ? st.transcript : [], profile: st.studentId ? profileBy.get(st.studentId) : undefined, student: st })} />)}
 
       {!fixedPathId && pathId && cohort.data && <section className="space-y-3 border-t pt-5" aria-label="Curriculum approval">
         <h2 className="text-lg font-semibold">Curriculum approval</h2>
@@ -138,10 +158,10 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
 
 const statusBadge = (s: string) => s === "completed" ? <Badge>Completed</Badge> : s === "in_progress" ? <Badge variant="secondary">In progress</Badge> : <Badge variant="outline">Not started</Badge>;
 
-const RoundCard = ({ round, canApprove, profileBy, selected, busy, onToggle, onSelectAll, onAccess, onDetail }: {
+const RoundCard = ({ round, canApprove, profileBy, selected, busy, onToggle, onSelectAll, onAccess, onScore, onDetail }: {
   canApprove: boolean;
   round: RoundRow; profileBy: Map<string, any>; selected: Set<string>; busy: boolean; onToggle: (id: string) => void; onSelectAll: (ids: string[]) => void;
-  onAccess: (ids: string[], open: boolean) => void; onDetail: (s: RoundRow["students"][number]) => void;
+  onAccess: (ids: string[], open: boolean) => void; onScore: (attemptId: string) => void; onDetail: (s: RoundRow["students"][number]) => void;
 }) => {
   const gated = round.order > 1;
   const controls = gated && canApprove;
@@ -171,7 +191,7 @@ const RoundCard = ({ round, canApprove, profileBy, selected, busy, onToggle, onS
             {controls && <TableHead className="w-8"><Checkbox aria-label="Select all eligible" checked={selectable.length > 0 && sel.length === selectable.length} onCheckedChange={(c) => onSelectAll(c ? selectable : [])} /></TableHead>}
             <TableHead>Student</TableHead>
             {gated && <TableHead>Round {round.order - 1}</TableHead>}
-            <TableHead>Status</TableHead><TableHead>Tier</TableHead><TableHead>Technical score</TableHead><TableHead>Readiness</TableHead><TableHead>B.Tech</TableHead><TableHead>Skills</TableHead>
+            <TableHead>Status</TableHead><TableHead>Rank</TableHead><TableHead>Composite</TableHead><TableHead>Technical</TableHead><TableHead>Voice</TableHead><TableHead>Readiness</TableHead><TableHead>Advisory review</TableHead><TableHead>B.Tech</TableHead><TableHead>Skills</TableHead>
             {gated && <TableHead>Access</TableHead>}
           </TableRow></TableHeader>
           <TableBody>
@@ -182,9 +202,12 @@ const RoundCard = ({ round, canApprove, profileBy, selected, busy, onToggle, onS
                   <span className="font-medium">{s.name}</span><span className="block text-xs text-muted-foreground">{s.email}</span></Button></TableCell>
                 {gated && <TableCell>{s.priorScore != null ? `${s.priorScore}%` : statusBadge(s.priorStatus)}</TableCell>}
                 <TableCell><Badge variant={s.access === "revoked" ? "destructive" : s.status === "completed" ? "default" : "outline"} className="whitespace-nowrap">{s.label}</Badge></TableCell>
-                <TableCell className="capitalize">{s.tier ?? "—"}</TableCell>
-                <TableCell>{s.score != null ? `${s.score}%` : s.status === "completed" ? "Needs review" : "—"}</TableCell>
+                <TableCell>{s.rank != null ? <div className="flex items-center gap-1"><span className="font-semibold">#{s.rank}</span>{s.rank <= 200 && <Badge variant="secondary">Top 200</Badge>}</div> : "—"}</TableCell>
+                <TableCell>{s.compositeScore != null ? <span className="font-semibold">{s.compositeScore}%</span> : s.status === "completed" ? "Pending" : "—"}</TableCell>
+                <TableCell>{s.score != null ? `${s.score}%` : s.status === "completed" ? <Button size="sm" variant="outline" disabled={!canApprove || busy || !s.attemptId} onClick={() => s.attemptId && onScore(s.attemptId)}>Score now</Button> : "—"}</TableCell>
+                <TableCell>{s.behavioralScore != null ? `${s.behavioralScore}%` : "—"}</TableCell>
                 <TableCell className="capitalize">{s.readiness ?? "—"}</TableCell>
+                <TableCell><AdvisoryBadges student={s} /></TableCell>
                 {(() => { const pr = s.studentId ? profileBy.get(s.studentId) : null; return <>
                   <TableCell className="whitespace-nowrap">{pr ? formatScore(pr.btech_score, pr.btech_scale) : <span className="text-xs text-muted-foreground">No profile</span>}</TableCell>
                   <TableCell className="max-w-48 truncate text-xs" title={pr?.technical_skills?.join(", ")}>{pr?.technical_skills?.length ? pr.technical_skills.slice(0, 3).join(", ") + (pr.technical_skills.length > 3 ? ` +${pr.technical_skills.length - 3}` : "") : "—"}</TableCell>
@@ -202,14 +225,17 @@ const RoundCard = ({ round, canApprove, profileBy, selected, busy, onToggle, onS
   );
 };
 
-const AttemptSheet = ({ detail, onClose }: { detail: { attemptId: string | null; name: string; transcript: any[]; profile?: any } | null; onClose: () => void }) => {
+const flagLabel = (flag: string) => flag === "low_technical" ? "Low technical <45%" : flag === "score_discrepancy" ? "Voice leads technical by >35" : "Integrity review";
+const AdvisoryBadges = ({ student }: { student: RoundRow["students"][number] }) => student.advisoryFlags.length ? <div className="flex max-w-64 flex-wrap gap-1">{student.advisoryFlags.map(flag => <Badge key={flag} variant="outline" className="whitespace-normal">{flag === "integrity_review" ? <ShieldAlert className="mr-1 h-3 w-3" /> : <AlertTriangle className="mr-1 h-3 w-3" />}{flagLabel(flag)}</Badge>)}</div> : <span className="text-xs text-muted-foreground">None</span>;
+
+const AttemptSheet = ({ detail, onClose }: { detail: { attemptId: string | null; name: string; transcript: any[]; profile?: any; student?: RoundRow["students"][number] } | null; onClose: () => void }) => {
   const responses = useQuery({
     queryKey: ["admin-path-diag-responses", detail?.attemptId],
     enabled: !!detail?.attemptId,
     queryFn: async () => {
       if (!detail?.attemptId) return [];
       const { data, error } = await db.from("learning_path_diagnostic_responses")
-        .select("id,difficulty,format,response,is_correct,learning_path_diagnostic_questions(prompt,answer)").eq("attempt_id", detail.attemptId);
+        .select("id,difficulty,format,response,is_correct,points,time_spent_seconds,evaluation,learning_path_diagnostic_questions(prompt,answer,bloom_level,difficulty_estimate,expected_time_seconds)").eq("attempt_id", detail.attemptId);
       if (error) throw error;
       return data as any[];
     },
@@ -220,6 +246,7 @@ const AttemptSheet = ({ detail, onClose }: { detail: { attemptId: string | null;
         <SheetHeader><SheetTitle>{detail?.name}</SheetTitle></SheetHeader>
         <div className="mt-4 space-y-3">
           <AcademicProfileSummary profile={detail?.profile} />
+          {detail?.student && <ScoreSummary student={detail.student} />}
           {detail?.attemptId && <h3 className="pt-2 font-semibold">Diagnostic answers</h3>}
           {detail?.attemptId && responses.isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
           {(responses.data ?? []).map((r) => (
@@ -227,13 +254,17 @@ const AttemptSheet = ({ detail, onClose }: { detail: { attemptId: string | null;
               <div className="mb-1 flex gap-2"><Badge variant="outline" className="capitalize">{r.difficulty}</Badge><Badge variant="outline">{r.format}</Badge>
                 {r.is_correct === true && <Badge>Correct</Badge>}{r.is_correct === false && <Badge variant="destructive">Incorrect</Badge>}{r.is_correct == null && <Badge variant="secondary">Needs review</Badge>}</div>
               <p className="whitespace-pre-wrap font-medium">{r.learning_path_diagnostic_questions?.prompt}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Bloom {r.learning_path_diagnostic_questions?.bloom_level ?? 2} · Difficulty {Number(r.learning_path_diagnostic_questions?.difficulty_estimate ?? 0.5).toFixed(1)} · {r.time_spent_seconds ?? 0}s spent / {r.learning_path_diagnostic_questions?.expected_time_seconds ?? 60}s expected · {Math.round(Number(r.points ?? 0) * 100)}% credit</p>
               <p className="mt-1 whitespace-pre-wrap text-muted-foreground">Answer: {r.response || "(blank)"}</p>
+              {r.evaluation?.feedback && <p className="mt-1 rounded bg-muted p-2 text-xs">{r.evaluation.feedback}</p>}
               {r.learning_path_diagnostic_questions?.answer && <p className="text-xs text-muted-foreground">Key: {r.learning_path_diagnostic_questions.answer}</p>}
             </div>
           ))}
           {detail?.transcript?.length ? <h3 className="pt-2 font-semibold">Voice interview</h3> : null}
           {(detail?.transcript ?? []).map((t: any, i: number) => (
-            <div key={i} className="rounded-md border p-3 text-sm"><p className="font-medium">{t.prompt}</p><p className="mt-1 whitespace-pre-wrap text-muted-foreground">{t.transcript || "(no speech captured)"}</p></div>
+            <div key={i} className="rounded-md border p-3 text-sm"><p className="font-medium">{t.prompt}</p><p className="mt-1 whitespace-pre-wrap text-muted-foreground">{t.transcript || "(no speech captured)"}</p>
+              {t.rubric && <p className="mt-2 text-xs">Directness {t.rubric.directness}/10 · Action/context {t.rubric.action}/10 · Reasoning {t.rubric.reasoning}/10</p>}
+              {t.evaluation?.feedback && <p className="mt-1 rounded bg-muted p-2 text-xs">{t.evaluation.feedback}</p>}</div>
           ))}
         </div>
       </SheetContent>
@@ -242,6 +273,20 @@ const AttemptSheet = ({ detail, onClose }: { detail: { attemptId: string | null;
 };
 
 export default EmploymentDiagnosticsAdmin;
+
+const ScoreSummary = ({ student: s }: { student: RoundRow["students"][number] }) => (
+  <div className="space-y-3 rounded-md border p-3 text-sm">
+    <div className="flex items-start justify-between gap-2"><h3 className="font-semibold">Employment diagnostic score</h3><AdvisoryBadges student={s} /></div>
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div><dt className="text-xs text-muted-foreground">Composite</dt><dd className="text-lg font-semibold">{s.compositeScore != null ? `${s.compositeScore}%` : "Pending"}</dd></div>
+      <div><dt className="text-xs text-muted-foreground">Weighted accuracy</dt><dd>{s.weightedAccuracy != null ? `${s.weightedAccuracy}%` : "—"}</dd></div>
+      <div><dt className="text-xs text-muted-foreground">Pace adjustment</dt><dd>{s.paceAdjustment != null ? `${s.paceAdjustment > 0 ? "+" : ""}${s.paceAdjustment} pts` : "—"}</dd></div>
+    </dl>
+    <p className="text-xs text-muted-foreground">Combination rounds: 75% technical + 25% voice. Advisory flags are review signals only; they never automatically reject a student.</p>
+    {(s.integrity.tabBlurs > 0 || s.integrity.largePastes > 0) && <p className="text-xs">Recorded signals: {s.integrity.tabBlurs} tab/window blurs · {s.integrity.largePastes} multi-line pastes</p>}
+    {Array.isArray(s.scoreBreakdown?.formats) && <div className="space-y-1">{s.scoreBreakdown.formats.map((format: any) => <div key={format.format} className="grid grid-cols-[1fr_auto] gap-2 rounded bg-muted/50 p-2 text-xs"><span className="capitalize">{format.format.replaceAll("_", " ")} · {Math.round(format.mixWeight * 100)}% mix</span><span>{format.score}% ({format.paceAdjustment > 0 ? "+" : ""}{format.paceAdjustment} pace)</span></div>)}</div>}
+  </div>
+);
 
 const AcademicProfileSummary = ({ profile: p }: { profile?: any }) => (
   <div className="rounded-md border p-3 text-sm">

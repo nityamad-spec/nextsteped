@@ -20,6 +20,7 @@ export async function loadEmploymentDiagnostics(pathId: string): Promise<Employm
       questions: (questions.data ?? []).filter(q => q.diagnostic_id === r.id).map(q => ({
         id: q.id, format: q.format as TechFormat, difficulty: q.difficulty as DiagnosticRound["questions"][number]["difficulty"],
         prompt: q.prompt, options: Array.isArray(q.options) ? (q.options as string[]) : [], answer: q.answer, concept: q.concept, moduleId: q.module_id ?? "",
+        bloomLevel: q.bloom_level ?? 2, difficultyEstimate: Number(q.difficulty_estimate ?? 0.5), expectedTimeSeconds: q.expected_time_seconds ?? 60,
       })),
       voiceQuestions: (voice.data ?? []).filter(v => v.diagnostic_id === r.id).map(v => ({ id: v.id, prompt: v.prompt, competency: v.competency, criteria: v.criteria, timeLimitSeconds: v.time_limit_seconds ?? 120 })),
     })),

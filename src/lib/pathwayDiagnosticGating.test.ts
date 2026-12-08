@@ -18,6 +18,19 @@ describe("pathway diagnostic gating", () => {
     expect(rows[1].students[0].open).toBe(true);
     expect(rows[1].openCount).toBe(1);
   });
+  it("ranks composite scores and preserves advisory-only review flags", () => {
+    const rows = buildRoundRows({
+      rounds: [rounds[0]], roster,
+      attempts: [
+        { ...att("r1", "a@x.com", "u1", "completed"), technical_score: 40, behavioral_score: 90, composite_score: 52.5, advisory_flags: ["low_technical", "score_discrepancy"] },
+        { ...att("r1", "b@x.com", "u2", "completed"), technical_score: 80, behavioral_score: 80, composite_score: 80 },
+      ], access: [],
+    });
+    expect(rows[0].students[0].rank).toBe(2);
+    expect(rows[0].students[1].rank).toBe(1);
+    expect(rows[0].students[0].advisoryFlags).toEqual(["low_technical", "score_discrepancy"]);
+    expect(rows[0].students[0].status).toBe("completed");
+  });
   it("shows suspended and under-review states", () => {
     const rows = buildRoundRows({ rounds, roster, attempts: [att("r1", "a@x.com", "u1", "completed"), att("r1", "b@x.com", "u2", "completed")],
       access: [{ diagnostic_id: "r2", student_id: "u1", status: "revoked" }, { diagnostic_id: "r2", student_id: "u2", status: "locked" }] });

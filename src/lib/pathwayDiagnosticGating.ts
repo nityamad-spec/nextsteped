@@ -1,4 +1,10 @@
-export type Attempt = { id: string; diagnostic_id: string; student_id: string; student_email: string; status: string; tier: string | null; technical_score: number | null; voice_transcript: any; overall_readiness?: string | null };
+export type Attempt = {
+  id: string; diagnostic_id: string; student_id: string; student_email: string; status: string; tier: string | null;
+  technical_score: number | null; behavioral_score?: number | null; composite_score?: number | null;
+  weighted_accuracy?: number | null; pace_adjustment?: number | null; advisory_flags?: string[];
+  integrity_events?: { tabBlurs?: number; largePastes?: number }; score_breakdown?: any;
+  voice_transcript: any; overall_readiness?: string | null;
+};
 export type AccessStatus = "locked" | "eligible" | "unlocked" | "revoked";
 
 /** Human status shown to admins, e.g. "Round 2 Suspended / Under Review". */
@@ -14,7 +20,9 @@ export type RoundRow = {
   id: string; order: number; title: string; kind: string; completed: number; openCount: number;
   students: { email: string; name: string; studentId: string | null; attemptId: string | null; status: string; tier: string | null; score: number | null;
     transcript: any[]; priorStatus: string; priorScore: number | null; eligible: boolean; open: boolean;
-    access: AccessStatus; readiness: string | null; label: string }[];
+    access: AccessStatus; readiness: string | null; label: string;
+    compositeScore: number | null; behavioralScore: number | null; weightedAccuracy: number | null; paceAdjustment: number | null;
+    advisoryFlags: string[]; integrity: { tabBlurs: number; largePastes: number }; scoreBreakdown: any; rank: number | null }[];
 };
 
 /** Round 1 is open to every roster student; each later round is held until an admin reopens it for a student who completed the previous round. */
@@ -44,9 +52,20 @@ export function buildRoundRows(input: {
         eligible: !!prev && pa?.status === "completed" && !!studentId,
         open: access === "unlocked",
         access, readiness: a?.overall_readiness ?? null,
+        compositeScore: a?.composite_score ?? null,
+        behavioralScore: a?.behavioral_score ?? null,
+        weightedAccuracy: a?.weighted_accuracy ?? null,
+        paceAdjustment: a?.pace_adjustment ?? null,
+        advisoryFlags: Array.isArray(a?.advisory_flags) ? a.advisory_flags : [],
+        integrity: { tabBlurs: Number(a?.integrity_events?.tabBlurs ?? 0), largePastes: Number(a?.integrity_events?.largePastes ?? 0) },
+        scoreBreakdown: a?.score_breakdown ?? {},
+        rank: null as number | null,
         label: roundStatusLabel(r.round_order, status, access, pa?.status === "completed"),
       };
     });
+    const ranked = students.filter(s => s.status === "completed" && s.compositeScore != null)
+      .sort((a, b) => (b.compositeScore ?? 0) - (a.compositeScore ?? 0) || a.email.localeCompare(b.email));
+    ranked.forEach((student, index) => { student.rank = index + 1; });
     return { id: r.id, order: r.round_order, title: r.title, kind: r.kind,
       completed: students.filter((s) => s.status === "completed").length,
       openCount: prev ? students.filter((s) => s.open).length : students.length, students };

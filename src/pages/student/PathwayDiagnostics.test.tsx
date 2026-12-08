@@ -70,6 +70,31 @@ describe("pathway diagnostic availability", () => {
     expect(await screen.findByRole("button", { name: "Go to Dashboard" })).toBeEnabled();
   });
 
+  it("submits per-question time and integrity signals for advisory review", async () => {
+    const available = [{ id: "round-1", order: 1, title: "Technical", kind: "technical", timeLimitMinutes: 30, voiceMinutes: 0, status: "not_started", unlocked: true, score: null }];
+    rpc.mockImplementation(async (name: string) => {
+      if (name === "student_path_diagnostics") return { data: [{ pathId: "path-1", pathTitle: "Employment", rounds: available }], error: null };
+      if (name === "start_path_diagnostic") return { data: {
+        attemptId: "attempt-1", startedAt: new Date().toISOString(), tier: "medium", title: "Technical", kind: "technical", timeLimitMinutes: 30, voiceMinutes: 0,
+        standard: [], adaptive: [{ id: "question-1", format: "short_answer", difficulty: "medium", prompt: "Explain a variable", options: [] }], voiceQuestions: [],
+      }, error: null };
+      return { data: { submitted: true }, error: null };
+    });
+    openPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    const answer = await screen.findByPlaceholderText("Your answer");
+    fireEvent.change(answer, { target: { value: "A named reference" } });
+    for (let i = 0; i < 3; i++) fireEvent.paste(answer, { clipboardData: { getData: () => "first line\nsecond line" } });
+    for (let i = 0; i < 4; i++) { fireEvent.blur(window); fireEvent.focus(window); }
+    fireEvent.click(screen.getByRole("button", { name: "Submit round" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("submit_path_diagnostic", expect.anything()));
+    const call = rpc.mock.calls.find(([name]) => name === "submit_path_diagnostic");
+    expect(call?.[1]._responses["question-1"].answer).toBe("A named reference");
+    expect(call?.[1]._responses["question-1"].seconds).toEqual(expect.any(Number));
+    expect(call?.[1]._integrity).toEqual({ tabBlurs: 4, largePastes: 3 });
+    expect(invoke).toHaveBeenCalledWith("score-pathway-diagnostic", { body: { attemptId: "attempt-1" } });
+  });
+
   it("does not display another pathway's rounds when a pathway is selected", async () => {
     rpc.mockResolvedValue({ data: [{ pathId: "other-path", pathTitle: "Other", rounds }], error: null });
     openPage();

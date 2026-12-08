@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Lock, CheckCircle2, Mic, MicOff, Loader2, Clock, ArrowRight, ClipboardList } from "lucide-react";
@@ -16,7 +16,7 @@ import { studentPathUrl } from "@/lib/studentPathwaySelection";
 
 const db = supabase as any;
 type Q = { id: string; format: string; difficulty: string; prompt: string; options: string[] };
-type Round = { id: string; order: number; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; status: string; unlocked: boolean; score: number | null };
+type Round = { id: string; order: number; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; status: string; unlocked: boolean; score: number | null; technicalScore?: number | null; behavioralScore?: number | null; readiness?: string | null };
 type Session = { attemptId: string; startedAt: string; tier: string | null; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; standard: Q[]; adaptive: Q[]; voiceQuestions: { id: string; prompt: string; competency: string; timeLimitSeconds?: number }[] };
 
 const PathwayDiagnostics = () => {
@@ -80,7 +80,11 @@ const PathwayDiagnostics = () => {
                   <div>
                     <p className="font-medium">Round {r.order}: {r.title}</p>
                     <p className="text-xs capitalize text-muted-foreground">{r.kind} · {r.kind === "behavioral" ? r.voiceMinutes : r.timeLimitMinutes} min</p>
-                  {r.status === "completed" && <p className="mt-1 text-sm text-muted-foreground">Round {r.order} completed. Your submission is under review by the instructor.</p>}
+                  {r.status === "completed" && <div className="mt-1 space-y-1 text-sm text-muted-foreground">
+                    <p>Round {r.order} completed. Your submission is under review by the instructor.</p>
+                    {r.score != null && <p className="font-medium text-foreground">Overall score: {r.score}%{r.readiness ? ` · ${r.readiness}` : ""}</p>}
+                    {(r.technicalScore != null || r.behavioralScore != null) && <p className="text-xs">{r.technicalScore != null ? `Technical ${r.technicalScore}%` : ""}{r.technicalScore != null && r.behavioralScore != null ? " · " : ""}{r.behavioralScore != null ? `Behavioral ${r.behavioralScore}%` : ""}</p>}
+                  </div>}
                   </div>
                   {r.status === "completed" ? <Badge className="gap-1"><CheckCircle2 className="h-3 w-3" />Submitted — under review</Badge>
                     : !r.unlocked ? <Badge variant="outline" className="gap-1"><Lock className="h-3 w-3" />{(r as any).access === "revoked" ? "Access suspended" : "Opens after instructor review"}</Badge>
@@ -105,14 +109,70 @@ const Runner = ({ session, onDone }: { session: Session; onDone: () => void }) =
   const deadline = new Date(session.startedAt).getTime() + minutes * 60000;
   const [now, setNow] = useState(Date.now());
   const submitted = useRef(false);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const integrity = useRef({ tabBlurs: 0, largePastes: 0 });
+  const timings = useRef<Record<string, { totalMs: number; since: number | null }>>({});
+  const visibleQuestions = useRef(new Set<string>());
+  const pageActive = useRef(true);
+
+  const setQuestionVisible = useCallback((id: string, visible: boolean) => {
+    const timing = timings.current[id] ?? { totalMs: 0, since: null };
+    timings.current[id] = timing;
+    if (visible) visibleQuestions.current.add(id); else visibleQuestions.current.delete(id);
+    if (visible && pageActive.current && timing.since == null) timing.since = Date.now();
+    if (!visible && timing.since != null) { timing.totalMs += Date.now() - timing.since; timing.since = null; }
+  }, []);
+  const flushTimes = useCallback(() => {
+    const nowMs = Date.now();
+    for (const timing of Object.values(timings.current)) {
+      if (timing.since != null) { timing.totalMs += nowMs - timing.since; timing.since = nowMs; }
+    }
+  }, []);
+  const timedResponses = useCallback(() => {
+    flushTimes();
+    return Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, {
+      answer,
+      seconds: Math.round((timings.current[id]?.totalMs ?? 0) / 1000),
+    }]));
+  }, [answers, flushTimes]);
+
+  useEffect(() => {
+    const pause = () => {
+      const wasActive = pageActive.current;
+      pageActive.current = false;
+      if (wasActive && phaseRef.current !== "voice" && !submitted.current) integrity.current.tabBlurs += 1;
+      const nowMs = Date.now();
+      for (const timing of Object.values(timings.current)) {
+        if (timing.since != null) { timing.totalMs += nowMs - timing.since; timing.since = null; }
+      }
+    };
+    const resume = () => {
+      pageActive.current = true;
+      const nowMs = Date.now();
+      for (const id of visibleQuestions.current) {
+        const timing = timings.current[id];
+        if (timing && timing.since == null) timing.since = nowMs;
+      }
+    };
+    const visibility = () => document.hidden ? pause() : resume();
+    window.addEventListener("blur", pause);
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", visibility);
+    return () => { window.removeEventListener("blur", pause); window.removeEventListener("focus", resume); document.removeEventListener("visibilitychange", visibility); };
+  }, []);
 
   const submit = async () => {
     if (submitted.current) return; submitted.current = true; setBusy(true);
     const transcript = session.voiceQuestions.map((v) => ({ id: v.id, prompt: v.prompt, transcript: voice[v.id] ?? "" }));
-    const { error } = await db.rpc("submit_path_diagnostic", { _attempt_id: session.attemptId, _responses: answers, _voice: transcript });
+    const { error } = await db.rpc("submit_path_diagnostic", {
+      _attempt_id: session.attemptId, _responses: timedResponses(), _voice: transcript, _integrity: integrity.current,
+    });
+    if (error) { submitted.current = false; setBusy(false); return toast.error(error.message); }
+    const scored = await supabase.functions.invoke("score-pathway-diagnostic", { body: { attemptId: session.attemptId } });
     setBusy(false);
-    if (error) { submitted.current = false; return toast.error(error.message); }
-    toast.success("Round submitted. Your instructor will review it.");
+    if (scored.error || scored.data?.error) toast.warning("Round submitted. Scoring is pending instructor review.");
+    else toast.success("Round submitted and scored. Your instructor will review it.");
     onDone();
   };
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -121,7 +181,7 @@ const Runner = ({ session, onDone }: { session: Session; onDone: () => void }) =
   const next = async () => {
     if (phase === "standard") {
       setBusy(true);
-      const { data, error } = await db.rpc("route_path_diagnostic", { _attempt_id: session.attemptId, _responses: answers });
+      const { data, error } = await db.rpc("route_path_diagnostic", { _attempt_id: session.attemptId, _responses: timedResponses() });
       setBusy(false);
       if (error) return toast.error(error.message);
       setAdaptive(data.adaptive); setPhase("adaptive"); return;
@@ -141,20 +201,38 @@ const Runner = ({ session, onDone }: { session: Session; onDone: () => void }) =
       </div>
       <p className="text-sm text-muted-foreground">{phase === "standard" ? "Part 1 · shared questions" : phase === "adaptive" ? "Part 2 · questions matched to your level" : "Voice interview"}</p>
       {phase !== "voice" ? qs.map((q, i) => (
-        <Card key={q.id}><CardHeader className="pb-2"><CardDescription>Question {i + 1}</CardDescription><CardTitle className="whitespace-pre-wrap text-base font-medium">{q.prompt}</CardTitle></CardHeader>
+        <TimedQuestion key={q.id} id={q.id} onVisible={setQuestionVisible}>
+        <Card><CardHeader className="pb-2"><CardDescription>Question {i + 1}</CardDescription><CardTitle className="whitespace-pre-wrap text-base font-medium">{q.prompt}</CardTitle></CardHeader>
           <CardContent>
             {q.format === "mcq" || q.format === "true_false" ? (
               <RadioGroup value={answers[q.id] ?? ""} onValueChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))}>
                 {(q.format === "true_false" ? ["True", "False"] : q.options).map((o) => (
                   <div key={o} className="flex items-center gap-2"><RadioGroupItem value={o} id={q.id + o} /><Label htmlFor={q.id + o}>{o}</Label></div>))}
               </RadioGroup>
-            ) : <Textarea rows={q.format === "coding" ? 10 : 4} className={q.format === "coding" ? "font-mono text-sm" : ""} value={answers[q.id] ?? ""} onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))} placeholder={q.format === "coding" ? "Write your code here" : "Your answer"} />}
+            ) : <Textarea rows={q.format === "coding" ? 10 : 4} className={q.format === "coding" ? "font-mono text-sm" : ""} value={answers[q.id] ?? ""}
+              onPaste={(e) => { if (e.clipboardData.getData("text").includes("\n")) integrity.current.largePastes += 1; }}
+              onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))} placeholder={q.format === "coding" ? "Write your code here" : "Your answer"} />}
           </CardContent></Card>
+        </TimedQuestion>
       )) : session.voiceQuestions.map((v, i) => <VoiceQuestion key={v.id} index={i} prompt={v.prompt} seconds={v.timeLimitSeconds ?? 120} value={voice[v.id] ?? ""} onChange={(t) => setVoice((s) => ({ ...s, [v.id]: t }))} />)}
       {phase !== "voice" && qs.length === 0 && <p className="text-sm text-muted-foreground">No questions in this part.</p>}
       <Button onClick={next} disabled={busy}>{busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}{isLast ? "Submit round" : "Continue"}</Button>
     </div>
   );
+};
+
+const TimedQuestion = ({ id, onVisible, children }: { id: string; onVisible: (id: string, visible: boolean) => void; children: React.ReactNode }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof IntersectionObserver === "undefined") { onVisible(id, true); return () => onVisible(id, false); }
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) onVisible(id, entry.isIntersecting && entry.intersectionRatio >= 0.25);
+    }, { threshold: [0, 0.25] });
+    observer.observe(element);
+    return () => { observer.disconnect(); onVisible(id, false); };
+  }, [id, onVisible]);
+  return <div ref={ref}>{children}</div>;
 };
 
 const VoiceQuestion = ({ index, prompt, seconds, value, onChange }: { index: number; prompt: string; seconds: number; value: string; onChange: (t: string) => void }) => {

@@ -19,7 +19,7 @@ beforeEach(() => {
   mocks.from.mockImplementation((table: string) => {
     const data = table === "learning_path_diagnostics" ? rounds
       : table === "learning_path_roster" ? [{ email: "student@example.com", full_name: "Test Student" }]
-      : table === "learning_path_diagnostic_attempts" ? [{ id: "attempt-1", diagnostic_id: "round-1", student_id: "student-1", student_email: "student@example.com", status: "completed", technical_score: 80, tier: "hard", voice_transcript: [] }]
+      : table === "learning_path_diagnostic_attempts" ? [{ id: "attempt-1", diagnostic_id: "round-1", student_id: "student-1", student_email: "student@example.com", status: "completed", technical_score: 40, behavioral_score: 90, composite_score: 52.5, weighted_accuracy: 40, pace_adjustment: 0, overall_readiness: "developing", advisory_flags: ["low_technical", "score_discrepancy"], tier: "hard", voice_transcript: [] }]
       : [];
     const chain = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(resolve) };
     chain.select.mockReturnValue(chain); chain.eq.mockReturnValue(chain); chain.order.mockReturnValue(chain);
@@ -49,6 +49,23 @@ describe("central admin pathway approvals", () => {
     await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("is_admin", { _user_id: "admin-user" }));
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(mocks.rpc.mock.calls.some(([name]) => name !== "is_admin")).toBe(false);
+  });
+  it("shows composite rank and advisory flags without changing student access", async () => {
+    open();
+    expect(await screen.findByText("52.5%")).toBeInTheDocument();
+    expect(screen.getByText("#1")).toBeInTheDocument();
+    expect(screen.getByText("Top 200")).toBeInTheDocument();
+    expect(screen.getAllByText("Low technical <45%").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Voice leads technical by >35").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+  });
+  it("filters low-technical advisory flags only when requested", async () => {
+    open();
+    await screen.findByText("52.5%");
+    const filter = screen.getByRole("button", { name: "Hide low-tech flags" });
+    fireEvent.click(filter);
+    expect(filter).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("52.5%")).not.toBeInTheDocument();
   });
   it("does not fake a curriculum unlock with diagnostic grants", async () => {
     open();

@@ -2,7 +2,10 @@ export type DiagnosticKind = "technical" | "behavioral" | "combination";
 export type TechFormat = "mcq" | "true_false" | "short_answer" | "coding";
 export type Difficulty = "standard" | "easy" | "medium" | "hard";
 
-export interface TechQuestion { id: string; format: TechFormat; difficulty: Difficulty; prompt: string; options: string[]; answer: string; concept: string; moduleId: string }
+export interface TechQuestion {
+  id: string; format: TechFormat; difficulty: Difficulty; prompt: string; options: string[]; answer: string; concept: string; moduleId: string;
+  bloomLevel: number; difficultyEstimate: number; expectedTimeSeconds: number;
+}
 export interface VoiceQuestion { id: string; prompt: string; competency: string; criteria: string; timeLimitSeconds: number }
 export interface DiagnosticRound {
   id: string; title: string; kind: DiagnosticKind;
@@ -16,6 +19,8 @@ export interface EmploymentDiagnosticDraft { version: 1; pathId: string; rounds:
 export const TIME_PRESETS = [30, 45, 60];
 export const FORMAT_LABELS: Record<TechFormat, string> = { mcq: "Multiple choice", true_false: "True / False", short_answer: "Short Answer", coding: "Coding" };
 export const DIFFICULTY_LABELS: Record<Difficulty, string> = { standard: "Standard", easy: "Easy", medium: "Medium", hard: "Hard" };
+export const defaultDifficultyEstimate = (tier: Difficulty) => ({ standard: 0.5, easy: 0.4, medium: 0.7, hard: 1 })[tier];
+export const defaultExpectedTime = (format: TechFormat) => ({ true_false: 30, mcq: 45, short_answer: 120, coding: 300 })[format];
 export const hasTechnical = (r: DiagnosticRound) => r.kind !== "behavioral";
 export const hasBehavioral = (r: DiagnosticRound) => r.kind !== "technical";
 
@@ -67,13 +72,16 @@ export function validateQuestion(q: TechQuestion): string | null {
   }
   if (q.format === "true_false" && !["True", "False"].includes(q.answer)) return "Pick True or False as the answer.";
   if (q.format === "short_answer" && !q.answer.trim()) return "Add an expected answer for the short answer question.";
+  if (!(Number.isInteger(q.bloomLevel) && q.bloomLevel >= 1 && q.bloomLevel <= 6)) return "Choose a Bloom level from 1 to 6.";
+  if (!(q.difficultyEstimate >= 0.1 && q.difficultyEstimate <= 1)) return "Difficulty must be between 0.1 and 1.0.";
+  if (!(Number.isInteger(q.expectedTimeSeconds) && q.expectedTimeSeconds >= 5 && q.expectedTimeSeconds <= 7200)) return "Expected time must be a whole number between 5 seconds and 2 hours.";
   return null;
 }
 
 const FORMATS: TechFormat[] = ["mcq", "true_false", "short_answer", "coding"];
 const DIFFS: Difficulty[] = ["standard", "easy", "medium", "hard"];
 
-/** Parse uploaded questions: JSON array or CSV with header format,difficulty,prompt,options,answer,concept (options separated by |). */
+/** Parse uploaded questions. Optional calibration columns: bloom_level, difficulty_estimate, expected_time_seconds. */
 export function parseQuestionUpload(text: string): { questions: TechQuestion[]; errors: string[] } {
   const errors: string[] = []; const questions: TechQuestion[] = [];
   let rows: Record<string, unknown>[] = [];
@@ -91,7 +99,12 @@ export function parseQuestionUpload(text: string): { questions: TechQuestion[]; 
     const options = Array.isArray(row.options) ? row.options.map(String) : String(row.options ?? "").split("|").map(s => s.trim()).filter(Boolean);
     let answer = String(row.answer ?? "").trim();
     if (format === "true_false") answer = answer.toLowerCase() === "true" ? "True" : answer.toLowerCase() === "false" ? "False" : answer;
-    const q: TechQuestion = { id: crypto.randomUUID(), format, difficulty, prompt: String(row.prompt ?? "").trim(), options: format === "mcq" ? options : [], answer, concept: String(row.concept ?? "").trim(), moduleId: "" };
+    const q: TechQuestion = {
+      id: crypto.randomUUID(), format, difficulty, prompt: String(row.prompt ?? "").trim(), options: format === "mcq" ? options : [], answer,
+      concept: String(row.concept ?? "").trim(), moduleId: "",
+      bloomLevel: Number(row.bloom_level ?? row.bloomLevel ?? 2), difficultyEstimate: Number(row.difficulty_estimate ?? row.difficultyEstimate ?? defaultDifficultyEstimate(difficulty)),
+      expectedTimeSeconds: Number(row.expected_time_seconds ?? row.expectedTimeSeconds ?? defaultExpectedTime(format)),
+    };
     if (!FORMATS.includes(format)) { errors.push(`Row ${i + 1}: unknown format "${row.format ?? ""}".`); return; }
     if (!DIFFS.includes(difficulty)) { errors.push(`Row ${i + 1}: tier must be standard, easy, medium or hard.`); return; }
     const err = validateQuestion(q);
@@ -115,13 +128,25 @@ function parseCsv(text: string): string[][] {
   return out;
 }
 
-export const CSV_TEMPLATE = 'format,difficulty,prompt,options,answer,concept\nmcq,standard,"Which keyword defines a function in Python?",def|func|lambda|fn,def,Functions\nshort_answer,easy,"What is a variable?",,"A named reference to a value",Variables\ntrue_false,medium,"Lists are immutable in Python.",,False,Data structures\ncoding,hard,"Write a function that reverses a string.",,,Strings\n';
+export const CSV_TEMPLATE = 'format,difficulty,prompt,options,answer,concept,bloom_level,difficulty_estimate,expected_time_seconds\nmcq,standard,"Which keyword defines a function in Python?",def|func|lambda|fn,def,Functions,1,0.4,45\nshort_answer,easy,"What is a variable?",,"A named reference to a value",Variables,2,0.4,120\ntrue_false,medium,"Lists are immutable in Python.",,False,Data structures,2,0.7,30\ncoding,hard,"Write a function that reverses a string.",,,Strings,3,1,300\n';
 
 export function readDraft(raw: string | null, pathId: string): EmploymentDiagnosticDraft {
   if (!raw) return emptyDraft(pathId);
   const parsed = JSON.parse(raw);
   if (parsed?.version !== 1 || !Array.isArray(parsed.rounds)) return emptyDraft(pathId);
-  return { version: 1, pathId, rounds: parsed.rounds.map((r: DiagnosticRound) => ({ ...r, formatMix: { ...r.formatMix, short_answer: r.formatMix.short_answer ?? 0 } })) };
+  return {
+    version: 1, pathId,
+    rounds: parsed.rounds.map((r: DiagnosticRound) => ({
+      ...r,
+      formatMix: { ...r.formatMix, short_answer: r.formatMix.short_answer ?? 0 },
+      questions: (r.questions ?? []).map(q => ({
+        ...q,
+        bloomLevel: q.bloomLevel ?? 2,
+        difficultyEstimate: q.difficultyEstimate ?? defaultDifficultyEstimate(q.difficulty),
+        expectedTimeSeconds: q.expectedTimeSeconds ?? defaultExpectedTime(q.format),
+      })),
+    })),
+  };
 }
 
 /** Odd totals give the common baseline the extra question. */

@@ -9,7 +9,7 @@ describe("generationPlan", () => {
   });
   it("subtracts questions already in the bank", () => {
     const r = { ...newRound(1), questionCount: 4, formatMix: { mcq: 100, true_false: 0, short_answer: 0, coding: 0 } };
-    r.questions = [{ id: "a", format: "mcq", difficulty: "standard", prompt: "x", options: [], answer: "", concept: "", moduleId: "" }];
+    r.questions = [{ id: "a", format: "mcq", difficulty: "standard", prompt: "x", options: [], answer: "", concept: "", moduleId: "", bloomLevel: 2, difficultyEstimate: 0.5, expectedTimeSeconds: 45 }];
     expect(generationPlan(r).find(p => p.tier === "standard")).toEqual({ tier: "standard", mcq: 1, true_false: 0, short_answer: 0 });
   });
 });
