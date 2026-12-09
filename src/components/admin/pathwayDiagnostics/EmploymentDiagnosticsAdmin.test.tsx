@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EmploymentDiagnosticsAdmin from "./EmploymentDiagnosticsAdmin";
 
-const mocks = vi.hoisted(() => ({ admin: true, rpc: vi.fn(), from: vi.fn() }));
+const mocks = vi.hoisted(() => ({ admin: true, voids: [] as any[], rpc: vi.fn(), from: vi.fn() }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "admin-user" } }) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from, rpc: mocks.rpc } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -15,19 +15,34 @@ function open(fixedPathId?: string) {
 }
 beforeEach(() => {
   mocks.admin = true;
+  mocks.voids = [];
   mocks.rpc.mockReset().mockImplementation(async (name: string) => ({ data: name === "is_admin" ? mocks.admin : 1, error: null }));
   mocks.from.mockImplementation((table: string) => {
     const data = table === "learning_path_diagnostics" ? rounds
       : table === "learning_path_roster" ? [{ email: "student@example.com", full_name: "Test Student" }]
       : table === "learning_path_diagnostic_attempts" ? [{ id: "attempt-1", diagnostic_id: "round-1", student_id: "student-1", student_email: "student@example.com", status: "completed", technical_score: 40, behavioral_score: 90, composite_score: 52.5, weighted_accuracy: 40, pace_adjustment: 0, overall_readiness: "developing", advisory_flags: ["low_technical", "score_discrepancy"], tier: "hard", voice_transcript: [] }]
+      : table === "learning_path_diagnostic_attempt_voids" ? mocks.voids ?? []
       : [];
-    const chain = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(resolve) };
-    chain.select.mockReturnValue(chain); chain.eq.mockReturnValue(chain); chain.order.mockReturnValue(chain);
+    const chain = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), is: vi.fn(), then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(resolve) };
+    chain.select.mockReturnValue(chain); chain.eq.mockReturnValue(chain); chain.order.mockReturnValue(chain); chain.is.mockReturnValue(chain);
     return chain;
   });
 });
 afterEach(cleanup);
 describe("central admin pathway approvals", () => {
+  it("shows a proctoring lock after two voids and reopens it for the professor", async () => {
+    mocks.voids = [{ diagnostic_id: "round-2", student_id: "student-1", created_at: "2026-12-01T10:00:00Z" }, { diagnostic_id: "round-2", student_id: "student-1", created_at: "2026-12-01T10:05:00Z" }];
+    open("path-1");
+    expect(await screen.findByText("Proctoring locked")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reopen round" }));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("clear_path_diagnostic_voids", { _diagnostic_id: "round-2", _student_id: "student-1" }));
+  });
+  it("shows a single void as a warning without a reopen button", async () => {
+    mocks.voids = [{ diagnostic_id: "round-2", student_id: "student-1", created_at: "2026-12-01T10:00:00Z" }];
+    open("path-1");
+    expect(await screen.findByText("1 voided attempt")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reopen round" })).toBeNull();
+  });
   it("unlocks round 2 for selected students using the existing round RPC", async () => {
     open();
     const checkbox = await screen.findByRole("checkbox", { name: "Select Test Student" });

@@ -1,19 +1,10 @@
-/** Client-side proctoring helpers for the Employment pathway diagnostic runner (no DB storage). */
+/** Client-side proctoring helpers for the Employment pathway diagnostic runner (locks are stored server-side). */
 
-/** Leaving the round this many times is allowed with a warning; the next one locks it. */
+/** Leaving the round this many times is allowed with a warning; the next one voids the attempt. */
 export const PATHWAY_ALLOWED_WARNINGS = 1;
 
-const lockKey = (userId: string, diagnosticId: string) => `pathway-diagnostic-lock:${userId}:${diagnosticId}`;
-
-export function isPathwayRoundLocked(userId: string | null | undefined, diagnosticId: string): boolean {
-  if (!userId || typeof localStorage === "undefined") return false;
-  return localStorage.getItem(lockKey(userId, diagnosticId)) != null;
-}
-
-export function lockPathwayRound(userId: string | null | undefined, diagnosticId: string) {
-  if (!userId || typeof localStorage === "undefined") return;
-  localStorage.setItem(lockKey(userId, diagnosticId), new Date().toISOString());
-}
+/** Voided attempts allowed before the server locks the round (mirrors lpd_active_void_count >= 2). */
+export const PATHWAY_VOID_LOCK_THRESHOLD = 2;
 
 function hash(text: string): number {
   let h = 2166136261;

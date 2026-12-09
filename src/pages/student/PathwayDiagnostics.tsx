@@ -15,12 +15,12 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { studentPathUrl } from "@/lib/studentPathwaySelection";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProctoring, exitFullscreen, fullscreenSupported } from "@/hooks/useProctoring";
-import { PATHWAY_ALLOWED_WARNINGS, isPathwayRoundLocked, lockPathwayRound, shuffleOptions } from "@/lib/pathwayProctoring";
+import { PATHWAY_ALLOWED_WARNINGS, PATHWAY_VOID_LOCK_THRESHOLD, shuffleOptions } from "@/lib/pathwayProctoring";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 const db = supabase as any;
 type Q = { id: string; format: string; difficulty: string; prompt: string; options: string[] };
-type Round = { id: string; order: number; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; status: string; unlocked: boolean; score: number | null; technicalScore?: number | null; behavioralScore?: number | null; readiness?: string | null };
+type Round = { id: string; order: number; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; status: string; unlocked: boolean; score: number | null; technicalScore?: number | null; behavioralScore?: number | null; readiness?: string | null; voidCount?: number; proctoringLocked?: boolean };
 type Session = { diagnosticId?: string; attemptId: string; startedAt: string; tier: string | null; title: string; kind: string; timeLimitMinutes: number; voiceMinutes: number; standard: Q[]; adaptive: Q[]; voiceQuestions: { id: string; prompt: string; competency: string; timeLimitSeconds?: number }[] };
 
 const PathwayDiagnostics = () => {
@@ -30,7 +30,6 @@ const PathwayDiagnostics = () => {
   const selectedPath = searchParams.get("path");
   const [session, setSession] = useState<Session | null>(null);
   const { user } = useAuth();
-  const [, setLockTick] = useState(0);
   const list = useQuery({
     queryKey: ["student-path-diagnostics", selectedPath],
     refetchInterval: 15000,
@@ -51,12 +50,11 @@ const PathwayDiagnostics = () => {
     if (!path) return;
     const navigation = await supabase.functions.invoke("pathway-student-navigation", { body: { pathId: path.pathId } });
     if (navigation.error || !navigation.data?.effective?.includes("pathway-diagnostics")) return toast.error("Diagnostics are not available for this learning pathway.");
-    if (isPathwayRoundLocked(user?.id, id)) return toast.error("This round is locked. Ask your instructor to reopen it.");
     const { data, error } = await db.rpc("start_path_diagnostic", { _diagnostic_id: id });
     if (error) return toast.error(error.message);
     setSession({ ...data, diagnosticId: id });
   };
-  if (session) return <Runner session={session} userId={user?.id ?? null} onLocked={() => { setSession(null); setLockTick(t => t + 1); }} onDone={() => { setSession(null); qc.invalidateQueries({ queryKey: ["student-path-diagnostics"] }); }} />;
+  if (session) return <Runner session={session} userId={user?.id ?? null} onLocked={() => { setSession(null); qc.invalidateQueries({ queryKey: ["student-path-diagnostics"] }); }} onDone={() => { setSession(null); qc.invalidateQueries({ queryKey: ["student-path-diagnostics"] }); }} />;
   const paths = list.data?.filter((p) => !selectedPath || p.pathId === selectedPath) ?? [];
 
   return (
@@ -87,6 +85,7 @@ const PathwayDiagnostics = () => {
                   <div>
                     <p className="font-medium">Round {r.order}: {r.title}</p>
                     <p className="text-xs capitalize text-muted-foreground">{r.kind} · {r.kind === "behavioral" ? r.voiceMinutes : r.timeLimitMinutes} min</p>
+                    {r.status !== "completed" && !r.proctoringLocked && (r.voidCount ?? 0) > 0 && <p className="text-xs text-destructive">One attempt was voided for leaving the window. Another one will lock this round.</p>}
                   {r.status === "completed" && <div className="mt-1 space-y-1 text-sm text-muted-foreground">
                     <p>Round {r.order} completed. Your submission is under review by the instructor.</p>
                     {r.score != null && <p className="font-medium text-foreground">Overall score: {r.score}%{r.readiness ? ` · ${r.readiness}` : ""}</p>}
@@ -94,7 +93,7 @@ const PathwayDiagnostics = () => {
                   </div>}
                   </div>
                   {r.status === "completed" ? <Badge className="gap-1"><CheckCircle2 className="h-3 w-3" />Submitted — under review</Badge>
-                    : isPathwayRoundLocked(user?.id, r.id) ? <Badge variant="destructive" className="gap-1"><Lock className="h-3 w-3" />Locked — ask your instructor to reopen</Badge>
+                    : r.proctoringLocked ? <Badge variant="destructive" className="gap-1"><Lock className="h-3 w-3" />Locked — ask your instructor to reopen</Badge>
                     : !r.unlocked ? <Badge variant="outline" className="gap-1"><Lock className="h-3 w-3" />{(r as any).access === "revoked" ? "Access suspended" : "Opens after instructor review"}</Badge>
                     : <Button size="sm" onClick={() => start(r.id)}>{r.status === "in_progress" ? "Resume" : "Start"}</Button>}
                 </div>
@@ -112,6 +111,7 @@ const Runner = ({ session, userId, onDone, onLocked }: { session: Session; userI
   const [started, setStarted] = useState(false);
   const [warningOpen, setWarningOpen] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [voided, setVoided] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [adaptive, setAdaptive] = useState<Q[]>(session.adaptive);
   const [phase, setPhase] = useState<"standard" | "adaptive" | "voice">(session.kind === "behavioral" ? "voice" : session.tier ? "adaptive" : "standard");
@@ -175,16 +175,19 @@ const Runner = ({ session, userId, onDone, onLocked }: { session: Session; userI
   }, []);
 
   const proctor = useProctoring({
-    enabled: started && !locked,
+    enabled: started && !locked && !voided,
     paused: warningOpen || busy,
     targetRef: containerRef,
     allowedViolations: PATHWAY_ALLOWED_WARNINGS,
     onWarn: () => setWarningOpen(true),
     onVoid: () => {
       submitted.current = true;
-      if (session.diagnosticId) lockPathwayRound(userId, session.diagnosticId);
-      setLocked(true);
       void exitFullscreen();
+      void (async () => {
+        const { data, error } = await db.rpc("void_path_diagnostic_attempt", { _attempt_id: session.attemptId, _reason: "focus_lost" });
+        // If the server call fails, still stop this sitting; the server keeps blocking a locked round.
+        if (error || data?.locked || (data?.voidCount ?? 0) >= PATHWAY_VOID_LOCK_THRESHOLD) setLocked(true); else setVoided(true);
+      })();
     },
   });
   useEffect(() => () => { void exitFullscreen(); }, []);
@@ -205,7 +208,7 @@ const Runner = ({ session, userId, onDone, onLocked }: { session: Session; userI
     onDone();
   };
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  useEffect(() => { if (started && !locked && now >= deadline) submit(); }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (started && !locked && !voided && now >= deadline) submit(); }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const next = async () => {
     if (phase === "standard") {
@@ -222,9 +225,14 @@ const Runner = ({ session, userId, onDone, onLocked }: { session: Session; userI
   const qs = phase === "standard" ? session.standard : adaptive;
   const isLast = phase === "voice" || (phase === "adaptive" && session.kind !== "combination");
 
+  if (voided && !locked) return (
+    <Card className="mx-auto max-w-xl"><CardHeader><Lock className="mb-2 h-8 w-8 text-destructive" /><CardTitle>This attempt was voided</CardTitle>
+      <CardDescription>You left the assessment window more than once, so this attempt was discarded without a score. You can restart the round once. If it happens again, the round locks until your instructor reopens it.</CardDescription></CardHeader>
+      <CardContent><Button variant="outline" onClick={onLocked}>Back to diagnostics</Button></CardContent></Card>
+  );
   if (locked) return (
     <Card className="mx-auto max-w-xl"><CardHeader><Lock className="mb-2 h-8 w-8 text-destructive" /><CardTitle>This round is locked</CardTitle>
-      <CardDescription>You left the assessment window more than once. Your instructor or an administrator has to reopen this round before you can continue.</CardDescription></CardHeader>
+      <CardDescription>Two attempts were voided for leaving the assessment window. Your instructor or an administrator has to reopen this round before you can continue.</CardDescription></CardHeader>
       <CardContent><Button variant="outline" onClick={onLocked}>Back to diagnostics</Button></CardContent></Card>
   );
   if (!started) return (

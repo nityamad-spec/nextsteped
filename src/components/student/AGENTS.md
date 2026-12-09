@@ -3,4 +3,4 @@
 - Reuse academic presentation components for pathways but never academic progress, quizzes, chats or grading; unavailable pathway metrics remain unassessed.
 - Employment content, story bank and student page access persist in dedicated learning_path_* tables via pathway-content/pathway-student-navigation (migrations 0052–0053), keeping the same request/response shape; attachments resolve only against saved document rows.
 - Phase 1 communication mocks capture timed browser audio locally for playback/download; Bolna agent IDs are configuration only until authenticated live-call orchestration is implemented, preventing false call or grading claims.
-- Diagnostic runner proctoring is client-only (src/lib/pathwayProctoring.ts): one warning, then a browser-stored round lock; a durable lock/reopen needs a future table.
+- Pathway diagnostic proctoring: one warning, then the attempt is voided server-side (void_path_diagnostic_attempt); 2 uncleared voids lock the round in all start/route/submit RPCs until staff call clear_path_diagnostic_voids — mirrors academic voids and cannot be bypassed by clearing the browser.

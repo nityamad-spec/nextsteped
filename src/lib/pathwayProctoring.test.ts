@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { shuffleOptions, isPathwayRoundLocked, lockPathwayRound } from "./pathwayProctoring";
+import { shuffleOptions } from "./pathwayProctoring";
 
 describe("pathway proctoring", () => {
   beforeEach(() => localStorage.clear());
@@ -13,11 +13,5 @@ describe("pathway proctoring", () => {
     const opts = ["A", "B", "C", "D", "E", "F"];
     const orders = new Set(["s1", "s2", "s3", "s4", "s5"].map(s => shuffleOptions(opts, s).join("")));
     expect(orders.size).toBeGreaterThan(1);
-  });
-  it("locks a round only for that student and round", () => {
-    lockPathwayRound("u1", "d1");
-    expect(isPathwayRoundLocked("u1", "d1")).toBe(true);
-    expect(isPathwayRoundLocked("u1", "d2")).toBe(false);
-    expect(isPathwayRoundLocked("u2", "d1")).toBe(false);
   });
 });

@@ -93,11 +93,12 @@ describe("pathway diagnostic availability", () => {
     expect(invoke).toHaveBeenCalledWith("score-pathway-diagnostic", { body: { attemptId: "attempt-1" } });
   });
 
-  it("warns on the first window switch and locks the round on the second", async () => {
+  it("warns on the first window switch and locks the round when the server reports a second void", async () => {
     const available = [{ id: "round-1", order: 1, title: "Technical", kind: "technical", timeLimitMinutes: 30, voiceMinutes: 0, status: "not_started", unlocked: true, score: null }];
     rpc.mockImplementation(async (name: string) => {
       if (name === "student_path_diagnostics") return { data: [{ pathId: "path-1", pathTitle: "Employment", rounds: available }], error: null };
       if (name === "start_path_diagnostic") return { data: { attemptId: "attempt-lock", startedAt: new Date().toISOString(), tier: null, title: "Round 1", kind: "technical", timeLimitMinutes: 20, voiceMinutes: 0, standard: [{ id: "question-1", format: "short_answer", difficulty: "easy", prompt: "Explain", options: [] }], adaptive: [], voiceQuestions: [] }, error: null };
+      if (name === "void_path_diagnostic_attempt") return { data: { voidCount: 2, locked: 2 >= 2 }, error: null };
       return { data: { submitted: true }, error: null };
     });
     openPage();
@@ -110,6 +111,28 @@ describe("pathway diagnostic availability", () => {
     Date.now = () => realNow() + 5000;
     fireEvent.blur(window);
     expect(await screen.findByText("This round is locked")).toBeInTheDocument();
+    expect(rpc).not.toHaveBeenCalledWith("submit_path_diagnostic", expect.anything());
+    Date.now = realNow;
+    localStorage.clear();
+  });  it("voids the first over-limit attempt and allows one restart", async () => {
+    const available = [{ id: "round-1", order: 1, title: "Technical", kind: "technical", timeLimitMinutes: 30, voiceMinutes: 0, status: "not_started", unlocked: true, score: null }];
+    rpc.mockImplementation(async (name: string) => {
+      if (name === "student_path_diagnostics") return { data: [{ pathId: "path-1", pathTitle: "Employment", rounds: available }], error: null };
+      if (name === "start_path_diagnostic") return { data: { attemptId: "attempt-lock", startedAt: new Date().toISOString(), tier: null, title: "Round 1", kind: "technical", timeLimitMinutes: 20, voiceMinutes: 0, standard: [{ id: "question-1", format: "short_answer", difficulty: "easy", prompt: "Explain", options: [] }], adaptive: [], voiceQuestions: [] }, error: null };
+      if (name === "void_path_diagnostic_attempt") return { data: { voidCount: 1, locked: 1 >= 2 }, error: null };
+      return { data: { submitted: true }, error: null };
+    });
+    openPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start in fullscreen" }));
+    await screen.findByPlaceholderText("Your answer");
+    fireEvent.blur(window);
+    fireEvent.click(await screen.findByRole("button", { name: "Return to assessment" }));
+    const realNow = Date.now;
+    Date.now = () => realNow() + 5000;
+    fireEvent.blur(window);
+    expect(await screen.findByText("This attempt was voided")).toBeInTheDocument();
+    expect(rpc).toHaveBeenCalledWith("void_path_diagnostic_attempt", { _attempt_id: "attempt-lock", _reason: "focus_lost" });
     expect(rpc).not.toHaveBeenCalledWith("submit_path_diagnostic", expect.anything());
     Date.now = realNow;
     localStorage.clear();

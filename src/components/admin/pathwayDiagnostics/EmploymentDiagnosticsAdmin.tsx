@@ -58,18 +58,32 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
     queryKey: ["admin-path-diagnostics", pathId],
     enabled: !!pathId,
     queryFn: async () => {
-      const [rounds, roster, attempts, access, profiles] = await Promise.all([
+      const [rounds, roster, attempts, access, profiles, voids] = await Promise.all([
         db.from("learning_path_diagnostics").select("id,round_order,title,kind").eq("learning_path_id", pathId).order("round_order"),
         db.from("learning_path_roster").select("email,full_name").eq("learning_path_id", pathId).order("email"),
         db.from("learning_path_diagnostic_attempts").select("*").eq("learning_path_id", pathId),
         db.from("learning_path_diagnostic_access").select("diagnostic_id,student_id,status").eq("learning_path_id", pathId),
         db.from("learning_path_academic_profiles").select("*").eq("learning_path_id", pathId),
+        db.from("learning_path_diagnostic_attempt_voids").select("diagnostic_id,student_id,reason,created_at").eq("learning_path_id", pathId).is("cleared_at", null).order("created_at"),
       ]);
-      for (const r of [rounds, roster, attempts, access, profiles]) if (r.error) throw r.error;
-      return { rounds: rounds.data, roster: roster.data, attempts: attempts.data, access: access.data, profiles: profiles.data as any[] };
+      for (const r of [rounds, roster, attempts, access, profiles, voids]) if (r.error) throw r.error;
+      return { rounds: rounds.data, roster: roster.data, attempts: attempts.data, access: access.data, profiles: profiles.data as any[], voids: (voids.data ?? []) as { diagnostic_id: string; student_id: string; created_at: string }[] };
     },
   });
 
+  const voidsBy = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const v of cohort.data?.voids ?? []) { const k = `${v.diagnostic_id}:${v.student_id}`; m.set(k, [...(m.get(k) ?? []), v.created_at]); }
+    return m;
+  }, [cohort.data]);
+  const reopen = async (diagnosticId: string, studentId: string, name: string) => {
+    setBusy(true);
+    const { error } = await db.rpc("clear_path_diagnostic_voids", { _diagnostic_id: diagnosticId, _student_id: studentId });
+    setBusy(false);
+    if (error) return toast.error(error.message);
+    toast.success(`Reopened the round for ${name}. They can start a fresh attempt.`);
+    refresh();
+  };
   const profileBy = useMemo(() => new Map((cohort.data?.profiles ?? []).map((p) => [p.student_id, p])), [cohort.data]);
   const rows = useMemo(() => {
     const all = cohort.data ? buildRoundRows(cohort.data) : [];
@@ -132,7 +146,7 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
         : cohort.isLoading ? <Skeleton className="h-48 w-full" />
         : cohort.error ? <p className="text-sm text-destructive">Could not load this pathway's diagnostics.</p>
         : rows.length === 0 ? <p className="text-sm text-muted-foreground">This pathway has no saved diagnostic rounds yet.</p>
-        : rows.map((round) => <RoundCard key={round.id} round={round} canApprove={canApprove} profileBy={profileBy} selected={selected[round.id] ?? new Set()} busy={busy}
+        : rows.map((round) => <RoundCard key={round.id} round={round} canApprove={canApprove} profileBy={profileBy} voidsBy={voidsBy} onReopen={reopen} selected={selected[round.id] ?? new Set()} busy={busy}
             onToggle={(sid) => toggle(round.id, sid)}
             onSelectAll={(ids) => setSelected((s) => ({ ...s, [round.id]: new Set(ids) }))}
             onAccess={(ids, open) => setAccess(round.id, ids, open)}
@@ -159,8 +173,8 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
 
 const statusBadge = (s: string) => s === "completed" ? <Badge>Completed</Badge> : s === "in_progress" ? <Badge variant="secondary">In progress</Badge> : <Badge variant="outline">Not started</Badge>;
 
-const RoundCard = ({ round, canApprove, profileBy, selected, busy, onToggle, onSelectAll, onAccess, onScore, onDetail }: {
-  canApprove: boolean;
+const RoundCard = ({ round, canApprove, profileBy, voidsBy, onReopen, selected, busy, onToggle, onSelectAll, onAccess, onScore, onDetail }: {
+  canApprove: boolean; voidsBy: Map<string, string[]>; onReopen: (diagnosticId: string, studentId: string, name: string) => void;
   round: RoundRow; profileBy: Map<string, any>; selected: Set<string>; busy: boolean; onToggle: (id: string) => void; onSelectAll: (ids: string[]) => void;
   onAccess: (ids: string[], open: boolean) => void; onScore: (attemptId: string) => void; onDetail: (s: RoundRow["students"][number]) => void;
 }) => {
@@ -202,7 +216,14 @@ const RoundCard = ({ round, canApprove, profileBy, selected, busy, onToggle, onS
                 <TableCell><Button variant="ghost" className="h-auto flex-col items-start px-0 text-left" disabled={!s.attemptId && !(s.studentId && profileBy.has(s.studentId))} onClick={() => onDetail(s)}>
                   <span className="font-medium">{s.name}</span><span className="block text-xs text-muted-foreground">{s.email}</span></Button></TableCell>
                 {gated && <TableCell>{s.priorScore != null ? `${s.priorScore}%` : statusBadge(s.priorStatus)}</TableCell>}
-                <TableCell><Badge variant={s.access === "revoked" ? "destructive" : s.status === "completed" ? "default" : "outline"} className="whitespace-nowrap">{s.label}</Badge></TableCell>
+                <TableCell><Badge variant={s.access === "revoked" ? "destructive" : s.status === "completed" ? "default" : "outline"} className="whitespace-nowrap">{s.label}</Badge>
+                  {(() => { const v = s.studentId && s.status !== "completed" ? voidsBy.get(`${round.id}:${s.studentId}`) ?? [] : []; if (!v.length) return null;
+                    const last = new Date(v[v.length - 1]).toLocaleString();
+                    return v.length >= 2
+                      ? <div className="mt-1 space-y-1"><Badge variant="destructive" className="gap-1 whitespace-nowrap" title={`Last voided ${last}`}><ShieldAlert className="h-3 w-3" />Proctoring locked</Badge>
+                          <Button size="sm" variant="outline" className="block" disabled={busy} onClick={() => onReopen(round.id, s.studentId!, s.name)}><Unlock className="mr-1 inline h-3 w-3" />Reopen round</Button></div>
+                      : <Badge variant="outline" className="mt-1 whitespace-nowrap" title={`Voided ${last}`}>1 voided attempt</Badge>; })()}
+                </TableCell>
                 <TableCell>{s.rank != null ? <div className="flex items-center gap-1"><span className="font-semibold">#{s.rank}</span>{s.rank <= 200 && <Badge variant="secondary">Top 200</Badge>}</div> : "—"}</TableCell>
                 <TableCell>{s.compositeScore != null ? <span className="font-semibold">{s.compositeScore}%</span> : s.status === "completed" ? "Pending" : "—"}</TableCell>
                 <TableCell>{s.score != null ? `${s.score}%` : s.status === "completed" ? <Button size="sm" variant="outline" disabled={!canApprove || busy || !s.attemptId} onClick={() => s.attemptId && onScore(s.attemptId)}>Score now</Button> : "—"}</TableCell>

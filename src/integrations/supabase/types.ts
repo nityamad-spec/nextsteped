@@ -2781,6 +2781,65 @@ export type Database = {
           },
         ]
       }
+      learning_path_diagnostic_attempt_voids: {
+        Row: {
+          attempt_id: string | null
+          cleared_at: string | null
+          cleared_by: string | null
+          created_at: string
+          diagnostic_id: string
+          id: string
+          learning_path_id: string
+          reason: string
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id?: string | null
+          cleared_at?: string | null
+          cleared_by?: string | null
+          created_at?: string
+          diagnostic_id: string
+          id?: string
+          learning_path_id: string
+          reason?: string
+          student_id: string
+        }
+        Update: {
+          attempt_id?: string | null
+          cleared_at?: string | null
+          cleared_by?: string | null
+          created_at?: string
+          diagnostic_id?: string
+          id?: string
+          learning_path_id?: string
+          reason?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_path_diagnostic_attempt_voids_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostic_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_diagnostic_attempt_voids_diagnostic_id_fkey"
+            columns: ["diagnostic_id"]
+            isOneToOne: false
+            referencedRelation: "learning_path_diagnostics"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_path_diagnostic_attempt_voids_learning_path_id_fkey"
+            columns: ["learning_path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learning_path_diagnostic_attempts: {
         Row: {
           advisory_flags: NonNullable<Json>
@@ -4994,6 +5053,10 @@ export type Database = {
         Args: { _diagnostic_id: string; _path_id: string; _student_id: string }
         Returns: boolean
       }
+      clear_path_diagnostic_voids: {
+        Args: { _diagnostic_id: string; _student_id: string }
+        Returns: number
+      }
       configured_environment_choices: {
         Args: { _course_id: string }
         Returns: {
@@ -5075,6 +5138,10 @@ export type Database = {
       lp_student_section: {
         Args: { _path_id: string; _section: string }
         Returns: boolean
+      }
+      lpd_active_void_count: {
+        Args: { _diagnostic_id: string; _student_id: string }
+        Returns: number
       }
       lpd_is_correct: {
         Args: {
@@ -5264,6 +5331,10 @@ export type Database = {
           _student_ids: string[]
         }
         Returns: number
+      }
+      void_path_diagnostic_attempt: {
+        Args: { _attempt_id: string; _reason?: string }
+        Returns: Json
       }
     }
     Enums: {
