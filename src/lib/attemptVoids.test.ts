@@ -124,3 +124,14 @@ describe("cleared voids", () => {
     expect(res.error).toBe("denied");
   });
 });
+
+describe("shared lock rule", () => {
+  it("locks courses and pathways at the same void count", async () => {
+    const m = await import("./attemptVoids");
+    expect(m.ALLOWED_PROCTOR_WARNINGS).toBe(1);
+    expect(m.isVoidLocked(1)).toBe(false);
+    expect(m.isVoidLocked(2)).toBe(true);
+    const p = await import("./pathwayProctoring");
+    expect(p.PATHWAY_VOID_LOCK_THRESHOLD).toBe(m.VOID_LOCK_THRESHOLD);
+  });
+});

@@ -1,10 +1,6 @@
 /** Client-side proctoring helpers for the Employment pathway diagnostic runner (locks are stored server-side). */
 
-/** Leaving the round this many times is allowed with a warning; the next one voids the attempt. */
-export const PATHWAY_ALLOWED_WARNINGS = 1;
-
-/** Voided attempts allowed before the server locks the round (mirrors lpd_active_void_count >= 2). */
-export const PATHWAY_VOID_LOCK_THRESHOLD = 2;
+export { ALLOWED_PROCTOR_WARNINGS as PATHWAY_ALLOWED_WARNINGS, VOID_LOCK_THRESHOLD as PATHWAY_VOID_LOCK_THRESHOLD } from "./attemptVoids";
 
 function hash(text: string): number {
   let h = 2166136261;

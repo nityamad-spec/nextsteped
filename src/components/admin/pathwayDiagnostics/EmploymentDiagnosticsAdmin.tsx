@@ -16,6 +16,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { formatScore } from "@/lib/academicProfile";
 import { buildRoundRows, type RoundRow } from "@/lib/pathwayDiagnosticGating";
 import { useAuth } from "@/contexts/AuthContext";
+import { clearPathwayVoids } from "@/lib/attemptVoids";
 import { VOICE_CATEGORIES, VOICE_LEVELS, isVoiceRubric, scoreVoiceRubric } from "@/lib/behavioralRubric";
 
 const db = supabase as any;
@@ -78,9 +79,9 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
   }, [cohort.data]);
   const reopen = async (diagnosticId: string, studentId: string, name: string) => {
     setBusy(true);
-    const { error } = await db.rpc("clear_path_diagnostic_voids", { _diagnostic_id: diagnosticId, _student_id: studentId });
+    const { error } = await clearPathwayVoids(diagnosticId, studentId);
     setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) return toast.error(error);
     toast.success(`Reopened the round for ${name}. They can start a fresh attempt.`);
     refresh();
   };

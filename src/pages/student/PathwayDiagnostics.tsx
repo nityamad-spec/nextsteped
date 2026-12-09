@@ -15,7 +15,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { studentPathUrl } from "@/lib/studentPathwaySelection";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProctoring, exitFullscreen, fullscreenSupported } from "@/hooks/useProctoring";
-import { PATHWAY_ALLOWED_WARNINGS, PATHWAY_VOID_LOCK_THRESHOLD, shuffleOptions } from "@/lib/pathwayProctoring";
+import { shuffleOptions } from "@/lib/pathwayProctoring";
+import { ALLOWED_PROCTOR_WARNINGS, recordPathwayVoid } from "@/lib/attemptVoids";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 const db = supabase as any;
@@ -178,15 +179,14 @@ const Runner = ({ session, userId, onDone, onLocked }: { session: Session; userI
     enabled: started && !locked && !voided,
     paused: warningOpen || busy,
     targetRef: containerRef,
-    allowedViolations: PATHWAY_ALLOWED_WARNINGS,
+    allowedViolations: ALLOWED_PROCTOR_WARNINGS,
     onWarn: () => setWarningOpen(true),
     onVoid: () => {
       submitted.current = true;
       void exitFullscreen();
       void (async () => {
-        const { data, error } = await db.rpc("void_path_diagnostic_attempt", { _attempt_id: session.attemptId, _reason: "focus_lost" });
-        // If the server call fails, still stop this sitting; the server keeps blocking a locked round.
-        if (error || data?.locked || (data?.voidCount ?? 0) >= PATHWAY_VOID_LOCK_THRESHOLD) setLocked(true); else setVoided(true);
+        const { locked } = await recordPathwayVoid(session.attemptId, "focus_lost");
+        if (locked) setLocked(true); else setVoided(true);
       })();
     },
   });

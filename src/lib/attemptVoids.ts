@@ -2,8 +2,36 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type AssessmentVoidType = "weekly_quiz" | "diagnostic" | "exam";
 
-/** Voided attempts allowed before an assessment is locked (1 is forgiven). */
+/** Leaving an assessment this many times only warns; the next leave voids the attempt. */
+export const ALLOWED_PROCTOR_WARNINGS = 1;
+
+/** Voided attempts allowed before an assessment is locked (1 is forgiven). Shared by courses and pathways. */
 export const VOID_LOCK_THRESHOLD = 2;
+
+/** Shared lock rule for academic assessments and pathway diagnostic rounds. */
+export const isVoidLocked = (voidCount: number) => voidCount >= VOID_LOCK_THRESHOLD;
+
+/**
+ * Pathway diagnostic voids. Storage stays separate (server RPCs on learning-path tables)
+ * so course and pathway data never mix; only the rules and return shape are shared.
+ */
+export async function recordPathwayVoid(attemptId: string, reason = "focus_lost"): Promise<{ voidCount: number; locked: boolean; error: string | null }> {
+  const { data, error } = await (supabase as any).rpc("void_path_diagnostic_attempt", { _attempt_id: attemptId, _reason: reason });
+  if (error) {
+    console.error("Failed to record pathway void:", error);
+    // Fail closed for this sitting; the server still blocks a locked round.
+    return { voidCount: VOID_LOCK_THRESHOLD, locked: true, error: error.message };
+  }
+  const voidCount = Number(data?.voidCount ?? 0);
+  return { voidCount, locked: Boolean(data?.locked) || isVoidLocked(voidCount), error: null };
+}
+
+/** Reopen a pathway round for one student (clears, never deletes, their voids). */
+export async function clearPathwayVoids(diagnosticId: string, studentId: string): Promise<{ error: string | null }> {
+  const { error } = await (supabase as any).rpc("clear_path_diagnostic_voids", { _diagnostic_id: diagnosticId, _student_id: studentId });
+  if (error) console.error("Clear pathway voids error:", error);
+  return { error: error?.message ?? null };
+}
 
 /** Record a proctoring-voided attempt. Returns the new void count for that assessment. */
 export async function recordAttemptVoid(params: {
