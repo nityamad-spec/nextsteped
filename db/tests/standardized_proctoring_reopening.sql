@@ -9,8 +9,8 @@ BEGIN
  BEGIN
   PERFORM set_config('request.jwt.claim.sub','',true);
   PERFORM set_config('request.jwt.claims','{}',true);
-  INSERT INTO public.courses(teacher_id,name,term) VALUES(teacher,'__proctoring_verification','test') RETURNING id INTO c;
-  INSERT INTO public.courses(teacher_id,name,term) VALUES(teacher,'__proctoring_other','test') RETURNING id INTO other_course;
+  INSERT INTO public.courses(teacher_id,name,term) VALUES(teacher,'__proctoring_verification','First Semester') RETURNING id INTO c;
+  INSERT INTO public.courses(teacher_id,name,term) VALUES(teacher,'__proctoring_other','First Semester') RETURNING id INTO other_course;
   INSERT INTO public.enrollments(student_id,course_id) VALUES(student,c);
   exam:=gen_random_uuid()::text;
   INSERT INTO public.course_exams(id,course_id,label) VALUES(exam,c,'Verification exam');
