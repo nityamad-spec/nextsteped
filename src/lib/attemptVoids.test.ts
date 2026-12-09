@@ -32,6 +32,12 @@ vi.mock("@/integrations/supabase/client", () => {
   };
   return {
     supabase: {
+      rpc: async (name: string, args: unknown) => {
+        state.calls.push({ method: name, args: [args] });
+        return name === "record_academic_assessment_void"
+          ? { data: { voidCount: state.count }, error: state.insertError }
+          : { data: 2, error: state.updateError };
+      },
       from: () => ({
         insert: () => Promise.resolve({ error: state.insertError }),
         select: () => builder(() => ({ data: state.rows, count: state.count, error: null })),
@@ -103,13 +109,11 @@ describe("cleared voids", () => {
     expect(state.calls.some(c => c.method === "is" && c.args[0] === "cleared_at" && c.args[1] === null)).toBe(true);
   });
 
-  it("stamps cleared_at/cleared_by for the selected students", async () => {
+  it("reopens selected students through the server without client-supplied audit fields", async () => {
     const res = await clearVoids({ courseId: "c", studentIds: ["s1", "s2"], clearedBy: "t1" });
     expect(res.error).toBeNull();
-    const update = state.calls.find(c => c.method === "update");
-    expect((update?.args[0] as any).cleared_by).toBe("t1");
-    expect((update?.args[0] as any).cleared_at).toBeTruthy();
-    expect(state.calls.some(c => c.method === "in" && c.args[0] === "student_id")).toBe(true);
+    expect(state.calls.find(c => c.method === "clear_academic_assessment_voids")?.args[0]).toEqual({ _course_id: "c", _student_ids: ["s1", "s2"], _ids: undefined });
+    expect(state.calls.some(c => c.method === "update")).toBe(false);
   });
 
   it("refuses to clear without a target", async () => {
@@ -126,6 +130,12 @@ describe("cleared voids", () => {
 });
 
 describe("shared lock rule", () => {
+  it("routes pathway bulk reopening only to its own server action", async () => {
+    state.calls = []; state.updateError = null;
+    const { reopenProctoringLocks } = await import("./attemptVoids");
+    expect(await reopenProctoringLocks({ scope: "pathway", diagnosticId: "d1", studentIds: ["s1", "s2"] })).toEqual({ clearedCount: 2, error: null });
+    expect(state.calls).toEqual([{ method: "clear_path_diagnostic_voids_bulk", args: [{ _diagnostic_id: "d1", _student_ids: ["s1", "s2"] }] }]);
+  });
   it("locks courses and pathways at the same void count", async () => {
     const m = await import("./attemptVoids");
     expect(m.ALLOWED_PROCTOR_WARNINGS).toBe(1);

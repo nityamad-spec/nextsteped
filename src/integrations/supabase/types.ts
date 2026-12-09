@@ -5042,6 +5042,19 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      academic_void_mutex: {
+        Args: { _course: string; _student: string }
+        Returns: undefined
+      }
+      active_assessment_void_count: {
+        Args: {
+          _assessment_type: string
+          _course_id: string
+          _ref_key?: string
+          _student_id: string
+        }
+        Returns: number
+      }
       bolna_connection_status: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -5058,12 +5071,21 @@ export type Database = {
         Args: { _path_id: string; _step: string }
         Returns: boolean
       }
+      can_read_proctoring_topic: { Args: { _topic: string }; Returns: boolean }
       can_student_start_round: {
         Args: { _diagnostic_id: string; _path_id: string; _student_id: string }
         Returns: boolean
       }
+      clear_academic_assessment_voids: {
+        Args: { _course_id: string; _ids?: string[]; _student_ids?: string[] }
+        Returns: number
+      }
       clear_path_diagnostic_voids: {
         Args: { _diagnostic_id: string; _student_id: string }
+        Returns: number
+      }
+      clear_path_diagnostic_voids_bulk: {
+        Args: { _diagnostic_id: string; _student_ids: string[] }
         Returns: number
       }
       configured_environment_choices: {
@@ -5257,6 +5279,15 @@ export type Database = {
           msg_id: number
           read_ct: number
         }[]
+      }
+      record_academic_assessment_void: {
+        Args: {
+          _assessment_type: string
+          _course_id: string
+          _reason?: string
+          _ref_key?: string
+        }
+        Returns: Json
       }
       route_path_diagnostic: {
         Args: { _attempt_id: string; _responses: Json }

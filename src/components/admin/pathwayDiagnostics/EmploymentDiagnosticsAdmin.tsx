@@ -16,7 +16,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { formatScore } from "@/lib/academicProfile";
 import { buildRoundRows, type RoundRow } from "@/lib/pathwayDiagnosticGating";
 import { useAuth } from "@/contexts/AuthContext";
-import { clearPathwayVoids } from "@/lib/attemptVoids";
+import { clearPathwayVoids, canReopenPathwayLocks, isVoidLocked } from "@/lib/attemptVoids";
+import ProctoringLocksCard from "@/components/teacher/ProctoringLocksCard";
 import { VOICE_CATEGORIES, VOICE_LEVELS, isVoiceRubric, scoreVoiceRubric } from "@/lib/behavioralRubric";
 
 const db = supabase as any;
@@ -37,6 +38,7 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
   const canApprove = !fixedPathId && approvalRole.data === true;
   const [params, setParams] = useSearchParams();
   const pathId = fixedPathId ?? params.get("path") ?? "";
+  const reopenPermission = useQuery({ queryKey: ["pathway-reopen-permission", pathId, user?.id], enabled: !!pathId && !!user, queryFn: () => canReopenPathwayLocks(pathId) });
   const [search, setSearch] = useState("");
   const [readiness, setReadiness] = useState("all");
   const [hideLowTech, setHideLowTech] = useState(false);
@@ -143,11 +145,13 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
         <Button variant={hideLowTech ? "default" : "outline"} aria-pressed={hideLowTech} onClick={() => setHideLowTech(v => !v)}>Hide low-tech flags</Button>
       </div>}
 
+      {pathId && <ProctoringLocksCard pathId={pathId} onReopened={refresh} />}
+
       {!pathId ? <p className="text-sm text-muted-foreground">Pick a pathway to see its diagnostic rounds and students.</p>
         : cohort.isLoading ? <Skeleton className="h-48 w-full" />
         : cohort.error ? <p className="text-sm text-destructive">Could not load this pathway's diagnostics.</p>
         : rows.length === 0 ? <p className="text-sm text-muted-foreground">This pathway has no saved diagnostic rounds yet.</p>
-        : rows.map((round) => <RoundCard key={round.id} round={round} canApprove={canApprove} profileBy={profileBy} voidsBy={voidsBy} onReopen={reopen} selected={selected[round.id] ?? new Set()} busy={busy}
+        : rows.map((round) => <RoundCard key={round.id} round={round} canApprove={canApprove} canReopen={reopenPermission.data === true} profileBy={profileBy} voidsBy={voidsBy} onReopen={reopen} selected={selected[round.id] ?? new Set()} busy={busy}
             onToggle={(sid) => toggle(round.id, sid)}
             onSelectAll={(ids) => setSelected((s) => ({ ...s, [round.id]: new Set(ids) }))}
             onAccess={(ids, open) => setAccess(round.id, ids, open)}
@@ -174,8 +178,8 @@ const EmploymentDiagnosticsAdmin = ({ fixedPathId }: { fixedPathId?: string } = 
 
 const statusBadge = (s: string) => s === "completed" ? <Badge>Completed</Badge> : s === "in_progress" ? <Badge variant="secondary">In progress</Badge> : <Badge variant="outline">Not started</Badge>;
 
-const RoundCard = ({ round, canApprove, profileBy, voidsBy, onReopen, selected, busy, onToggle, onSelectAll, onAccess, onScore, onDetail }: {
-  canApprove: boolean; voidsBy: Map<string, string[]>; onReopen: (diagnosticId: string, studentId: string, name: string) => void;
+const RoundCard = ({ round, canApprove, canReopen, profileBy, voidsBy, onReopen, selected, busy, onToggle, onSelectAll, onAccess, onScore, onDetail }: {
+  canApprove: boolean; canReopen: boolean; voidsBy: Map<string, string[]>; onReopen: (diagnosticId: string, studentId: string, name: string) => void;
   round: RoundRow; profileBy: Map<string, any>; selected: Set<string>; busy: boolean; onToggle: (id: string) => void; onSelectAll: (ids: string[]) => void;
   onAccess: (ids: string[], open: boolean) => void; onScore: (attemptId: string) => void; onDetail: (s: RoundRow["students"][number]) => void;
 }) => {
@@ -220,9 +224,9 @@ const RoundCard = ({ round, canApprove, profileBy, voidsBy, onReopen, selected, 
                 <TableCell><Badge variant={s.access === "revoked" ? "destructive" : s.status === "completed" ? "default" : "outline"} className="whitespace-nowrap">{s.label}</Badge>
                   {(() => { const v = s.studentId && s.status !== "completed" ? voidsBy.get(`${round.id}:${s.studentId}`) ?? [] : []; if (!v.length) return null;
                     const last = new Date(v[v.length - 1]).toLocaleString();
-                    return v.length >= 2
+                    return isVoidLocked(v.length)
                       ? <div className="mt-1 space-y-1"><Badge variant="destructive" className="gap-1 whitespace-nowrap" title={`Last voided ${last}`}><ShieldAlert className="h-3 w-3" />Proctoring locked</Badge>
-                          <Button size="sm" variant="outline" className="block" disabled={busy} onClick={() => onReopen(round.id, s.studentId!, s.name)}><Unlock className="mr-1 inline h-3 w-3" />Reopen round</Button></div>
+                          {canReopen && <Button size="sm" variant="outline" className="block" disabled={busy} onClick={() => { if (s.studentId) onReopen(round.id, s.studentId, s.name); }}><Unlock className="mr-1 inline h-3 w-3" />Reopen round</Button>}</div>
                       : <Badge variant="outline" className="mt-1 whitespace-nowrap" title={`Voided ${last}`}>1 voided attempt</Badge>; })()}
                 </TableCell>
                 <TableCell>{s.rank != null ? <div className="flex items-center gap-1"><span className="font-semibold">#{s.rank}</span>{s.rank <= 200 && <Badge variant="secondary">Top 200</Badge>}</div> : "—"}</TableCell>

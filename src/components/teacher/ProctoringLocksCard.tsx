@@ -15,7 +15,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ShieldAlert, Loader2, Unlock } from "lucide-react";
 import { toast } from "sonner";
-import { VOID_LOCK_THRESHOLD, clearVoids } from "@/lib/attemptVoids";
+import { VOID_LOCK_THRESHOLD, clearVoids, reopenProctoringLocks, canReopenPathwayLocks } from "@/lib/attemptVoids";
+import { useProctoringUpdates } from "@/hooks/useProctoringUpdates";
 
 interface VoidRow {
   id: string;
@@ -25,6 +26,7 @@ interface VoidRow {
   reason: string;
   created_at: string;
   cleared_at: string | null;
+  diagnostic_id?: string;
 }
 
 interface LockedStudent {
@@ -36,6 +38,7 @@ interface LockedStudent {
   lastVoidAt: string;
   lastReason: string;
   clearedCount: number;
+  diagnosticIds: string[];
 }
 
 const typeLabel = (
@@ -50,7 +53,11 @@ const typeLabel = (
   return type;
 };
 
-const ProctoringLocksCard = ({ courseId }: { courseId: string }) => {
+const ProctoringLocksCard = ({ courseId = "", pathId = "", onReopened }: { courseId?: string; pathId?: string; onReopened?: () => void }) => {
+  const scope = pathId ? "pathway" : "course";
+  const entityId = pathId || courseId;
+  const [canReopen, setCanReopen] = useState(!pathId);
+  const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [students, setStudents] = useState<LockedStudent[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -58,21 +65,26 @@ const ProctoringLocksCard = ({ courseId }: { courseId: string }) => {
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    if (!courseId) return;
+    if (!entityId) return;
     setLoading(true);
-    const { data: voids } = await supabase
-      .from("assessment_attempt_voids")
-      .select("id, student_id, assessment_type, ref_key, reason, created_at, cleared_at")
-      .eq("course_id", courseId)
+    const { data: voids, error } = await supabase
+      .from(pathId ? "learning_path_diagnostic_attempt_voids" : "assessment_attempt_voids")
+      .select(pathId ? "id, student_id, diagnostic_id, reason, created_at, cleared_at" : "id, student_id, assessment_type, ref_key, reason, created_at, cleared_at")
+      .eq(pathId ? "learning_path_id" : "course_id", entityId)
       .order("created_at", { ascending: false });
+    setLoadError(!!error);
+    if (error) { setStudents([]); setLoading(false); return; }
+    if (pathId) setCanReopen(await canReopenPathwayLocks(pathId));
 
     const rows = ((voids ?? []) as unknown as VoidRow[]) || [];
     const active = rows.filter((r) => !r.cleared_at);
 
-    const [{ data: weeks }, { data: exams }] = await Promise.all([
-      supabase.from("lesson_plan_weeks").select("week_number, week_name").eq("course_id", courseId),
-      supabase.from("course_exams").select("id, label").eq("course_id", courseId),
+    const [{ data: weeks }, { data: exams }, { data: rounds }] = await Promise.all([
+      pathId ? Promise.resolve({ data: [] }) : supabase.from("lesson_plan_weeks").select("week_number, week_name").eq("course_id", courseId),
+      pathId ? Promise.resolve({ data: [] }) : supabase.from("course_exams").select("id, label").eq("course_id", courseId),
+      pathId ? supabase.from("learning_path_diagnostics").select("id,title,round_order").eq("learning_path_id", pathId) : Promise.resolve({ data: [] }),
     ]);
+    const roundNames = new Map((rounds ?? []).map(r => [r.id, `Round ${r.round_order}: ${r.title}`]));
     const weekNames: Record<string, string> = {};
     (weeks ?? []).forEach((w: any) => {
       weekNames[String(w.week_number)] = `${w.week_name || `Week ${w.week_number}`} quiz`;
@@ -96,24 +108,26 @@ const ProctoringLocksCard = ({ courseId }: { courseId: string }) => {
     });
 
     const lockedIds: string[] = [];
-    const partial: Record<string, { labels: string[]; count: number; last: VoidRow }> = {};
+    const partial: Record<string, { labels: string[]; count: number; last: VoidRow; diagnosticIds: string[] }> = {};
     byStudent.forEach((list, studentId) => {
       const groups = new Map<string, VoidRow[]>();
       list.forEach((r) => {
-        const key = `${r.assessment_type}::${r.ref_key ?? ""}`;
+        const key = r.diagnostic_id ?? `${r.assessment_type}::${r.ref_key ?? ""}`;
         const g = groups.get(key) ?? [];
         g.push(r);
         groups.set(key, g);
       });
       const labels: string[] = [];
+      const diagnosticIds: string[] = [];
       groups.forEach((g) => {
         if (g.length >= VOID_LOCK_THRESHOLD) {
-          labels.push(typeLabel(g[0].assessment_type, g[0].ref_key, weekNames, examNames));
+          labels.push(g[0].diagnostic_id ? roundNames.get(g[0].diagnostic_id) ?? "Diagnostic round" : typeLabel(g[0].assessment_type, g[0].ref_key, weekNames, examNames));
+          if (g[0].diagnostic_id) diagnosticIds.push(g[0].diagnostic_id);
         }
       });
       if (labels.length > 0) {
         lockedIds.push(studentId);
-        partial[studentId] = { labels, count: list.length, last: list[0] };
+        partial[studentId] = { labels, count: list.length, last: list[0], diagnosticIds };
       }
     });
 
@@ -142,32 +156,20 @@ const ProctoringLocksCard = ({ courseId }: { courseId: string }) => {
         lastVoidAt: info.last.created_at,
         lastReason: info.last.reason,
         clearedCount: clearedByStudent.get(id) ?? 0,
+        diagnosticIds: info.diagnosticIds,
       };
     });
     result.sort((a, b) => a.name.localeCompare(b.name));
     setStudents(result);
     setSelected([]);
     setLoading(false);
-  }, [courseId]);
+  }, [courseId, pathId, entityId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!courseId) return;
-    const channel = supabase
-      .channel(`proctoring-locks-${courseId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "assessment_attempt_voids", filter: `course_id=eq.${courseId}` },
-        () => void load(),
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [courseId, load]);
+  useProctoringUpdates(scope, entityId, load);
 
   const allSelected = students.length > 0 && selected.length === students.length;
   const selectedLockCount = useMemo(
@@ -176,15 +178,21 @@ const ProctoringLocksCard = ({ courseId }: { courseId: string }) => {
   );
 
   const handleClear = async () => {
+    if (!canReopen) return;
     setSaving(true);
     const { data: auth } = await supabase.auth.getUser();
-    const { error } = await clearVoids({
+    const outcomes = pathId ? await Promise.all([...new Set(students.filter(s => selected.includes(s.studentId)).flatMap(s => s.diagnosticIds))].map(diagnosticId => reopenProctoringLocks({
+      scope: "pathway", diagnosticId, studentIds: students.filter(s => selected.includes(s.studentId) && s.diagnosticIds.includes(diagnosticId)).map(s => s.studentId),
+    }))) : [await clearVoids({
       courseId,
       studentIds: selected,
       clearedBy: auth?.user?.id ?? null,
-    });
+    })];
+    const error = outcomes.find(result => result.error)?.error;
     setSaving(false);
     setConfirming(false);
+    void load();
+    onReopened?.();
     if (error) {
       toast.error("Could not allow retakes", { description: error });
       return;
@@ -199,7 +207,7 @@ const ProctoringLocksCard = ({ courseId }: { courseId: string }) => {
         <div className="flex items-center gap-2 text-sm font-medium">
           <ShieldAlert className="h-4 w-4" /> Proctoring locks
         </div>
-        {students.length > 0 && (
+        {students.length > 0 && canReopen && (
           <Button size="sm" disabled={selected.length === 0} onClick={() => setConfirming(true)}>
             <Unlock className="h-3.5 w-3.5 mr-1.5" /> Allow retake
           </Button>
@@ -210,8 +218,8 @@ const ProctoringLocksCard = ({ courseId }: { courseId: string }) => {
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking locked students…
         </div>
-      ) : students.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No students are locked out of an assessment in this course.</p>
+      ) : loadError ? <p className="text-xs text-destructive">Could not load proctoring locks.</p> : students.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No students are locked out of an assessment in this {pathId ? "pathway" : "course"}.</p>
       ) : (
         <div className="space-y-2">
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -270,7 +278,7 @@ const ProctoringLocksCard = ({ courseId }: { courseId: string }) => {
             <AlertDialogTitle>Allow retakes?</AlertDialogTitle>
             <AlertDialogDescription>
               This clears {selectedLockCount} lock{selectedLockCount === 1 ? "" : "s"} for {selected.length} student
-              {selected.length === 1 ? "" : "s"} in this course. They will be able to retake every assessment they
+              {selected.length === 1 ? "" : "s"} in this {pathId ? "pathway" : "course"}. They will be able to retake every assessment they
               were blocked from. The voided attempts stay on record.
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -449,6 +449,13 @@
       "when": 1796828767142,
       "tag": "0063_immutable_option_ids",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796829953311,
+      "tag": "0064_standardized_proctoring_reopening",
+      "breakpoints": true
     }
   ]
 }

@@ -28,9 +28,40 @@ export async function recordPathwayVoid(attemptId: string, reason = "focus_lost"
 
 /** Reopen a pathway round for one student (clears, never deletes, their voids). */
 export async function clearPathwayVoids(diagnosticId: string, studentId: string): Promise<{ error: string | null }> {
-  const { error } = await (supabase as any).rpc("clear_path_diagnostic_voids", { _diagnostic_id: diagnosticId, _student_id: studentId });
-  if (error) console.error("Clear pathway voids error:", error);
-  return { error: error?.message ?? null };
+  return reopenProctoringLocks({ scope: "pathway", diagnosticId, studentIds: [studentId] });
+}
+
+export type ReopenTarget =
+  | { scope: "course"; courseId: string; studentIds?: string[]; ids?: string[] }
+  | { scope: "pathway"; diagnosticId: string; studentIds: string[] };
+
+/** Both domains use server-authorized reopening and server-stamped audit fields. */
+export async function reopenProctoringLocks(target: ReopenTarget): Promise<{ clearedCount: number; error: string | null }> {
+  if (target.scope === "course" && (!target.courseId || (!target.studentIds?.length && !target.ids?.length))) {
+    return { clearedCount: 0, error: "Select students or void records to reopen" };
+  }
+  if (target.scope === "pathway" && (!target.diagnosticId || !target.studentIds.length)) {
+    return { clearedCount: 0, error: "Select students to reopen" };
+  }
+  const { data, error } = target.scope === "course"
+    ? await supabase.rpc("clear_academic_assessment_voids", {
+      _course_id: target.courseId, _student_ids: target.studentIds ?? undefined, _ids: target.ids ?? undefined,
+    })
+    : await supabase.rpc("clear_path_diagnostic_voids_bulk", {
+      _diagnostic_id: target.diagnosticId, _student_ids: target.studentIds,
+    });
+  return { clearedCount: error ? 0 : Number(data ?? 0), error: error?.message ?? null };
+}
+
+export async function canReopenPathwayLocks(pathId: string): Promise<boolean> {
+  const { data: auth, error } = await supabase.auth.getUser();
+  if (error || !auth.user) return false;
+  const checks = await Promise.all([
+    supabase.rpc("is_admin", { _user_id: auth.user.id }),
+    supabase.rpc("is_learning_path_owner", { _path_id: pathId }),
+    supabase.rpc("can_edit_learning_path_step", { _path_id: pathId, _step: "diagnostic" }),
+  ]);
+  return checks.every(result => !result.error) && checks.some(result => result.data === true);
 }
 
 /** Record a proctoring-voided attempt. Returns the new void count for that assessment. */
@@ -43,18 +74,17 @@ export async function recordAttemptVoid(params: {
 }): Promise<number | null> {
   const { studentId, courseId, assessmentType, refKey, reason } = params;
   if (!studentId || !courseId) return null;
-  const { error } = await supabase.from("assessment_attempt_voids").insert({
-    student_id: studentId,
-    course_id: courseId,
-    assessment_type: assessmentType,
-    ref_key: refKey == null ? null : String(refKey),
-    reason,
+  const { data, error } = await supabase.rpc("record_academic_assessment_void", {
+    _course_id: courseId,
+    _assessment_type: assessmentType,
+    _ref_key: refKey == null ? undefined : String(refKey),
+    _reason: reason,
   });
   if (error) {
     console.error("Failed to record voided attempt:", error);
     return null;
   }
-  return countAttemptVoids({ studentId, courseId, assessmentType, refKey });
+  return Number((data as { voidCount?: number } | null)?.voidCount ?? 0);
 }
 
 /** Count voided attempts for one assessment. */
@@ -121,23 +151,6 @@ export async function clearVoids(params: {
   ids?: string[];
   clearedBy?: string | null;
 }): Promise<{ error: string | null }> {
-  const { courseId, studentIds, ids, clearedBy } = params;
-  if (!courseId) return { error: "Missing course" };
-  if ((!studentIds || studentIds.length === 0) && (!ids || ids.length === 0)) {
-    return { error: "Nothing to clear" };
-  }
-  let q = supabase
-    .from("assessment_attempt_voids")
-    .update({ cleared_at: new Date().toISOString(), cleared_by: clearedBy ?? null } as never)
-    .eq("course_id", courseId)
-    .is("cleared_at", null);
-  if (ids && ids.length > 0) q = q.in("id", ids);
-  if (studentIds && studentIds.length > 0) q = q.in("student_id", studentIds);
-  const { error } = await q;
-  if (error) {
-    console.error("Clear voids error:", error);
-    return { error: error.message };
-  }
-  return { error: null };
+  return reopenProctoringLocks({ scope: "course", courseId: params.courseId, studentIds: params.studentIds, ids: params.ids });
 }
 
