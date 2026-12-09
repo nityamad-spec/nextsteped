@@ -463,6 +463,13 @@
       "when": 1796830665936,
       "tag": "0065_verify_standardized_proctoring_reopening",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796831424338,
+      "tag": "0066_verify_proctoring_end_to_end",
+      "breakpoints": true
     }
   ]
 }
