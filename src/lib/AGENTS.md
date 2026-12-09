@@ -1,0 +1,1 @@
+- Choice options use immutable positional IDs (opt_1…) via src/lib/optionIds.ts, mirrored by the generated correct_option_id column (public.option_id_for, migration 0063); runners shuffle with seededShuffle, grade by ID equality and save readable text plus selected_id/correct_id, and True/False stays pinned — keeps shuffled grading exact without rewriting stored option arrays.

@@ -173,14 +173,14 @@ describe("pathway diagnostic availability", () => {
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("route_path_diagnostic", expect.anything()));
     const route = rpc.mock.calls.find(([name]) => name === "route_path_diagnostic");
     expect(route?.[1]._attempt_id).toBe("attempt-e2e");
-    expect(route?.[1]._responses["q-mcq"].answer).toBe("def");
+    expect(route?.[1]._responses["q-mcq"].answer).toBe("opt_1");
 
     fireEvent.change(await screen.findByPlaceholderText("Your answer"), { target: { value: "A function calling itself" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit round" }));
 
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("score-pathway-diagnostic", { body: { attemptId: "attempt-e2e" } }));
     const submit = rpc.mock.calls.find(([name]) => name === "submit_path_diagnostic");
-    expect(submit?.[1]._responses["q-mcq"].answer).toBe("def");
+    expect(submit?.[1]._responses["q-mcq"].answer).toBe("opt_1");
     expect(submit?.[1]._responses["q-short"].answer).toBe("A function calling itself");
     expect(submit?.[1]._responses["q-short"].seconds).toEqual(expect.any(Number));
     expect(submit?.[1]._integrity).toEqual({ tabBlurs: 0, largePastes: 0 });

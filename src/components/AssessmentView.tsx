@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Question } from "@/data/questionBank";
+import { displayOptions, isCorrectOption, keyOptions, optionText, resolveCorrectOptionId } from "@/lib/optionIds";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -85,8 +86,20 @@ export interface StandardisedAnswer {
   selected: string;
   correct: string;
   is_correct: boolean;
+  /** Immutable option IDs (opt_1…) for choice questions; absent on older results. */
+  selected_id?: string | null;
+  correct_id?: string | null;
   explanation?: string;
 }
+
+const isChoiceQuestion = (q: Question) => q.type === "mcq" || q.type === "true_false";
+const choicesFor = (q: Question) => keyOptions(q.options, q.type);
+const correctIdFor = (q: Question) => resolveCorrectOptionId(q.options, q.correctAnswer, q.type);
+/** Readable text of the student's answer; choice answers are stored as option IDs. */
+const answerTextFor = (q: Question, ans: string | undefined): string | null =>
+  ans == null ? null : isChoiceQuestion(q) ? optionText(choicesFor(q), ans) ?? ans : ans;
+const correctTextFor = (q: Question) =>
+  isChoiceQuestion(q) ? optionText(choicesFor(q), correctIdFor(q)) ?? q.correctAnswer : q.correctAnswer;
 
 export type ConfidenceLevel = "not_confident" | "somewhat_confident" | "very_confident";
 
@@ -180,7 +193,7 @@ const AssessmentView = ({ type, questions, timeLimitMinutes, day, onEnd, onSubmi
         questionText: q.text,
         options: q.options,
         correctAnswer: q.correctAnswer,
-        selectedAnswer: answers[q.id] ?? null,
+        selectedAnswer: answerTextFor(q, answers[q.id]),
         topic: q.topic,
         bloom: bloomFor(q.id),
         courseId: courseId ?? null,
@@ -299,16 +312,18 @@ const AssessmentView = ({ type, questions, timeLimitMinutes, day, onEnd, onSubmi
         const normalize = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
         isCorrect = normalize(userAnswer) === normalize(q.correctAnswer);
       } else {
-        isCorrect = userAnswer === q.correctAnswer;
+        isCorrect = isCorrectOption(userAnswer, correctIdFor(q));
       }
+      const choice = isChoiceQuestion(q);
       const base: StandardisedAnswer = {
         question_id: q.id,
         question_text: q.text,
         type: q.type || "mcq",
         topic: q.topic,
-        selected: userAnswer,
-        correct: q.correctAnswer,
+        selected: choice ? answerTextFor(q, userAnswer) ?? "" : userAnswer,
+        correct: choice ? correctTextFor(q) : q.correctAnswer,
         is_correct: isCorrect,
+        ...(choice ? { selected_id: userAnswer || null, correct_id: correctIdFor(q) } : {}),
       };
 
       return base;
@@ -423,7 +438,7 @@ const AssessmentView = ({ type, questions, timeLimitMinutes, day, onEnd, onSubmi
           questionText: q.text,
           options: q.options,
           correctAnswer: q.correctAnswer,
-          selectedAnswer: answers[q.id] ?? null,
+          selectedAnswer: answerTextFor(q, answers[q.id]),
           topic: q.topic,
           bloom: bloomFor(q.id),
           courseId: courseId ?? null,
@@ -511,7 +526,7 @@ const AssessmentView = ({ type, questions, timeLimitMinutes, day, onEnd, onSubmi
       const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
       return norm(ans) === norm(q.correctAnswer);
     }
-    return ans === q.correctAnswer;
+    return isCorrectOption(ans, correctIdFor(q));
   };
 
   // Render a single question card (reused in active phase)
@@ -539,16 +554,16 @@ const AssessmentView = ({ type, questions, timeLimitMinutes, day, onEnd, onSubmi
             onValueChange={(v) => handleAnswer(q.id, v)}
             className="space-y-2"
           >
-            {q.options.map((opt, i) => (
+            {displayOptions(choicesFor(q), `${studentId ?? ""}:${q.id}`, q.type).map((o) => (
               <Label
-                key={i}
-                htmlFor={`q${index}-opt-${i}`}
+                key={o.id}
+                htmlFor={`q${index}-${o.id}`}
                 className={`flex items-center gap-3 rounded-lg border p-3 cursor-pointer transition-colors hover:bg-muted/50 ${
-                  answers[q.id] === opt ? "border-primary bg-primary/5" : ""
+                  answers[q.id] === o.id ? "border-primary bg-primary/5" : ""
                 }`}
               >
-                <RadioGroupItem value={opt} id={`q${index}-opt-${i}`} />
-                <span className="text-sm">{opt}</span>
+                <RadioGroupItem value={o.id} id={`q${index}-${o.id}`} />
+                <span className="text-sm">{o.text}</span>
               </Label>
             ))}
           </RadioGroup>
@@ -556,15 +571,15 @@ const AssessmentView = ({ type, questions, timeLimitMinutes, day, onEnd, onSubmi
 
         {q.type === "true_false" && (
           <div className="flex gap-3">
-            {["True", "False"].map((opt) => (
+            {choicesFor(q).map((o) => (
               <Button
-                key={opt}
+                key={o.id}
                 type="button"
-                variant={answers[q.id] === opt ? "default" : "outline"}
+                variant={answers[q.id] === o.id ? "default" : "outline"}
                 className="flex-1 h-12 text-base"
-                onClick={() => handleAnswer(q.id, opt)}
+                onClick={() => handleAnswer(q.id, o.id)}
               >
-                {opt}
+                {o.text}
               </Button>
             ))}
           </div>

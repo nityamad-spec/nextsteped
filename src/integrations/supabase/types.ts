@@ -151,6 +151,7 @@ export type Database = {
           bloom_level: number
           concept_id: string
           correct_index: number | null
+          correct_option_id: string | null
           course_id: string
           created_at: string
           difficulty: string
@@ -183,6 +184,7 @@ export type Database = {
           bloom_level?: number
           concept_id: string
           correct_index?: number | null
+          correct_option_id?: never
           course_id: string
           created_at?: string
           difficulty?: string
@@ -214,6 +216,7 @@ export type Database = {
           bloom_level?: number
           concept_id?: string
           correct_index?: number | null
+          correct_option_id?: never
           course_id?: string
           created_at?: string
           difficulty?: string
@@ -1957,6 +1960,7 @@ export type Database = {
           bloom_level: number
           concept_id: string
           content_text: string
+          correct_option_id: string | null
           course_id: string
           created_at: string
           difficulty_estimate: number
@@ -1983,6 +1987,7 @@ export type Database = {
           bloom_level?: number
           concept_id: string
           content_text: string
+          correct_option_id?: never
           course_id: string
           created_at?: string
           difficulty_estimate?: number
@@ -2008,6 +2013,7 @@ export type Database = {
           bloom_level?: number
           concept_id?: string
           content_text?: string
+          correct_option_id?: never
           course_id?: string
           created_at?: string
           difficulty_estimate?: number
@@ -2955,6 +2961,7 @@ export type Database = {
           answer: string
           bloom_level: number
           concept: string
+          correct_option_id: string | null
           created_at: string
           diagnostic_id: string
           difficulty: string
@@ -2975,6 +2982,7 @@ export type Database = {
           answer?: string
           bloom_level?: number
           concept?: string
+          correct_option_id?: never
           created_at?: string
           diagnostic_id: string
           difficulty: string
@@ -2994,6 +3002,7 @@ export type Database = {
           answer?: string
           bloom_level?: number
           concept?: string
+          correct_option_id?: never
           created_at?: string
           diagnostic_id?: string
           difficulty?: string
@@ -5153,6 +5162,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      lpd_option_text: {
+        Args: {
+          _id: string
+          _q: Omit<
+            Database["public"]["Tables"]["learning_path_diagnostic_questions"]["Row"],
+            Database["public"]["Tables"]["learning_path_diagnostic_questions"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
       lpd_question_json:
         | { Args: { _d: string; _tier: string }; Returns: Json }
         | { Args: { _d: string; _set: string; _tier: string }; Returns: Json }
@@ -5209,6 +5228,10 @@ export type Database = {
           source_queue: string
         }
         Returns: number
+      }
+      option_id_for: {
+        Args: { _answer: string; _format: string; _options: Json }
+        Returns: string
       }
       path_academic_profile_required: {
         Args: { _path_id: string }

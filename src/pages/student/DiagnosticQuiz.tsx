@@ -38,6 +38,7 @@ import { requiresReasoning, verdictFor, REASONING_EVAL_DEADLINE_MS } from "@/lib
 import { useProctoring, exitFullscreen, fullscreenSupported, type ProctorViolation } from "@/hooks/useProctoring";
 import { countAttemptVoids, recordAttemptVoid, VOID_LOCK_THRESHOLD } from "@/lib/attemptVoids";
 import { ShieldCheck, AlertTriangle } from "lucide-react";
+import { displayOptions, isCorrectOption, keyOptions, optionIdAt, resolveCorrectOptionId } from "@/lib/optionIds";
 
 
 
@@ -46,6 +47,8 @@ interface QuizQuestion {
   question: string;
   options: string[];
   correctIndex: number;
+  /** Immutable positional option ID (opt_1…) of the correct answer. */
+  correctOptionId: string | null;
   correctAnswer: string;
   modelAnswer: string | null;
   topic: string;
@@ -83,14 +86,17 @@ function mapRow(row: any): QuizQuestion {
     }
   }
 
-  const idx = answerLetters.indexOf(row.answer);
-  const correctIndex = idx >= 0 ? idx : options.indexOf(row.answer);
+  const correctOptionId = format === "short_answer"
+    ? null
+    : (row.correct_option_id as string | null) ?? resolveCorrectOptionId(options, row.answer, format);
+  const correctIndex = correctOptionId ? Number(correctOptionId.slice(4)) - 1 : -1;
 
   return {
     id: row.id,
     question: questionText,
     options: format === "short_answer" ? [] : options,
     correctIndex: correctIndex >= 0 ? correctIndex : 0,
+    correctOptionId,
     correctAnswer: row.answer,
     modelAnswer: (row.model_answer as string | null) ?? null,
 
@@ -449,7 +455,7 @@ const DiagnosticQuiz = () => {
    * and fall back to a normalised exact match when grading was unavailable.
    */
   const isCorrectFor = (q: QuizQuestion, answerIndex: number, text: string) => {
-    if (q.format !== "short_answer") return answerIndex === q.correctIndex;
+    if (q.format !== "short_answer") return isCorrectOption(answerIndex >= 0 ? optionIdAt(answerIndex) : null, q.correctOptionId);
     const grade = shortAnswers.getGrades()[q.id];
     if (grade?.status === "done" && grade.verdict) return grade.verdict === "accepted";
     return localExactMatch(text ?? "", [q.modelAnswer, q.correctAnswer]);
@@ -637,7 +643,8 @@ const DiagnosticQuiz = () => {
 
     const standardisedAnswers = finalQuestions.map((q, i) => {
       const isShort = q.format === "short_answer";
-      const selectedValue = isShort ? newTextAnswers[i] : answerLetters[newAnswers[i]] || String(newAnswers[i]);
+      const selectedValue = isShort ? newTextAnswers[i] : q.options[newAnswers[i]] ?? answerLetters[newAnswers[i]] ?? String(newAnswers[i]);
+      const selectedId = !isShort && newAnswers[i] >= 0 ? optionIdAt(newAnswers[i]) : null;
       return {
         question_id: q.id,
         question_text: q.question,
@@ -645,7 +652,9 @@ const DiagnosticQuiz = () => {
         topic: q.topic,
         tier: q.tier,
         selected: selectedValue,
-        correct: q.correctAnswer,
+        correct: isShort ? q.correctAnswer : (q.correctIndex >= 0 ? q.options[q.correctIndex] ?? q.correctAnswer : q.correctAnswer),
+        selected_id: selectedId,
+        correct_id: q.correctOptionId,
         is_correct: isCorrectFor(q, newAnswers[i], newTextAnswers[i] ?? ""),
         time_ms: newQuestionTimes[i],
         confidence: newConfidences[i],
@@ -966,18 +975,22 @@ const DiagnosticQuiz = () => {
                 />
               ) : (
                 <div className="space-y-2">
-                  {question.options.map((opt, i) => (
+                  {displayOptions(keyOptions(question.options), `${user?.id ?? ""}:${question.id}`, question.format).map((o, pos) => {
+                    const i = Number(o.id.slice(4)) - 1;
+                    const opt = o.text;
+                    return (
                     <button
-                      key={i}
+                      key={o.id}
                       onClick={() => setSelected(i)}
                       className={`w-full rounded-lg border px-4 py-3 text-left text-sm transition-colors ${
                         selected === i ? "border-primary bg-primary/5 font-medium" : "hover:bg-muted"
                       }`}
                     >
-                      <span className="mr-2 font-mono text-xs text-muted-foreground">{String.fromCharCode(65 + i)}.</span>
+                      <span className="mr-2 font-mono text-xs text-muted-foreground">{String.fromCharCode(65 + pos)}.</span>
                       {opt}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 

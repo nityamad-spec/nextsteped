@@ -15,7 +15,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { studentPathUrl } from "@/lib/studentPathwaySelection";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProctoring, exitFullscreen, fullscreenSupported } from "@/hooks/useProctoring";
-import { shuffleOptions } from "@/lib/pathwayProctoring";
+import { displayOptions, keyOptions } from "@/lib/optionIds";
 import { ALLOWED_PROCTOR_WARNINGS, recordPathwayVoid } from "@/lib/attemptVoids";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
@@ -266,8 +266,8 @@ const Runner = ({ session, userId, onDone, onLocked }: { session: Session; userI
           <CardContent>
             {q.format === "mcq" || q.format === "true_false" ? (
               <RadioGroup value={answers[q.id] ?? ""} onValueChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))}>
-                {(q.format === "true_false" ? ["True", "False"] : shuffleOptions(q.options, `${session.attemptId}:${q.id}`)).map((o) => (
-                  <div key={o} className="flex items-center gap-2"><RadioGroupItem value={o} id={q.id + o} /><Label htmlFor={q.id + o}>{o}</Label></div>))}
+                {displayOptions(keyOptions(q.options, q.format), `${session.attemptId}:${q.id}`, q.format).map((o) => (
+                  <div key={o.id} className="flex items-center gap-2"><RadioGroupItem value={o.id} id={q.id + o.id} /><Label htmlFor={q.id + o.id}>{o.text}</Label></div>))}
               </RadioGroup>
             ) : <Textarea rows={q.format === "coding" ? 10 : 4} className={q.format === "coding" ? "font-mono text-sm" : ""} value={answers[q.id] ?? ""}
               onPaste={(e) => { if (e.clipboardData.getData("text").includes("\n")) integrity.current.largePastes += 1; }}
