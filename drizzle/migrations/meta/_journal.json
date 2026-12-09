@@ -470,6 +470,13 @@
       "when": 1796831424338,
       "tag": "0066_verify_proctoring_end_to_end",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796831495095,
+      "tag": "0067_verify_proctoring_end_to_end_run",
+      "breakpoints": true
     }
   ]
 }
