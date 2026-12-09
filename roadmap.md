@@ -1,5 +1,9 @@
 # Roadmap
 
+- [ ] Standardize server-side academic void recording/reopening and submission gates; preserve separate audit tables and existing pathway enforcement.
+- [ ] Reuse Proctoring Locks controls for pathways with bulk reopening, private live updates, and shared client helpers.
+- [ ] Run focused client/database regression checks and verify instructor controls without reopening live students' assessments.
+
 - [x] Update Employment behavioral scoring to Delivery 20%, Language 20%, Structure 25%, Substance 35% on the standard 1–4 scale; preserve legacy results and zero credit for missing speech, with no database changes.
 - [x] Deploy scorer; 62 focused tests pass, synthetic live AI evaluation succeeds, signed-in setup and preview-only populated professor score details render on desktop/mobile with no runtime errors. Live student submission/save-readback was not exercised to avoid changing real results.
 
