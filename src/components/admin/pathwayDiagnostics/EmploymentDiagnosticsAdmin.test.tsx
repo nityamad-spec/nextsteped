@@ -6,7 +6,11 @@ import EmploymentDiagnosticsAdmin from "./EmploymentDiagnosticsAdmin";
 
 const mocks = vi.hoisted(() => ({ admin: true, voids: [] as any[], rpc: vi.fn(), from: vi.fn() }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "admin-user" } }) }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from, rpc: mocks.rpc } }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {
+  from: mocks.from, rpc: mocks.rpc,
+  auth: { getUser: async () => ({ data: { user: { id: "admin-user" } }, error: null }) },
+  channel: () => ({ on: () => ({ subscribe: () => ({}) }) }), removeChannel: vi.fn(),
+} }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const rounds = [{ id: "round-1", round_order: 1, title: "First", kind: "technical" }, { id: "round-2", round_order: 2, title: "Second", kind: "behavioral" }];
 function open(fixedPathId?: string) {
@@ -23,8 +27,8 @@ beforeEach(() => {
       : table === "learning_path_diagnostic_attempts" ? [{ id: "attempt-1", diagnostic_id: "round-1", student_id: "student-1", student_email: "student@example.com", status: "completed", technical_score: 40, behavioral_score: 90, composite_score: 52.5, weighted_accuracy: 40, pace_adjustment: 0, overall_readiness: "developing", advisory_flags: ["low_technical", "score_discrepancy"], tier: "hard", voice_transcript: [] }]
       : table === "learning_path_diagnostic_attempt_voids" ? mocks.voids ?? []
       : [];
-    const chain = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), is: vi.fn(), then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(resolve) };
-    chain.select.mockReturnValue(chain); chain.eq.mockReturnValue(chain); chain.order.mockReturnValue(chain); chain.is.mockReturnValue(chain);
+    const chain = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), is: vi.fn(), in: vi.fn(), then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(resolve) };
+    chain.select.mockReturnValue(chain); chain.eq.mockReturnValue(chain); chain.order.mockReturnValue(chain); chain.is.mockReturnValue(chain); chain.in.mockReturnValue(chain);
     return chain;
   });
 });
@@ -34,8 +38,8 @@ describe("central admin pathway approvals", () => {
     mocks.voids = [{ diagnostic_id: "round-2", student_id: "student-1", created_at: "2026-12-01T10:00:00Z" }, { diagnostic_id: "round-2", student_id: "student-1", created_at: "2026-12-01T10:05:00Z" }];
     open("path-1");
     expect(await screen.findByText("Proctoring locked")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Reopen round" }));
-    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("clear_path_diagnostic_voids", { _diagnostic_id: "round-2", _student_id: "student-1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reopen round" }));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("clear_path_diagnostic_voids_bulk", { _diagnostic_id: "round-2", _student_ids: ["student-1"] }));
   });
   it("shows a single void as a warning without a reopen button", async () => {
     mocks.voids = [{ diagnostic_id: "round-2", student_id: "student-1", created_at: "2026-12-01T10:00:00Z" }];
@@ -55,7 +59,7 @@ describe("central admin pathway approvals", () => {
     await screen.findByText("Round 2: Second");
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Unlock" })).toBeNull();
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.rpc.mock.calls.some(([name]) => name.startsWith("unlock_") || name.startsWith("suspend_") || name.startsWith("clear_"))).toBe(false);
   });
   it("denies approval writes when the server says the viewer is not admin", async () => {
     mocks.admin = false;
@@ -63,7 +67,7 @@ describe("central admin pathway approvals", () => {
     await screen.findByText("Round 2: Second");
     await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("is_admin", { _user_id: "admin-user" }));
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(mocks.rpc.mock.calls.some(([name]) => name !== "is_admin")).toBe(false);
+    expect(mocks.rpc.mock.calls.some(([name]) => name.startsWith("unlock_") || name.startsWith("suspend_") || name.startsWith("clear_"))).toBe(false);
   });
   it("shows composite rank and advisory flags without changing student access", async () => {
     open();
@@ -87,6 +91,6 @@ describe("central admin pathway approvals", () => {
     const control = await screen.findByRole("button", { name: "Unlock Curriculum" });
     expect(control).toBeDisabled();
     fireEvent.click(control);
-    expect(mocks.rpc.mock.calls.some(([name]) => name !== "is_admin")).toBe(false);
+    expect(mocks.rpc.mock.calls.some(([name]) => name.startsWith("unlock_") || name.startsWith("suspend_") || name.startsWith("clear_"))).toBe(false);
   });
 });

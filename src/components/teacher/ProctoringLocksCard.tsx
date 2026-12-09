@@ -67,11 +67,13 @@ const ProctoringLocksCard = ({ courseId = "", pathId = "", onReopened }: { cours
   const load = useCallback(async () => {
     if (!entityId) return;
     setLoading(true);
-    const { data: voids, error } = await supabase
-      .from(pathId ? "learning_path_diagnostic_attempt_voids" : "assessment_attempt_voids")
-      .select(pathId ? "id, student_id, diagnostic_id, reason, created_at, cleared_at" : "id, student_id, assessment_type, ref_key, reason, created_at, cleared_at")
-      .eq(pathId ? "learning_path_id" : "course_id", entityId)
-      .order("created_at", { ascending: false });
+    const { data: voids, error } = pathId
+      ? await supabase.from("learning_path_diagnostic_attempt_voids")
+        .select("id, student_id, diagnostic_id, reason, created_at, cleared_at")
+        .eq("learning_path_id", pathId).order("created_at", { ascending: false })
+      : await supabase.from("assessment_attempt_voids")
+        .select("id, student_id, assessment_type, ref_key, reason, created_at, cleared_at")
+        .eq("course_id", courseId).order("created_at", { ascending: false });
     setLoadError(!!error);
     if (error) { setStudents([]); setLoading(false); return; }
     if (pathId) setCanReopen(await canReopenPathwayLocks(pathId));
@@ -169,7 +171,7 @@ const ProctoringLocksCard = ({ courseId = "", pathId = "", onReopened }: { cours
     void load();
   }, [load]);
 
-  useProctoringUpdates(scope, entityId, load);
+  useProctoringUpdates(scope, entityId, () => { void load(); onReopened?.(); });
 
   const allSelected = students.length > 0 && selected.length === students.length;
   const selectedLockCount = useMemo(
@@ -198,7 +200,6 @@ const ProctoringLocksCard = ({ courseId = "", pathId = "", onReopened }: { cours
       return;
     }
     toast.success(`Retakes allowed for ${selected.length} student${selected.length === 1 ? "" : "s"}`);
-    void load();
   };
 
   return (
