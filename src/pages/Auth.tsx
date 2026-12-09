@@ -43,6 +43,20 @@ const Auth = () => {
   const [isCooldown, setIsCooldown] = useState(false);
   const [cooldownLeft, setCooldownLeft] = useState(0);
   const lastSubmitTime = useRef<number>(0);
+  const [lockedUntil, setLockedUntil] = useState<number | null>(null);
+  const [lockLeft, setLockLeft] = useState(0);
+  useEffect(() => {
+    if (!lockedUntil) return;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((lockedUntil - Date.now()) / 1000));
+      setLockLeft(left);
+      if (left === 0) setLockedUntil(null);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [lockedUntil]);
+  const lockLabel = `${Math.floor(lockLeft / 60)}:${String(lockLeft % 60).padStart(2, "0")}`;
   const [loading, setLoading] = useState(false);
   const { signIn, signUp } = useAuth();
   const navigate = useNavigate();
@@ -99,10 +113,16 @@ const Auth = () => {
     setLoading(true);
 
     if (isLogin) {
-      const { error } = await withRetry(
+      const { error, retryAfterSeconds } = await withRetry(
         () => signIn(email, password, role),
         (r) => r.error
       );
+      if (retryAfterSeconds) {
+        setLockedUntil(Date.now() + retryAfterSeconds * 1000);
+        toast.error("Too many failed sign-in attempts. Please wait before trying again.");
+        setLoading(false);
+        return;
+      }
       if (error) {
         toast.error(error);
         setLoading(false);
@@ -320,17 +340,23 @@ const Auth = () => {
                 </div>
               )}
 
+              {isLogin && lockedUntil && (
+                <p className="text-sm text-destructive" role="alert">
+                  Too many failed sign-in attempts. Try again in {lockLabel}.
+                </p>
+              )}
               <Button
                 type="submit"
                 className="w-full"
                 disabled={
                   loading ||
                   isCooldown ||
+                  (isLogin && !!lockedUntil) ||
                   (!isLogin && role === "teacher" && !teacherSignupsEnabled) ||
                   teacherSignupsLoading
                 }
               >
-                {loading ? "Please wait..." : isCooldown ? `Wait ${cooldownLeft}s…` : isLogin ? "Sign In" : "Sign Up"}
+                {loading ? "Please wait..." : isLogin && lockedUntil ? `Try again in ${lockLabel}` : isCooldown ? `Wait ${cooldownLeft}s…` : isLogin ? "Sign In" : "Sign Up"}
               </Button>
             </form>
 

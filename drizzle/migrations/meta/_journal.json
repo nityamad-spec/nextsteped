@@ -477,6 +477,13 @@
       "when": 1796831495095,
       "tag": "0067_verify_proctoring_end_to_end_run",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796834567461,
+      "tag": "0068_signin_attempts_ip_cooldown",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,2 @@
+ALTER TABLE public.signin_attempts ADD COLUMN IF NOT EXISTS ip_address text;
+CREATE INDEX IF NOT EXISTS idx_signin_attempts_ip_email_time ON public.signin_attempts (ip_address, email, attempted_at) WHERE success = false;

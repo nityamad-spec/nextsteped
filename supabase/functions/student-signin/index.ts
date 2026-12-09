@@ -20,6 +20,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "https://esm.sh/zod@3.23.8";
+import { clientIp, cooldownRemainingSeconds, IP_ACCOUNT_COOLDOWN_MINUTES } from "../_shared/signin-cooldown.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -30,6 +31,7 @@ const corsHeaders = {
 const BodySchema = z.object({
   email: z.string().email().max(255),
   password: z.string().min(1).max(255),
+  role: z.enum(["student", "teacher", "admin"]).optional().default("student"),
 });
 
 const MAX_FAILED_ATTEMPTS = 10;
@@ -49,13 +51,37 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { email, password } = parsed.data;
+    const { password, role } = parsed.data;
+    const email = parsed.data.email.toLowerCase();
+    const ip = clientIp(req.headers);
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+
+    // Brute-force protection: 5 failures for this account from this IP -> 10 min cooldown
+    if (ip) {
+      const since = new Date(Date.now() - IP_ACCOUNT_COOLDOWN_MINUTES * 60 * 1000).toISOString();
+      const { data: fails, error: ipErr } = await adminClient
+        .from("signin_attempts")
+        .select("attempted_at")
+        .eq("email", email)
+        .eq("ip_address", ip)
+        .eq("success", false)
+        .gte("attempted_at", since)
+        .order("attempted_at", { ascending: false })
+        .limit(10);
+      if (ipErr) console.error("IP cooldown check error:", ipErr);
+      const retryAfterSeconds = cooldownRemainingSeconds((fails ?? []).map((f: any) => f.attempted_at));
+      if (retryAfterSeconds > 0) {
+        return new Response(
+          JSON.stringify({ error: "Too many failed sign-in attempts. Please try again later.", retryAfterSeconds }),
+          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": String(retryAfterSeconds) } }
+        );
+      }
+    }
 
     // Check per-email rate limit (failed attempts only)
     const windowStart = new Date(Date.now() - WINDOW_MINUTES * 60 * 1000).toISOString();
@@ -91,7 +117,7 @@ Deno.serve(async (req) => {
       const msg = tokenData?.error_description || tokenData?.msg || "Invalid login credentials";
 
       // Self-healing: auto-confirm unverified students and retry
-      if (msg === "Email not confirmed") {
+      if (msg === "Email not confirmed" && role === "student") {
         try {
           const { data: { users }, error: listErr } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
           console.log("Self-heal: listUsers count:", users?.length, "error:", listErr?.message);
@@ -109,7 +135,7 @@ Deno.serve(async (req) => {
             });
             const retryData = await retryRes.json();
             if (retryRes.ok) {
-              await adminClient.from("signin_attempts").insert({ email: email.toLowerCase(), success: true });
+              await adminClient.from("signin_attempts").insert({ email, ip_address: ip, success: true });
               return new Response(
                 JSON.stringify({ access_token: retryData.access_token, refresh_token: retryData.refresh_token, user: retryData.user }),
                 { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -122,7 +148,7 @@ Deno.serve(async (req) => {
       }
 
       // Record failed attempt
-      await adminClient.from("signin_attempts").insert({ email: email.toLowerCase(), success: false });
+      await adminClient.from("signin_attempts").insert({ email, ip_address: ip, success: false });
 
       return new Response(
         JSON.stringify({ error: msg }),
@@ -141,7 +167,7 @@ Deno.serve(async (req) => {
       if (prof?.suspended_at) {
         // Revoke the freshly issued session so nothing lingers
         try { await adminClient.auth.admin.signOut(authedUserId, "global"); } catch (_) {}
-        await adminClient.from("signin_attempts").insert({ email: email.toLowerCase(), success: false });
+        await adminClient.from("signin_attempts").insert({ email, ip_address: ip, success: false });
         return new Response(
           JSON.stringify({ error: "Your account has been suspended. Please contact your administrator." }),
           { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -152,7 +178,7 @@ Deno.serve(async (req) => {
     // Record successful attempt (for audit; won't count against rate limit)
     await adminClient
       .from("signin_attempts")
-      .insert({ email: email.toLowerCase(), success: true });
+      .insert({ email, ip_address: ip, success: true });
 
     return new Response(
       JSON.stringify({

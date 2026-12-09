@@ -8,7 +8,7 @@ interface AuthState {
   session: Session | null;
   loading: boolean;
   signUp: (email: string, password: string, name: string, role: string) => Promise<{ error: string | null }>;
-  signIn: (email: string, password: string, role?: string) => Promise<{ error: string | null }>;
+  signIn: (email: string, password: string, role?: string) => Promise<{ error: string | null; retryAfterSeconds?: number }>;
   signOut: () => Promise<void>;
 }
 
@@ -213,8 +213,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signIn = async (email: string, password: string, role?: string) => {
-    // Student sign-ins go through edge function to bypass per-IP rate limits
-    if (role === "student") {
+    // All roles sign in through the backend so failed attempts are rate limited per IP + account
+    {
       try {
         const response = await fetch(
           `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/student-signin`,
@@ -224,12 +224,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               "Content-Type": "application/json",
               apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
             },
-            body: JSON.stringify({ email, password }),
+            body: JSON.stringify({ email, password, role: role === "teacher" || role === "admin" ? role : "student" }),
           }
         );
         const data = await parseFunctionResponse(response);
         if (!response.ok) {
-          return { error: data?.error || data?.message || data?.msg || "Sign in failed" };
+          return { error: data?.error || data?.message || data?.msg || "Sign in failed", retryAfterSeconds: typeof data?.retryAfterSeconds === "number" ? data.retryAfterSeconds : undefined };
         }
 
         const sessionError = await applySessionFromFunctionResponse(data);
@@ -243,9 +243,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // Non-student roles use standard auth
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return { error: error?.message ?? null };
   };
 
   const signOut = async () => {

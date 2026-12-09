@@ -4449,6 +4449,7 @@ export type Database = {
           attempted_at: string
           email: string
           id: string
+          ip_address: string | null
           success: boolean
         }
         ComputedFields: never
@@ -4456,12 +4457,14 @@ export type Database = {
           attempted_at?: string
           email: string
           id?: string
+          ip_address?: string | null
           success?: boolean
         }
         Update: {
           attempted_at?: string
           email?: string
           id?: string
+          ip_address?: string | null
           success?: boolean
         }
         Relationships: []
