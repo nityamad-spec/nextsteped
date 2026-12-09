@@ -4,6 +4,8 @@ import {
   employmentPaceAdjustment,
   scoreEmploymentDiagnostic,
   scoreVoiceRubric,
+  isVoiceRubric,
+  questionsForAttemptSet,
   type EmploymentResponseScore,
 } from "./employment-diagnostic-scoring";
 
@@ -55,22 +57,59 @@ describe("Employment diagnostic scoring", () => {
   it("uses a 75/25 composite without rejecting low technical scores", () => {
     const result = scoreEmploymentDiagnostic({
       kind: "combination", formatMix: { mcq: 100 }, responses: [item({ points: 0.4 })],
-      voiceRubrics: [{ directness: 9, action: 9, reasoning: 9 }],
+      voiceRubrics: [{ delivery: 4, language: 4, structure: 4, substance: 4 }],
     });
     expect(result.technicalScore).toBe(40);
-    expect(result.behavioralScore).toBe(90);
-    expect(result.compositeScore).toBe(52.5);
+    expect(result.behavioralScore).toBe(100);
+    expect(result.compositeScore).toBe(55);
     expect(result.advisoryFlags).toEqual(["low_technical", "score_discrepancy"]);
     expect(result.scoreBreakdown.policy).toBe("advisory_only");
   });
 
   it("uses the available component for technical-only and behavioral-only rounds", () => {
     expect(scoreEmploymentDiagnostic({ kind: "technical", formatMix: { mcq: 100 }, responses: [item()] }).compositeScore).toBe(100);
-    expect(scoreEmploymentDiagnostic({ kind: "behavioral", formatMix: {}, responses: [], voiceRubrics: [{ directness: 5, action: 5, reasoning: 5 }] }).compositeScore).toBe(50);
+    expect(scoreEmploymentDiagnostic({ kind: "behavioral", formatMix: {}, responses: [], voiceRubrics: [{ delivery: 2, language: 2, structure: 2, substance: 2 }] }).compositeScore).toBe(50);
   });
 
-  it("weights voice substance 30% directness, 40% action and 30% reasoning", () => {
-    expect(scoreVoiceRubric({ directness: 10, action: 5, reasoning: 0 })).toBe(50);
+  it.each([1, 2, 3, 4])("converts uniform level %i with score / 4 × 100", level => {
+    expect(scoreVoiceRubric({ delivery: level, language: level, structure: level, substance: level })).toBe(level / 4 * 100);
+  });
+
+  it.each([
+    ["delivery", 40], ["language", 40], ["structure", 43.75], ["substance", 51.25],
+  ] as const)("applies the confirmed %s weight", (key, expected) => {
+    expect(scoreVoiceRubric({ delivery: 1, language: 1, structure: 1, substance: 1, [key]: 4 })).toBeCloseTo(expected);
+  });
+
+  it("rejects fractional and out-of-range assessed levels", () => {
+    for (const delivery of [0, 1.5, 5, NaN]) {
+      expect(isVoiceRubric({ delivery, language: 2, structure: 2, substance: 2 })).toBe(false);
+      expect(() => scoreVoiceRubric({ delivery, language: 2, structure: 2, substance: 2 })).toThrow();
+    }
+  });
+
+  it("does not convert historical 0–10 rubrics into the new scale", () => {
+    expect(isVoiceRubric({ directness: 8, action: 7, reasoning: 9 })).toBe(false);
+  });
+
+  it("preserves zero credit for missing speech without assessing categories", () => {
+    expect(scoreVoiceRubric({ delivery: 1, language: 1, structure: 1, substance: 1, missingResponse: true })).toBe(0);
+  });
+
+  it("averages assessed responses and records the new evaluation basis", () => {
+    const result = scoreEmploymentDiagnostic({ kind: "behavioral", formatMix: {}, responses: [], voiceRubrics: [
+      { delivery: 1, language: 1, structure: 1, substance: 1 },
+      { delivery: 3, language: 3, structure: 3, substance: 3 },
+    ] });
+    expect(result.behavioralScore).toBe(50);
+    expect(result.scoreBreakdown.version).toBe("employment-communication-v2");
+    expect(result.scoreBreakdown.voiceEvaluationBasis).toBe("transcript_only");
+  });
+
+  it("scores only questions in the randomly assigned unified set", () => {
+    const questions = [{ id: "a", set_id: "set-a" }, { id: "b", set_id: "set-b" }, { id: "legacy", set_id: null }];
+    expect(questionsForAttemptSet(questions, "set-b").map(q => q.id)).toEqual(["b"]);
+    expect(questionsForAttemptSet(questions, null).map(q => q.id)).toEqual(["legacy"]);
   });
 
   it("flags integrity only above three tab blurs or two large pastes", () => {

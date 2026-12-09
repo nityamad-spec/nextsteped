@@ -42,7 +42,7 @@
 - Pathway materials check section + Lesson Plan grants before storage; module scope immutable; uploads unindexed.
 
 - Pathway lesson plans show module environments via read-only path_environment_choices RPC; templates stay admin-only.
-- Employment diagnostics: learning_path_diagnostics* tables, saved via save_employment_diagnostics; never course tables.
+- Employment diagnostics: path tables only; shared versioned rubric preserves legacy JSON and scores only the assigned set.
 - Pathway diagnostic attempts (0045): roster-gated RPCs, no answer keys; rounds >1 need admin grants.
 - Pathway diagnostic AI generation: theory only; results load into the unsaved draft.
 - Employment academic profile (0047): step after Diagnostic; own-row roster-gated student writes, filled after a completed round; admins review beside results.

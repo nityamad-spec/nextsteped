@@ -16,6 +16,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { formatScore } from "@/lib/academicProfile";
 import { buildRoundRows, type RoundRow } from "@/lib/pathwayDiagnosticGating";
 import { useAuth } from "@/contexts/AuthContext";
+import { VOICE_CATEGORIES, VOICE_LEVELS, isVoiceRubric, scoreVoiceRubric } from "@/lib/behavioralRubric";
 
 const db = supabase as any;
 
@@ -263,7 +264,7 @@ const AttemptSheet = ({ detail, onClose }: { detail: { attemptId: string | null;
           {detail?.transcript?.length ? <h3 className="pt-2 font-semibold">Voice interview</h3> : null}
           {(detail?.transcript ?? []).map((t: any, i: number) => (
             <div key={i} className="rounded-md border p-3 text-sm"><p className="font-medium">{t.prompt}</p><p className="mt-1 whitespace-pre-wrap text-muted-foreground">{t.transcript || "(no speech captured)"}</p>
-              {t.rubric && <p className="mt-2 text-xs">Directness {t.rubric.directness}/10 · Action/context {t.rubric.action}/10 · Reasoning {t.rubric.reasoning}/10</p>}
+              {t.rubric && <VoiceRubricSummary rubric={t.rubric} />}
               {t.evaluation?.feedback && <p className="mt-1 rounded bg-muted p-2 text-xs">{t.evaluation.feedback}</p>}</div>
           ))}
         </div>
@@ -273,6 +274,23 @@ const AttemptSheet = ({ detail, onClose }: { detail: { attemptId: string | null;
 };
 
 export default EmploymentDiagnosticsAdmin;
+
+const VoiceRubricSummary = ({ rubric }: { rubric: unknown }) => {
+  if (isVoiceRubric(rubric)) return <div className="mt-2 space-y-2 text-xs">
+    {rubric.missingResponse ? <p>No response · 0% credit · categories not assessed</p> : <>
+      <p className="font-medium">Behavioral score: {Math.round(scoreVoiceRubric(rubric) * 10) / 10}%</p>
+      <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">{VOICE_CATEGORIES.map(category => <div key={category.key}>
+        <dt className="text-muted-foreground">{category.label} · {category.weight * 100}%</dt>
+        <dd>{rubric[category.key]}/4 · {VOICE_LEVELS[rubric[category.key] - 1]}</dd>
+      </div>)}</dl>
+    </>}
+    <p className="text-muted-foreground">Transcript-only evaluation. Delivery is an estimate; audio pace, pauses and pronunciation were not assessed.</p>
+  </div>;
+  if (!rubric || typeof rubric !== "object") return null;
+  const legacy = rubric as Record<string, unknown>;
+  if (![legacy.directness, legacy.action, legacy.reasoning].every(value => typeof value === "number")) return null;
+  return <p className="mt-2 text-xs">Legacy substance rubric · Directness {String(legacy.directness)}/10 · Action/context {String(legacy.action)}/10 · Reasoning {String(legacy.reasoning)}/10</p>;
+};
 
 const ScoreSummary = ({ student: s }: { student: RoundRow["students"][number] }) => (
   <div className="space-y-3 rounded-md border p-3 text-sm">

@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Update Employment behavioral scoring to Delivery 20%, Language 20%, Structure 25%, Substance 35% on the standard 1–4 scale; preserve legacy results and zero credit for missing speech, with no database changes.
+- [x] Deploy scorer; 62 focused tests pass, synthetic live AI evaluation succeeds, signed-in setup and preview-only populated professor score details render on desktop/mobile with no runtime errors. Live student submission/save-readback was not exercised to avoid changing real results.
+
 - [x] Add unified technical/behavioral diagnostic set editing with independent voice questions and no database changes.
 - [x] Replace Bolna pool sampling with one agent instructed to choose one complete behavioral set; 55 tests and preview-only save/sync/reload checks pass without live writes.
 - [ ] Verify model-directed random set selection in a real Bolna interview — requires a live test call; no live agent was changed for this verification.

@@ -1,0 +1,2 @@
+- Keep behavioral rubric calculation and evidence instructions in the shared scoring module, re-exported for review displays; one definition prevents browser/function scoring drift.
+- Version new rubric results in existing attempt JSON and retain legacy display support; historical scores must not be silently converted.

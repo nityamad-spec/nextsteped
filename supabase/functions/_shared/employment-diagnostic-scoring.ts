@@ -1,4 +1,4 @@
-export const EMPLOYMENT_SCORING_VERSION = "employment-weighted-v1";
+export const EMPLOYMENT_SCORING_VERSION = "employment-communication-v2";
 export const TECHNICAL_WEIGHT = 0.75;
 export const VOICE_WEIGHT = 0.25;
 export const LOW_TECHNICAL_THRESHOLD = 45;
@@ -21,10 +21,40 @@ export interface EmploymentResponseScore {
 }
 
 export interface VoiceRubric {
-  directness: number;
-  action: number;
-  reasoning: number;
+  delivery: number;
+  language: number;
+  structure: number;
+  substance: number;
+  /** Missing responses retain zero credit, not a fabricated Foundational assessment. */
+  missingResponse?: boolean;
 }
+
+export const VOICE_CATEGORIES = [
+  { key: "delivery", label: "Delivery", weight: 0.20 },
+  { key: "language", label: "Language", weight: 0.20 },
+  { key: "structure", label: "Structure", weight: 0.25 },
+  { key: "substance", label: "Substance", weight: 0.35 },
+] as const;
+
+export const VOICE_LEVELS = ["Foundational", "Developing", "Proficient", "Advanced"] as const;
+
+export function isVoiceRubric(value: unknown): value is VoiceRubric {
+  if (!value || typeof value !== "object") return false;
+  const rubric = value as Record<string, unknown>;
+  return VOICE_CATEGORIES.every(({ key }) => typeof rubric[key] === "number" && Number.isInteger(rubric[key]) && Number(rubric[key]) >= 1 && Number(rubric[key]) <= 4);
+}
+
+/** Only the assigned set may contribute to an attempt's score. Legacy rows have null scope. */
+export function questionsForAttemptSet<T extends { set_id?: string | null }>(questions: T[], setId: string | null | undefined): T[] {
+  return questions.filter(question => (question.set_id ?? null) === (setId ?? null));
+}
+
+export const VOICE_EVALUATION_INSTRUCTIONS = `VOICE: Evaluate the supplied transcript against the question, competency and criteria using integer levels 1 Foundational, 2 Developing, 3 Proficient, 4 Advanced in four categories:
+DELIVERY (20%, field delivery): how smoothly and clearly the student speaks. Level 1: long pauses, frequent restarts, often hard to understand. Level 2: understandable with effort, frequent fillers and pauses. Level 3: clear and mostly smooth, some hesitation on harder questions. Level 4: natural pace, easy to understand, few fillers.
+LANGUAGE (20%, field language): grammar and word choice. Level 1: mostly fragments, very basic words, struggles to find words. Level 2: simple sentences mostly correct, repeats words often. Level 3: generally accurate, good range, uses technical terms correctly. Level 4: accurate and varied sentences with precise word choice.
+STRUCTURE (25%, field voiceStructure): whether the answer addresses the question and follows a logical order. Level 1: off-topic, or ideas jump around. Level 2: partly answers the question, some order but few links between ideas. Level 3: answers the question in a logical sequence using because, so, then. Level 4: answers directly upfront, with a clear setup, action and result.
+SUBSTANCE (35%, field substance): a real example with the student's own actions, reasoning and outcome. Level 1: generic or hypothetical, no example. Level 2: example given but vague, or describes we without their own role. Level 3: specific example showing what they did and why. Level 4: specific situation, their own decisions and reasoning, and a concrete result.
+IMPORTANT EVIDENCE LIMIT: Only a speech-to-text transcript is supplied, not audio or timing. Delivery is a transcript-based proxy using only visible fillers, restarts, hesitations and flow. Never infer acoustic pace, pause duration, pronunciation, accent or vocal clarity from punctuation or absence of fillers. Speech recognition may remove disfluencies or alter grammar; acknowledge this limitation in feedback and do not claim to have heard the recording. Do not penalize accent or dialect. Score language from observable text, not presumed native-speaker status. Set score, functional, edgeCases and coding structure to 0. Give evidence-based feedback covering all four categories.`;
 
 export interface IntegritySignals {
   tabBlurs: number;
@@ -64,12 +94,11 @@ export function employmentPaceAdjustment(item: EmploymentResponseScore): number 
   return 5;
 }
 
-/** Voice is based on answer substance, never accent, pronunciation or acoustic fluency. */
+/** Confirmed standard conversion: weighted 1–4 level / 4 × 100. */
 export function scoreVoiceRubric(rubric: VoiceRubric): number {
-  const directness = clamp(rubric.directness, 0, 10);
-  const action = clamp(rubric.action, 0, 10);
-  const reasoning = clamp(rubric.reasoning, 0, 10);
-  return (0.30 * directness + 0.40 * action + 0.30 * reasoning) * 10;
+  if (rubric.missingResponse) return 0;
+  if (!isVoiceRubric(rubric)) throw new Error("Voice category scores must be integers from 1 to 4.");
+  return VOICE_CATEGORIES.reduce((sum, category) => sum + rubric[category.key] * category.weight, 0) / 4 * 100;
 }
 
 export function buildAdvisoryFlags(
@@ -165,6 +194,9 @@ export function scoreEmploymentDiagnostic(input: {
         score: round1(format.score),
       })),
       voiceRubrics: rubrics.map((rubric) => ({ ...rubric, score: round1(scoreVoiceRubric(rubric)) })),
+      voiceEvaluationBasis: "transcript_only",
+      voiceCategoryWeights: Object.fromEntries(VOICE_CATEGORIES.map(category => [category.key, category.weight])),
+      voiceScale: { min: 1, max: 4, conversion: "score / 4 * 100" },
       integrity,
       policy: "advisory_only",
     },
