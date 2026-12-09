@@ -18,7 +18,10 @@ BEGIN
   PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',student,'role','authenticated')::text,true);
   response:=public.record_academic_assessment_void(c,'diagnostic',NULL,'focus_lost');
   IF response->>'voidCount'<>'1' OR (response->>'locked')::boolean THEN RAISE EXCEPTION 'First void must allow retry'; END IF;
+  BEGIN
   INSERT INTO public.diagnostic_results(student_id,course_id,score,total_questions,learner_level) VALUES(student,c,1,1,'beginner');
+   RAISE EXCEPTION 'ROLLBACK_FIRST_SUBMISSION';
+  EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'ROLLBACK_FIRST_SUBMISSION' THEN RAISE; END IF; END;
   response:=public.record_academic_assessment_void(c,'diagnostic',NULL,'fullscreen_exit');
   IF response->>'voidCount'<>'2' OR NOT (response->>'locked')::boolean THEN RAISE EXCEPTION 'Second void must lock'; END IF;
   denied:=false;
