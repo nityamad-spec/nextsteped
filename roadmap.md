@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Add unified technical/behavioral diagnostic set editing with independent voice questions and no database changes.
+- [x] Replace Bolna pool sampling with one agent instructed to choose one complete behavioral set; 55 tests and preview-only save/sync/reload checks pass without live writes.
+- [ ] Verify model-directed random set selection in a real Bolna interview — requires a live test call; no live agent was changed for this verification.
+
 - [x] Add technical diagnostic set switching, labels and independent question editing using existing save/load support; retain Combination and shared behavioral agent pool, with no database changes.
 - [x] Pass 55 focused checks and signed-in desktop/mobile set switching, upload, edit, remove, exclusive sections and Combination; preview-intercepted generation/save/reload verified without live data writes. Live persistence and student random assignment not exercised in this request.
 

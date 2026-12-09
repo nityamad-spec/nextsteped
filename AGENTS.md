@@ -49,4 +49,4 @@
 
 - See student/AGENTS.md.
 - Diagnostic question sets (0055): set_id on questions/voice/attempts; start picks a random set once; saves without `sets` become Set 1.
-- Bolna: gated sync only; shared pool helper persists count in agent_prompt without schema changes; status RPC only.
+- Bolna: gated sync only; one agent randomly selects one complete behavioral set per interview; status RPC only.

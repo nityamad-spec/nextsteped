@@ -44,11 +44,10 @@ export function diagnosticSaveRounds(rounds: DiagnosticRound[]) {
   return rounds.map(round => ({ ...round, setCount: diagnosticSets(round).length, sets: diagnosticSets(round) }));
 }
 
-/** Shared behavioral edits keep per-set row IDs unique for the existing save procedure. */
-export function sharedVoiceSets(round: DiagnosticRound, questions: VoiceQuestion[]): DiagnosticSet[] {
-  return diagnosticSets(round).map((set, index) => ({ ...set, voiceQuestions: questions.map(q => ({
-    ...q, id: index === 0 ? q.id : set.voiceQuestions.find(existing => existing.prompt === q.prompt)?.id ?? crypto.randomUUID(),
-  })) }));
+/** Update one unified set and keep the legacy flat fields mirrored to Set 1. */
+export function updateDiagnosticSet(round: DiagnosticRound, setId: string, patch: Partial<Pick<DiagnosticSet, "label" | "questions" | "voiceQuestions">>): Partial<DiagnosticRound> {
+  const sets = diagnosticSets(round).map(set => set.id === setId ? { ...set, ...patch } : set);
+  return { sets, questions: sets[0]?.questions ?? [], voiceQuestions: sets[0]?.voiceQuestions ?? [] };
 }
 
 export const emptyDraft = (pathId: string): EmploymentDiagnosticDraft => ({ version: 1, pathId, rounds: [] });
@@ -82,8 +81,14 @@ export function validateRound(r: DiagnosticRound): string[] {
   if (hasBehavioral(r)) {
     if (!(r.voiceMinutes >= 5 && r.voiceMinutes <= 60)) e.push("Voice interview length must be between 5 and 60 minutes.");
     if (!r.agentPrompt.trim()) e.push("Add interviewer instructions for the voice interview.");
-    if (!r.voiceQuestions.length) e.push("Add at least one voice interview question.");
-    if (r.voiceQuestions.some(q => !((q.timeLimitSeconds ?? 120) >= 15 && (q.timeLimitSeconds ?? 120) <= 900))) e.push("Each voice question timer must be between 15 seconds and 15 minutes.");
+    const voiceSets = r.sets?.length ? diagnosticSets(r) : [];
+    if (voiceSets.length) {
+      for (const [i, set] of voiceSets.entries()) {
+        if (!set.voiceQuestions.length) e.push(`${set.label || `Set ${i + 1}`} needs at least one voice interview question.`);
+      }
+    } else if (!r.voiceQuestions.length) e.push("Add at least one voice interview question.");
+    const allVoiceQuestions = voiceSets.length ? voiceSets.flatMap(set => set.voiceQuestions) : r.voiceQuestions;
+    if (allVoiceQuestions.some(q => !((q.timeLimitSeconds ?? 120) >= 15 && (q.timeLimitSeconds ?? 120) <= 900))) e.push("Each voice question timer must be between 15 seconds and 15 minutes.");
   }
   return e;
 }

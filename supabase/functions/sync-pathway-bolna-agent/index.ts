@@ -1,7 +1,7 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
-import { buildBolnaSystemPrompt } from '../_shared/bolna-question-pool.ts';
+import { buildBolnaSystemPrompt } from '../_shared/bolna-question-sets.ts';
 
 const BASE = 'https://api.bolna.ai';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -12,9 +12,11 @@ const Body = z.object({
   roleTitle: z.string().trim().max(200).default(''),
   welcomeMessage: z.string().trim().min(1).max(1000),
   agentPrompt: z.string().trim().min(1).max(8000),
-  questions: z.array(z.object({ prompt: z.string().trim().min(1).max(2000), competency: z.string().max(200).optional() })).min(1).max(50),
+  sets: z.array(z.object({
+    label: z.string().trim().min(1).max(120),
+    questions: z.array(z.object({ prompt: z.string().trim().min(1).max(2000), competency: z.string().max(200).optional() })).min(1).max(50),
+  })).min(1).max(8),
   existingAgentId: z.string().trim().max(100).regex(/^[A-Za-z0-9_-]*$/).optional().nullable(),
-  poolSampleCount: z.number().int().min(1).max(50).optional(),
 });
 type Input = z.infer<typeof Body>;
 

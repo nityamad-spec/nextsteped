@@ -8,7 +8,7 @@ import { usePathCurriculum } from "@/hooks/usePathCurriculum";
 import { unitConceptLabels } from "@/lib/pathCurriculum";
 import {
   adaptivePool, adjustFormatMix, allocate, CSV_TEMPLATE, defaultDifficultyEstimate, defaultExpectedTime, DIFFICULTY_LABELS, draftKey, FORMAT_LABELS, hasBehavioral, hasTechnical, newRound,
-  diagnosticSets, sharedVoiceSets, generationPlan, parseQuestionUpload, readDraft, TIME_PRESETS, validateQuestion, validateRound,
+  diagnosticSets, updateDiagnosticSet, generationPlan, parseQuestionUpload, readDraft, TIME_PRESETS, validateQuestion, validateRound,
   type DiagnosticKind, type DiagnosticRound, type Difficulty, type EmploymentDiagnosticDraft, type TechFormat, type TechQuestion,
 } from "@/lib/employmentDiagnostics";
 import { loadEmploymentDiagnostics, saveEmploymentDiagnostics } from "@/lib/employmentDiagnosticsDb";
@@ -39,6 +39,7 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
   const [draft, setDraft] = useState<EmploymentDiagnosticDraft>(() => readDraft(null, pathId));
   const [saved, setSaved] = useState(() => JSON.stringify(draft));
   const [activeId, setActiveId] = useState("");
+  const [activeSetByRound, setActiveSetByRound] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [fromDevice, setFromDevice] = useState(false);
   const stored = useQuery({ queryKey: ["employment-diagnostics", pathId], queryFn: () => loadEmploymentDiagnostics(pathId), enabled: !!user });
@@ -60,10 +61,11 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
     if (error) return null; return (data as string | null) ?? null;
   }});
   const round = draft.rounds.find(r => r.id === activeId) ?? draft.rounds[0];
+  const activeSetId = round ? activeSetByRound[round.id] ?? diagnosticSets(round)[0]?.id ?? "" : "";
+  const selectSet = (setId: string) => { if (round) setActiveSetByRound(current => ({ ...current, [round.id]: setId })); };
   const update = (patch: Partial<DiagnosticRound> | ((current: DiagnosticRound) => Partial<DiagnosticRound>)) => setDraft(d => ({ ...d, rounds: d.rounds.map(r => {
     if (r.id !== round.id) return r;
-    const next = typeof patch === "function" ? patch(r) : patch;
-    return { ...r, ...next, ...(next.voiceQuestions && r.sets ? { sets: sharedVoiceSets(r, next.voiceQuestions) } : {}) };
+    return { ...r, ...(typeof patch === "function" ? patch(r) : patch) };
   }) }));
 
   function addRound() { const r = newRound(draft.rounds.length + 1); setDraft(d => ({ ...d, rounds: [...d.rounds, r] })); setActiveId(r.id); }
@@ -126,8 +128,9 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
               <RadioGroupItem id={`kind-${k.value}`} value={k.value} className="mt-0.5" /><span><span className="block font-medium">{k.label}</span><span className="text-xs font-normal text-muted-foreground">{k.hint}</span></span></Label>)}
           </RadioGroup></fieldset>
         {validateRound(round).length > 0 && <ul className="list-disc space-y-1 rounded-md bg-muted p-3 pl-7 text-sm text-muted-foreground">{validateRound(round).map(e => <li key={e}>{e}</li>)}</ul>}
-        {hasTechnical(round) && <TechnicalSection key={round.id} pathId={pathId} round={round} update={update} concepts={concepts} modules={curriculum.data?.modules ?? []} />}
-        {hasBehavioral(round) && <BehavioralSection pathId={pathId} round={round} update={update} bolnaStatus={bolna.data} />}
+        <DiagnosticSetControls round={round} update={update} activeSetId={activeSetId} onSelect={selectSet} />
+        {hasTechnical(round) && <TechnicalSection pathId={pathId} round={round} update={update} activeSetId={activeSetId} concepts={concepts} modules={curriculum.data?.modules ?? []} />}
+        {hasBehavioral(round) && <BehavioralSection pathId={pathId} round={round} update={update} activeSetId={activeSetId} bolnaStatus={bolna.data} />}
       </div>}
     </div>
   </section>;
@@ -151,38 +154,46 @@ function FormatMixEditor({ round, update }: { round: DiagnosticRound; update: (p
   </section>;
 }
 
-function TechnicalSection({ round, update, ...props }: { pathId: string; round: DiagnosticRound; update: (p: Partial<DiagnosticRound> | ((current: DiagnosticRound) => Partial<DiagnosticRound>)) => void; concepts: string[]; modules: { id: string; title: string; module_number: number }[] }) {
+type RoundUpdate = (p: Partial<DiagnosticRound> | ((current: DiagnosticRound) => Partial<DiagnosticRound>)) => void;
+
+function DiagnosticSetControls({ round, update, activeSetId, onSelect }: { round: DiagnosticRound; update: RoundUpdate; activeSetId: string; onSelect: (id: string) => void }) {
   const sets = diagnosticSets(round);
-  const [activeSetId, setActiveSetId] = useState(sets[0]?.id ?? "");
   const selected = sets.find(set => set.id === activeSetId) ?? sets[0];
   if (!selected) return null;
-  const setUpdate = (patch: Partial<DiagnosticRound>) => update(current => {
-    if (!patch.questions) return patch;
-    const nextSets = diagnosticSets(current).map(set => set.id === selected.id ? { ...set, questions: patch.questions ?? [] } : set);
-    return { ...patch, sets: nextSets, questions: nextSets[0]?.questions ?? [] };
-  });
   function addSet() {
     const id = crypto.randomUUID();
-    update(current => ({ sets: [...diagnosticSets(current), { id, label: `Set ${diagnosticSets(current).length + 1}`, questions: [], voiceQuestions: current.voiceQuestions.map(q => ({ ...q, id: crypto.randomUUID() })) }] }));
-    setActiveSetId(id);
+    update(current => ({ sets: [...diagnosticSets(current), { id, label: `Set ${diagnosticSets(current).length + 1}`, questions: [], voiceQuestions: [] }] }));
+    onSelect(id);
   }
   function removeSet() {
-    if (sets.length <= 1 || !window.confirm(`Remove "${selected.label}" and its technical questions?`)) return;
+    if (sets.length <= 1 || !window.confirm(`Remove "${selected.label}" and all of its technical and behavioral questions?`)) return;
     const remaining = sets.filter(set => set.id !== selected.id);
-    update({ sets: remaining, questions: remaining[0]?.questions ?? [] });
-    setActiveSetId(remaining[0]?.id ?? "");
+    update({ sets: remaining, questions: remaining[0]?.questions ?? [], voiceQuestions: remaining[0]?.voiceQuestions ?? [] });
+    onSelect(remaining[0]?.id ?? "");
   }
-  return <div className="space-y-4 border-t pt-5">
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Technical question sets">
-      {sets.map((set, i) => <Button key={set.id} size="sm" variant={set.id === selected.id ? "default" : "outline"} aria-pressed={set.id === selected.id} onClick={() => setActiveSetId(set.id)} className="h-auto max-w-full whitespace-normal break-words">{set.label || `Set ${i + 1}`} ({set.questions.length})</Button>)}
+  return <section className="space-y-4 border-t pt-5" aria-label="Diagnostic sets">
+    <div><h3 className="text-sm font-semibold">Question sets</h3><p className="mt-1 text-sm text-muted-foreground">Each student is assigned one complete set. For Combination diagnostics, the same set contains both technical and behavioral questions.</p></div>
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Diagnostic question sets">
+      {sets.map((set, i) => <Button key={set.id} size="sm" variant={set.id === selected.id ? "default" : "outline"} aria-pressed={set.id === selected.id} onClick={() => onSelect(set.id)} className="h-auto max-w-full whitespace-normal break-words">
+        {set.label || `Set ${i + 1}`} ({hasTechnical(round) ? `${set.questions.length} technical` : ""}{hasTechnical(round) && hasBehavioral(round) ? " · " : ""}{hasBehavioral(round) ? `${set.voiceQuestions.length} behavioral` : ""})
+      </Button>)}
       <Button size="sm" variant="outline" onClick={addSet}><Plus />Add set</Button>
     </div>
     <div className="flex flex-wrap items-end gap-3">
-      <div className="min-w-0 flex-1 space-y-2"><Label htmlFor="set-label">Set label</Label><Input id="set-label" value={selected.label} onChange={e => update(current => ({ sets: diagnosticSets(current).map(set => set.id === selected.id ? { ...set, label: e.target.value } : set) }))} /></div>
+      <div className="min-w-0 flex-1 space-y-2"><Label htmlFor="set-label">Set label</Label><Input id="set-label" value={selected.label} onChange={e => update(current => updateDiagnosticSet(current, selected.id, { label: e.target.value }))} /></div>
       <Button variant="ghost" size="icon" title="Remove set" aria-label="Remove set" disabled={sets.length === 1} onClick={removeSet}><Trash2 /></Button>
     </div>
-    <TechnicalQuestionBank key={selected.id} {...props} round={{ ...round, questions: selected.questions }} update={setUpdate} />
-  </div>;
+  </section>;
+}
+
+function TechnicalSection({ round, update, activeSetId, ...props }: { pathId: string; round: DiagnosticRound; update: RoundUpdate; activeSetId: string; concepts: string[]; modules: { id: string; title: string; module_number: number }[] }) {
+  const selected = diagnosticSets(round).find(set => set.id === activeSetId) ?? diagnosticSets(round)[0];
+  if (!selected) return null;
+  const setUpdate = (patch: Partial<DiagnosticRound>) => update(current => {
+    if (!patch.questions) return patch;
+    return { ...patch, ...updateDiagnosticSet(current, selected.id, { questions: patch.questions }) };
+  });
+  return <TechnicalQuestionBank key={selected.id} {...props} round={{ ...round, questions: selected.questions }} update={setUpdate} />;
 }
 
 function TechnicalQuestionBank({ pathId, round, update, concepts, modules }: { pathId: string; round: DiagnosticRound; update: (p: Partial<DiagnosticRound>) => void; concepts: string[]; modules: { id: string; title: string; module_number: number }[] }) {
@@ -290,27 +301,31 @@ function TechnicalQuestionBank({ pathId, round, update, concepts, modules }: { p
   </section>;
 }
 
-function BehavioralSection({ pathId, round, update, bolnaStatus }: { pathId: string; round: DiagnosticRound; update: (p: Partial<DiagnosticRound>) => void; bolnaStatus: string | null | undefined }) {
+function BehavioralSection({ pathId, round, update, activeSetId, bolnaStatus }: { pathId: string; round: DiagnosticRound; update: RoundUpdate; activeSetId: string; bolnaStatus: string | null | undefined }) {
   const connected = bolnaStatus === "connected";
-  const setQ = (id: string, patch: Partial<DiagnosticRound["voiceQuestions"][number]>) => update({ voiceQuestions: round.voiceQuestions.map(q => q.id === id ? { ...q, ...patch } : q) });
+  const selected = diagnosticSets(round).find(set => set.id === activeSetId) ?? diagnosticSets(round)[0];
+  if (!selected) return null;
+  const questions = selected.voiceQuestions;
+  const setQuestions = (voiceQuestions: DiagnosticRound["voiceQuestions"]) => update(current => updateDiagnosticSet(current, selected.id, { voiceQuestions }));
+  const setQ = (id: string, patch: Partial<DiagnosticRound["voiceQuestions"][number]>) => setQuestions(questions.map(q => q.id === id ? { ...q, ...patch } : q));
   return <section className="space-y-4 border-t pt-5">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-semibold"><Mic className="h-4 w-4" />Behavioral voice interview</h3>
       <Badge variant={connected ? "outline" : "secondary"}>Bolna: {connected ? "connected" : bolnaStatus ? bolnaStatus : "status unavailable"}</Badge></div>
     <p className="text-sm text-muted-foreground">Voice evaluation scores answer substance only: 30% directness, 40% concrete context/action, and 30% structured reasoning. Accent and speaking polish are not scored.</p>
     <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
       <div className="space-y-2"><Label htmlFor="voice-min">Interview length (minutes)</Label><Input id="voice-min" type="number" min={5} max={60} value={round.voiceMinutes} onChange={e => update({ voiceMinutes: Number(e.target.value) || 0 })} /></div>
-      <div className="space-y-2"><Label htmlFor="agent-prompt">Interviewer instructions</Label><Textarea id="agent-prompt" rows={3} placeholder="e.g. You are a friendly engineering manager. Ask each question, follow up once for missing STAR details, keep it conversational." value={round.agentPrompt} onChange={e => update({ agentPrompt: e.target.value })} /></div>
+      <div className="space-y-2"><Label htmlFor="agent-prompt">Interviewer instructions</Label><Textarea id="agent-prompt" rows={3} placeholder="e.g. You are a friendly engineering manager. Ask each question, follow up once for missing STAR details, keep it conversational." value={round.agentPrompt} onChange={e => update({ agentPrompt: e.target.value })} /><p className="text-xs text-muted-foreground">These instructions apply to every set. The random set-selection rule is added automatically when you sync.</p></div>
     </div>
     <BolnaAgentPanel pathId={pathId} round={round} update={update} connected={connected} />
-    <div className="space-y-2"><div className="flex items-center justify-between"><h4 className="text-sm font-medium">Interview questions · {round.voiceQuestions.length}</h4><Button size="sm" onClick={() => update({ voiceQuestions: [...round.voiceQuestions, { id: crypto.randomUUID(), prompt: "", competency: "", criteria: "", timeLimitSeconds: 120 }] })}><Plus />Add question</Button></div>
-      <ol className="space-y-3">{round.voiceQuestions.map((q, i) => <li key={q.id} className="space-y-2 rounded-lg border p-3">
+    <div className="space-y-2"><div className="flex items-center justify-between"><h4 className="text-sm font-medium">Interview questions · {questions.length}</h4><Button size="sm" onClick={() => setQuestions([...questions, { id: crypto.randomUUID(), prompt: "", competency: "", criteria: "", timeLimitSeconds: 120 }])}><Plus />Add question</Button></div>
+      <ol className="space-y-3">{questions.map((q, i) => <li key={q.id} className="space-y-2 rounded-lg border p-3">
         <div className="flex items-start gap-2"><span className="mt-2 text-sm text-muted-foreground">{i + 1}.</span><Textarea aria-label={`Voice question ${i + 1}`} rows={2} placeholder="Tell me about a time you disagreed with a teammate…" value={q.prompt} onChange={e => setQ(q.id, { prompt: e.target.value })} />
-          <Button variant="ghost" size="icon" aria-label="Delete voice question" onClick={() => update({ voiceQuestions: round.voiceQuestions.filter(x => x.id !== q.id) })}><Trash2 className="h-4 w-4" /></Button></div>
+          <Button variant="ghost" size="icon" aria-label="Delete voice question" onClick={() => setQuestions(questions.filter(x => x.id !== q.id))}><Trash2 className="h-4 w-4" /></Button></div>
         <div className="grid gap-2 pl-5 sm:grid-cols-2"><Input aria-label="Competency" placeholder="Competency (e.g. Conflict resolution)" value={q.competency} onChange={e => setQ(q.id, { competency: e.target.value })} /><Input aria-label="What a strong answer includes" placeholder="Strong answer includes…" value={q.criteria} onChange={e => setQ(q.id, { criteria: e.target.value })} />
           <label className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2">Question timer
             <Input type="number" min={15} max={900} step={15} className="h-8 w-24" aria-label="Question timer in seconds" value={q.timeLimitSeconds ?? 120} onChange={e => setQ(q.id, { timeLimitSeconds: Number(e.target.value) })} />seconds · recording stops automatically</label></div>
       </li>)}</ol>
-      {!round.voiceQuestions.length && <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">No voice questions yet.</p>}
+      {!questions.length && <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">No voice questions in this set yet.</p>}
     </div>
   </section>;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diagnosticSaveRounds, diagnosticSets, hasBehavioral, hasTechnical, newRound, parseQuestionUpload, readDraft, sharedVoiceSets, validateRound } from "./employmentDiagnostics";
+import { diagnosticSaveRounds, diagnosticSets, hasBehavioral, hasTechnical, newRound, parseQuestionUpload, readDraft, updateDiagnosticSet, validateRound } from "./employmentDiagnostics";
 
 const question = (prompt: string) => parseQuestionUpload(JSON.stringify([{ format: "short_answer", difficulty: "standard", prompt, answer: "Answer" }])).questions[0];
 
@@ -35,14 +35,24 @@ describe("technical diagnostic sets", () => {
     expect([hasTechnical(newRound(1, "behavioral")), hasBehavioral(newRound(1, "behavioral"))]).toEqual([false, true]);
     expect([hasTechnical(newRound(1, "combination")), hasBehavioral(newRound(1, "combination"))]).toEqual([true, true]);
   });
-  it("copies a shared behavioral pool without duplicate voice row IDs across sets", () => {
+  it("edits behavioral questions independently within unified Combination sets", () => {
     const round = newRound(1, "combination");
-    const voice = { id: "voice-a", prompt: "Teamwork?", competency: "Teamwork", criteria: "STAR", timeLimitSeconds: 120 };
-    round.sets = [{ id: "a", label: "A", questions: [], voiceQuestions: [voice] }, { id: "b", label: "B", questions: [], voiceQuestions: [] }];
-    const sets = sharedVoiceSets(round, [voice]);
-    expect(sets.map(set => set.voiceQuestions[0].prompt)).toEqual(["Teamwork?", "Teamwork?"]);
-    expect(new Set(sets.flatMap(set => set.voiceQuestions.map(q => q.id))).size).toBe(2);
-    round.sets = sets;
-    expect(sharedVoiceSets(round, [voice])[1].voiceQuestions[0].id).toBe(sets[1].voiceQuestions[0].id);
+    const voiceA = { id: "voice-a", prompt: "Teamwork A?", competency: "Teamwork", criteria: "STAR", timeLimitSeconds: 120 };
+    const voiceB = { id: "voice-b", prompt: "Teamwork B?", competency: "Teamwork", criteria: "STAR", timeLimitSeconds: 120 };
+    round.sets = [{ id: "a", label: "A", questions: [], voiceQuestions: [voiceA] }, { id: "b", label: "B", questions: [], voiceQuestions: [voiceB] }];
+    const updated = updateDiagnosticSet(round, "b", { voiceQuestions: [{ ...voiceB, prompt: "Leadership B?" }] });
+    expect(updated.sets?.map(set => set.voiceQuestions[0].prompt)).toEqual(["Teamwork A?", "Leadership B?"]);
+    expect(updated.voiceQuestions?.[0].id).toBe("voice-a");
+  });
+  it("requires every explicit behavioral set to have its own voice questions", () => {
+    const round = newRound(1, "behavioral");
+    round.agentPrompt = "Ask one follow-up.";
+    round.sets = [
+      { id: "a", label: "Version A", questions: [], voiceQuestions: [{ id: "va", prompt: "A", competency: "", criteria: "", timeLimitSeconds: 120 }] },
+      { id: "b", label: "Version B", questions: [], voiceQuestions: [] },
+    ];
+    expect(validateRound(round)).toContain("Version B needs at least one voice interview question.");
+    round.sets[1].voiceQuestions.push({ id: "vb", prompt: "B", competency: "", criteria: "", timeLimitSeconds: 120 });
+    expect(validateRound(round)).toEqual([]);
   });
 });

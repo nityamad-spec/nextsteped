@@ -27,6 +27,7 @@ describe("existing diagnostic set persistence", () => {
     expect(args._path_id).toBe("path");
     expect(args._rounds[0].setCount).toBe(2);
     expect(args._rounds[0].sets.map((set: { questions: { id: string }[] }) => set.questions[0].id)).toEqual(["qa", "qb"]);
+    expect(args._rounds[0].sets.map((set: { voiceQuestions: { id: string }[] }) => set.voiceQuestions[0].id)).toEqual(["va", "vb"]);
     expect(args._rounds[0].bolnaAgentId).toBe("agent");
   });
   it("retains legacy flat questions when no set rows exist", async () => {
