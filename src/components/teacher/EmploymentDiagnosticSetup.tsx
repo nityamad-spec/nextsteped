@@ -8,7 +8,7 @@ import { usePathCurriculum } from "@/hooks/usePathCurriculum";
 import { unitConceptLabels } from "@/lib/pathCurriculum";
 import {
   adaptivePool, adjustFormatMix, allocate, CSV_TEMPLATE, defaultDifficultyEstimate, defaultExpectedTime, DIFFICULTY_LABELS, draftKey, FORMAT_LABELS, hasBehavioral, hasTechnical, newRound,
-  diagnosticSets, updateDiagnosticSet, generationPlan, parseQuestionUpload, readDraft, TIME_PRESETS, validateQuestion, validateRound,
+  diagnosticSets, updateDiagnosticSet, generationPlan, parseQuestionUpload, readDraft, TIME_PRESETS, validateQuestion, validateRound, validateDraftRound,
   type DiagnosticKind, type DiagnosticRound, type Difficulty, type EmploymentDiagnosticDraft, type TechFormat, type TechQuestion,
 } from "@/lib/employmentDiagnostics";
 import { loadEmploymentDiagnostics, saveEmploymentDiagnostics } from "@/lib/employmentDiagnosticsDb";
@@ -77,27 +77,31 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
     const i = draft.rounds.findIndex(r => r.id === id); const j = i + dir; if (j < 0 || j >= draft.rounds.length) return;
     const next = [...draft.rounds]; [next[i], next[j]] = [next[j], next[i]]; setDraft(d => ({ ...d, rounds: next }));
   }
-  async function save() {
+  async function save(complete: boolean) {
     if (!user) { toast.error("Sign in to save."); return; }
-    const invalid = draft.rounds.find(r => validateRound(r).length);
-    if (invalid) { setActiveId(invalid.id); toast.error(`Fix "${invalid.title || "Untitled"}" before saving.`); return; }
+    const check = complete ? validateRound : validateDraftRound;
+    const invalid = draft.rounds.find(r => check(r).length);
+    if (invalid) { setActiveId(invalid.id); toast.error(`${complete ? "Finish" : "Fix"} "${invalid.title || "Untitled"}" before ${complete ? "completing" : "saving a draft"}: ${check(invalid)[0]}`); return; }
+    const next = { ...draft, rounds: draft.rounds.map(r => ({ ...r, allQuestionsAdded: complete })) };
     setSaving(true);
     try {
-      await saveEmploymentDiagnostics(draft);
-      setSaved(JSON.stringify(draft)); setFromDevice(false);
+      await saveEmploymentDiagnostics(next);
+      setDraft(next); setSaved(JSON.stringify(next)); setFromDevice(false);
       try { localStorage.removeItem(key); } catch { /* ignore */ }
-      toast.success("Diagnostics saved");
+      toast.success(complete ? "Diagnostics saved as complete" : "Draft saved");
     } catch { toast.error("Could not save diagnostics. Check you can edit this step, then try again."); }
     finally { setSaving(false); }
   }
+  const allComplete = draft.rounds.length > 0 && draft.rounds.every(r => r.allQuestionsAdded);
 
   return <section className="space-y-6 py-6">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="text-lg font-semibold">Diagnostics</h2>
-        <div className="mt-2 flex flex-wrap gap-2">{fromDevice && <Badge variant="outline">Loaded from this device — save to keep it</Badge>}<Badge variant={dirty ? "secondary" : "outline"}>{dirty ? "Unsaved changes" : "Saved"}</Badge></div></div>
+        <div className="mt-2 flex flex-wrap gap-2">{fromDevice && <Badge variant="outline">Loaded from this device — save to keep it</Badge>}<Badge variant={dirty ? "secondary" : "outline"}>{dirty ? "Unsaved changes" : allComplete ? "Saved · Complete" : "Saved · Draft"}</Badge></div></div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => download(`pathway-${pathId}-diagnostics.json`, JSON.stringify(draft, null, 2), "application/json")}><Download />Export</Button>
-        <Button disabled={!dirty || saving || !stored.data} onClick={save}><Save />{saving ? "Saving…" : "Save"}</Button>
+        <Button variant="outline" disabled={saving || !stored.data || !draft.rounds.length || (!dirty && !allComplete)} onClick={() => save(false)}><Save />{saving ? "Saving…" : "Save Draft"}</Button>
+        <Button disabled={saving || !stored.data || !draft.rounds.length || (!dirty && allComplete)} onClick={() => save(true)}><ListChecks />Save &amp; Complete</Button>
       </div>
     </div>
     {stored.isError && <p role="alert" className="text-sm text-destructive">Could not load saved diagnostics. Refresh to try again.</p>}
@@ -108,7 +112,7 @@ export default function EmploymentDiagnosticSetup({ pathId, onDirtyChange }: { p
         {draft.rounds.map((r, i) => <div key={r.id} className={`flex items-center gap-1 rounded-md border p-1 ${r.id === round?.id ? "border-primary bg-accent" : ""}`}>
           <button className="min-w-0 flex-1 px-2 py-1 text-left" onClick={() => setActiveId(r.id)}>
             <span className="block truncate text-sm font-medium">{r.title || `Diagnostic ${i + 1}`}</span>
-            <span className="text-xs capitalize text-muted-foreground">{r.kind}{validateRound(r).length ? " · incomplete" : ""}</span>
+            <span className="text-xs capitalize text-muted-foreground">{r.kind} · {r.allQuestionsAdded ? "complete" : "draft"}</span>
           </button>
           <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Move up" disabled={i === 0} onClick={() => move(r.id, -1)}><ArrowUp className="h-3 w-3" /></Button>
           <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Move down" disabled={i === draft.rounds.length - 1} onClick={() => move(r.id, 1)}><ArrowDown className="h-3 w-3" /></Button>

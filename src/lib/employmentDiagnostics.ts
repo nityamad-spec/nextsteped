@@ -16,6 +16,8 @@ export interface DiagnosticRound {
   sets?: DiagnosticSet[];
   voiceMinutes: number; agentPrompt: string; voiceQuestions: VoiceQuestion[];
   bolnaAgentId: string | null; bolnaRoleTitle: string; bolnaWelcomeMessage: string;
+  /** True once saved with "Save & Complete"; drafts stay false. */
+  allQuestionsAdded?: boolean;
 }
 export interface EmploymentDiagnosticDraft { version: 1; pathId: string; rounds: DiagnosticRound[] }
 
@@ -90,6 +92,18 @@ export function validateRound(r: DiagnosticRound): string[] {
     const allVoiceQuestions = voiceSets.length ? voiceSets.flatMap(set => set.voiceQuestions) : r.voiceQuestions;
     if (allVoiceQuestions.some(q => !((q.timeLimitSeconds ?? 120) >= 15 && (q.timeLimitSeconds ?? 120) <= 900))) e.push("Each voice question timer must be between 15 seconds and 15 minutes.");
   }
+  return e;
+}
+
+/** Minimal checks a partial (draft) save must pass so the stored row stays valid. */
+export function validateDraftRound(r: DiagnosticRound): string[] {
+  const e: string[] = [];
+  if (!r.title.trim()) e.push("Give the diagnostic a name.");
+  if (!(r.timeLimitMinutes >= 5 && r.timeLimitMinutes <= 180)) e.push("Time limit must be between 5 and 180 minutes.");
+  if (!(Number.isInteger(r.questionCount) && r.questionCount >= 2 && r.questionCount <= 100)) e.push("Questions shown must be a whole number between 2 and 100.");
+  if (!(r.voiceMinutes >= 5 && r.voiceMinutes <= 60)) e.push("Voice interview length must be between 5 and 60 minutes.");
+  const sets = diagnosticSets(r);
+  if (sets.some(set => set.questions.some(q => !q.prompt.trim()) || set.voiceQuestions.some(q => !q.prompt.trim()))) e.push("Every question needs text, even in a draft.");
   return e;
 }
 

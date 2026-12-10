@@ -19,7 +19,7 @@ export async function loadEmploymentDiagnostics(pathId: string): Promise<Employm
       timeLimitMinutes: r.time_limit_minutes, questionCount: r.question_count,
       formatMix: { mcq: 0, true_false: 0, short_answer: 0, coding: 0, ...(r.format_mix as Record<TechFormat, number>) },
       voiceMinutes: r.voice_minutes, agentPrompt: r.agent_prompt,
-      bolnaAgentId: r.bolna_agent_id ?? null, bolnaRoleTitle: r.bolna_role_title ?? "", bolnaWelcomeMessage: r.bolna_welcome_message ?? "",
+      bolnaAgentId: r.bolna_agent_id ?? null, bolnaRoleTitle: r.bolna_role_title ?? "", bolnaWelcomeMessage: r.bolna_welcome_message ?? "", allQuestionsAdded: !!r.all_questions_added,
       questions: (questions.data ?? []).filter(q => q.diagnostic_id === r.id).map(q => ({
         id: q.id, format: q.format as TechFormat, difficulty: q.difficulty as DiagnosticRound["questions"][number]["difficulty"],
         prompt: q.prompt, options: Array.isArray(q.options) ? (q.options as string[]) : [], answer: q.answer, concept: q.concept, moduleId: q.module_id ?? "",
@@ -44,6 +44,7 @@ export async function loadEmploymentDiagnostics(pathId: string): Promise<Employm
 
 /** Replace the pathway's whole diagnostic set in one server-side transaction. */
 export async function saveEmploymentDiagnostics(draft: EmploymentDiagnosticDraft) {
-  const { error } = await supabase.rpc("save_employment_diagnostics", { _path_id: draft.pathId, _rounds: diagnosticSaveRounds(draft.rounds) as never });
+  const rounds = diagnosticSaveRounds(draft.rounds).map(r => ({ ...r, allQuestionsAdded: !!r.allQuestionsAdded }));
+  const { error } = await supabase.rpc("save_employment_diagnostics", { _path_id: draft.pathId, _rounds: rounds as never });
   if (error) throw error;
 }
