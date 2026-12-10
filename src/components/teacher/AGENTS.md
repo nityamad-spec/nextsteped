@@ -1,0 +1,1 @@
+- Diagnostic setup saves as Draft (validateDraftRound: only row-level DB limits) or Complete (validateRound), stored as learning_path_diagnostics.all_questions_added (0069) — partial work persists without marking rounds ready.

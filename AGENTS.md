@@ -50,4 +50,3 @@
 - See student/AGENTS.md.
 - Diagnostic question sets (0055): set_id on questions/voice/attempts; start picks a random set once; saves without `sets` become Set 1.
 - Bolna: gated sync only; one agent randomly selects one complete behavioral set per interview; status RPC only.
-- Diagnostic setup saves as Draft (validateDraftRound: only row-level DB limits) or Complete (validateRound), stored as learning_path_diagnostics.all_questions_added (0069) — partial work persists without marking rounds ready.
