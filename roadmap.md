@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Add owner-only rename controls to the professor pathway list, setup overview headings and step heading using existing permissions, with no database changes; 57 tests pass and signed-in preview-intercepted saves/readback/reload pass on desktop/mobile without changing live pathway names. Live rename persistence was not exercised.
+
 - [x] Standardize server-side academic void recording/reopening and submission gates; preserve separate audit tables and existing pathway enforcement.
 - [x] Reuse Proctoring Locks controls for pathways with bulk reopening, private live updates, and shared client helpers.
 - [x] Pass 73 focused tests and rollback-only database checks; verify real academic/pathway bulk reopening and reload with temporary test-account fixtures, desktop/mobile rendering, and a clean preview. Remove test courses/pathways; no existing student lock changed. Live notification delivery and peak-concurrency load remain untested.

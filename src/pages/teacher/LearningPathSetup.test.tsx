@@ -2,6 +2,7 @@ import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LearningPathSetup from "./LearningPathSetup";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const state = vi.hoisted(() => ({ data: {} as any, editor: vi.fn(), allowed: ["setup", "step:modules_and_units"], role: "owner" as string | null, error: null as Error | null }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "professor" } }) }));
@@ -22,7 +23,7 @@ vi.mock("@/components/teacher/EmploymentDiagnosticSetup", () => ({ default: ({ p
 vi.mock("@/components/teacher/PathLessonPlan", () => ({ default: ({ pathId, editable }: { pathId: string; editable: boolean }) => <div data-testid="lesson-outline" data-path={pathId} data-editable={String(editable)} /> }));
 
 function open(step = "", section = "setup") {
-  render(<MemoryRouter initialEntries={[`/teacher/learning-paths/path/${section}${step ? `/${step}` : ""}`]}><Routes><Route path="/teacher/learning-paths/:pathId/:section/*" element={<LearningPathSetup />} /><Route path="/teacher/setup" element={<div data-testid="overview" />} /></Routes></MemoryRouter>);
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[`/teacher/learning-paths/path/${section}${step ? `/${step}` : ""}`]}><Routes><Route path="/teacher/learning-paths/:pathId/:section/*" element={<LearningPathSetup />} /><Route path="/teacher/setup" element={<div data-testid="overview" />} /></Routes></MemoryRouter></QueryClientProvider>);
 }
 beforeEach(() => {
   state.editor.mockClear();
@@ -37,6 +38,16 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe("professor setup gate", () => {
+  it("allows the owner to access renaming before type approval", () => {
+    open();
+    expect(screen.getByRole("button", { name: "Rename Test Path" })).toBeEnabled();
+  });
+  it("does not give collaborators access to renaming", () => {
+    state.data.paths[0].created_by = "another-professor";
+    state.role = "collaborator";
+    open();
+    expect(screen.queryByRole("button", { name: "Rename Test Path" })).not.toBeInTheDocument();
+  });
   it("opens the assistant with only the selected approved pathway", () => {
     state.data.paths[0].type_id = "employment";
     state.allowed.push("assistant");

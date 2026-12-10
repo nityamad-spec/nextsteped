@@ -11,10 +11,12 @@ import PathAcademicProfileSetup from "./PathAcademicProfileSetup";
 import EmploymentDiagnosticSetup from "./EmploymentDiagnosticSetup";
 import PathCommunicationSetup from "./PathCommunicationSetup";
 import { draftStepKeys } from "@/lib/pathSetupDrafts";
+import RenameLearningPathButton from "./RenameLearningPathButton";
 
-export default function PathSetupStepPage({ pathId, pathName, step, nextStep, employment = false, canEditUnits = false }: {
+export default function PathSetupStepPage({ pathId, pathName, ownerId, step, nextStep, employment = false, canEditUnits = false }: {
   pathId: string;
   pathName: string;
+  ownerId?: string;
   step: LearningPathStep;
   nextStep?: LearningPathStep;
   employment?: boolean;
@@ -30,7 +32,7 @@ export default function PathSetupStepPage({ pathId, pathName, step, nextStep, em
     <header className="space-y-5 border-b pb-6">
       <Button variant="ghost" asChild><Link to={overview} onClick={checkNavigation}><ArrowLeft />Back to Pathway Setup</Link></Button>
       <div className="space-y-2">
-        <p className="text-sm text-muted-foreground">{pathName}</p>
+        <div className="flex items-center gap-2"><p className="min-w-0 break-words text-sm text-muted-foreground">{pathName}</p>{ownerId && <RenameLearningPathButton path={{ id: pathId, name: pathName, created_by: ownerId }} />}</div>
         <h1 className="font-heading text-2xl font-semibold md:text-3xl">{step.display_name}</h1>
       </div>
     </header>

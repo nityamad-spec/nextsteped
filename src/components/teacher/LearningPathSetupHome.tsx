@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import PathSetupCards from "./PathSetupCards";
 import { useTeacherPathSelection } from "@/hooks/useTeacherPathSelection";
+import RenameLearningPathButton from "./RenameLearningPathButton";
 
 function SelectedPathSetup({ pathId }: { pathId: string }) {
   const access = useLearningPathAccess(pathId);
@@ -41,9 +42,9 @@ export default function LearningPathSetupHome() {
     </div>
     {query.isLoading ? <p className="py-8 text-muted-foreground">Loading learning paths…</p>
       : query.isError ? <div role="alert" className="space-y-3"><p>Could not load learning paths.</p><Button variant="outline" onClick={() => void query.refetch()}><RefreshCw />Retry</Button></div>
-      : !selectedId ? <p className="border-y py-8 text-muted-foreground">{paths.length ? "Learning path not found or not assigned to you." : "No learning paths assigned yet."}</p>
+      : !selectedPath || !selectedId ? <p className="border-y py-8 text-muted-foreground">{paths.length ? "Learning path not found or not assigned to you." : "No learning paths assigned yet."}</p>
       : <>
-        <h2 className="mb-6 font-heading text-xl font-semibold">{selectedPath?.name}</h2>
+        <div className="mb-6 flex items-center gap-2"><h2 className="min-w-0 break-words font-heading text-xl font-semibold">{selectedPath.name}</h2><RenameLearningPathButton path={selectedPath} /></div>
         <SelectedPathSetup key={selectedId} pathId={selectedId} />
       </>}
   </section>;

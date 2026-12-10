@@ -5,6 +5,7 @@ import LearningPathSetupHome from "./LearningPathSetupHome";
 
 const state = vi.hoisted(() => ({ allowed: ["setup", "step:modules_and_units"], approved: true }));
 const paths = [{ id: "first", name: "First Path", type_id: "employment", created_by: "professor" }, { id: "second", name: "Second Path", type_id: "research", created_by: "professor" }];
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: null }) }));
 vi.mock("@/hooks/useLearningPaths", () => ({ useLearningPaths: () => ({ data: { paths }, isLoading: false, isError: false }) }));
 vi.mock("@/hooks/useTeacherPathSelection", () => ({ useTeacherPathSelection: () => ({ pathId: new URLSearchParams(useLocation().search).get("path") ?? "first" }) }));
 vi.mock("@/hooks/useTeacherNavPermissions", () => ({ useTeacherNavPermissions: () => ({ canCreateLearningPaths: false }) }));
