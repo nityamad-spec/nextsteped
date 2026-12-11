@@ -18,6 +18,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/hooks/use-toast";
 import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pencil, Trash2, RotateCcw, Mail } from "lucide-react";
 import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoster";
+import { deleteScreeningCandidates } from "@/lib/screeningDeletion";
 import { sendScreeningInvites, type ScreeningInviteCandidate } from "@/lib/screeningInvites";
 import ScreeningAuthoring from "@/components/admin/screening/ScreeningAuthoring";
 import ScreeningResults from "@/components/admin/screening/ScreeningResults";
@@ -156,11 +157,13 @@ export default function AdminScreening() {
   });
 
   const removeCandidates = useMutation({
-    mutationFn: async (ids: string[]) => {
-      const { error } = await supabase.from("screening_candidates").delete().in("id", ids);
-      if (error) throw error; return ids.length;
+    mutationFn: deleteScreeningCandidates,
+    onSuccess: (n) => {
+      setToDelete(null);
+      setSelected(new Set());
+      qc.invalidateQueries({ queryKey: ["screening-candidates", testId] });
+      toast({ title: `Removed ${n} candidate${n === 1 ? "" : "s"}`, description: "Their submissions and any voice recordings were permanently deleted." });
     },
-    onSuccess: (n) => { setToDelete(null); setSelected(new Set()); qc.invalidateQueries({ queryKey: ["screening-candidates", testId] }); toast({ title: `Removed ${n} candidate${n === 1 ? "" : "s"}` }); },
     onError: (e: Error) => toast({ title: "Could not delete", description: e.message, variant: "destructive" }),
   });
 
@@ -419,11 +422,11 @@ export default function AdminScreening() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete candidates?</AlertDialogTitle>
-            <AlertDialogDescription>This removes {toDelete?.label} from this test and their access code stops working. This can't be undone.</AlertDialogDescription>
+            <AlertDialogDescription>This permanently removes {toDelete?.label}, their access codes, test submissions, and voice recordings. This can't be undone.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={removeCandidates.isPending} onClick={(e) => { e.preventDefault(); toDelete && removeCandidates.mutate(toDelete.ids); }}>Delete</AlertDialogAction>
+            <AlertDialogCancel disabled={removeCandidates.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={removeCandidates.isPending} onClick={(e) => { e.preventDefault(); toDelete && removeCandidates.mutate(toDelete.ids); }}>{removeCandidates.isPending ? "Deleting…" : "Delete"}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

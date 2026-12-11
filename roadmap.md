@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Delete all screening candidate recordings from private storage before deleting selected candidates and their cascaded submissions; shared single/bulk flow, 11 focused tests, real signed-in storage-then-record deletion and readback passed with isolated temporary data only.
+
 - [x] Add screening invitation emails with test details, schedule, candidate email and four-digit code; support optional post-import sends and manual selected/uninvited/resend actions.
 - [x] Track successfully queued screening invitations and show a waiting page for valid candidates whose draft/scheduled test has not opened.
 - [x] Deploy email and runner functions; nine focused tests, typecheck and simulated-send mobile browser checks pass with no runtime errors. No real candidate emails were sent; live inbox delivery remains unverified.
