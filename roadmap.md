@@ -1,7 +1,7 @@
 # Roadmap
 
-- [ ] Screening parallel question sets: test-wide sets, optional cloning, strict equal per-section counts, random attempt assignment, set-scoped grading and results/export.
-- [ ] Verify set management, publishing parity, random assignment and set-isolated scoring with focused tests and isolated end-to-end fixtures; leave existing screening submissions unchanged.
+- [x] Screening parallel question sets: test-wide sets, optional cloning, strict equal per-section counts, random attempt assignment, set-scoped grading and results/export.
+- [x] Verify set management, publishing parity, random assignment and set-isolated scoring with focused tests and isolated end-to-end fixtures; 36 focused tests, clean typecheck/build, real eight-candidate assignment and narrow-screen rendering pass. Temporary fixtures and admin profile removed; existing screening submissions unchanged. Live Bolna sync not exercised.
 
 - [x] Add live invitation percentages and two-stage recording/candidate deletion progress bars; nine focused tests and signed-in narrow-screen simulated workflows pass with no runtime errors, emails, or live deletions.
 

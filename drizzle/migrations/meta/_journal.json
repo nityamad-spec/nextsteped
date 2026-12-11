@@ -582,6 +582,13 @@
       "when": 1797020719817,
       "tag": "0082_screening_parallel_question_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1797021194629,
+      "tag": "0083_remove_screening_set_verification_fixtures",
+      "breakpoints": true
     }
   ]
 }
