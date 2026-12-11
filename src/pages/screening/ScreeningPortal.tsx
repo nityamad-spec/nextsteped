@@ -62,7 +62,7 @@ function SignIn({ onSubmit, loading, error }: { onSubmit: (email: string, code: 
       <CardContent>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onSubmit(email.trim(), code.trim()); }}>
           <div className="space-y-2"><Label htmlFor="s-email">Email</Label><Input id="s-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-          <div className="space-y-2"><Label htmlFor="s-code">Access code</Label><Input id="s-code" required autoComplete="off" className="font-mono uppercase tracking-widest" value={code} onChange={(e) => setCode(e.target.value)} /></div>
+          <div className="space-y-2"><Label htmlFor="s-code">Access code</Label><Input id="s-code" required autoComplete="off" inputMode="numeric" maxLength={10} placeholder="4-digit code" className="font-mono uppercase tracking-widest" value={code} onChange={(e) => setCode(e.target.value)} /></div>
           {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
           <Button type="submit" className="w-full" disabled={loading}>{loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Continue</Button>
         </form>

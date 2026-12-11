@@ -6042,7 +6042,9 @@ export type Database = {
         Args: { _code: string; _test_id: string }
         Returns: string
       }
-      screening_new_code: { Args: Record<PropertyKey, never>; Returns: string }
+      screening_new_code:
+        | { Args: Record<PropertyKey, never>; Returns: string }
+        | { Args: { _test_id: string }; Returns: string }
       screening_results: {
         Args: { _test_id: string }
         Returns: {
