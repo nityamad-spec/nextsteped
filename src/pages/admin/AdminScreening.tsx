@@ -11,12 +11,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pencil, Trash2 } from "lucide-react";
 import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoster";
+import ScreeningAuthoring from "@/components/admin/screening/ScreeningAuthoring";
 
 type CodeRow = { candidate_id: string; full_name: string; email: string; candidate_ref: string | null; access_code: string | null };
 
@@ -45,7 +47,7 @@ export default function AdminScreening() {
   const tests = useQuery({
     queryKey: ["screening-tests"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("screening_tests").select("id,title,status,duration_minutes,ranking_criteria,window_start,window_end,created_at").order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("screening_tests").select("id,title,description,instructions,status,duration_minutes,ranking_criteria,window_start,window_end,created_at").order("created_at", { ascending: false });
       if (error) throw error; return data;
     },
   });
@@ -187,6 +189,16 @@ export default function AdminScreening() {
               </CardHeader>
             </Card>
 
+            <Tabs defaultValue="authoring" className="space-y-4">
+              <TabsList className="grid w-full grid-cols-2 sm:w-auto">
+                <TabsTrigger value="authoring">Authoring</TabsTrigger>
+                <TabsTrigger value="candidates">Candidates ({list.length})</TabsTrigger>
+              </TabsList>
+              <TabsContent value="authoring">
+                <ScreeningAuthoring test={current} onTestChanged={() => qc.invalidateQueries({ queryKey: ["screening-tests"] })} />
+              </TabsContent>
+              <TabsContent value="candidates" className="space-y-4">
+
             {freshCodes && freshCodes.length > 0 && (
               <Alert>
                 <KeyRound className="h-4 w-4" />
@@ -256,6 +268,8 @@ export default function AdminScreening() {
                 </Table>
               </CardContent>
             </Card>
+              </TabsContent>
+            </Tabs>
           </div>
         )}
       </div>
