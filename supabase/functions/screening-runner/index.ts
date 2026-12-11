@@ -127,12 +127,25 @@ Deno.serve(async (req) => {
       let cand = null;
       for (const c of cands ?? []) if (c.access_code_hash && c.access_code_hash === await sha256(`${c.test_id}:${code}`)) cand = c;
       if (!cand) return json({ error: 'That email and access code do not match.' }, 401);
-      const { data: test } = await db.from('screening_tests').select('id,status,window_start,window_end').eq('id', cand.test_id).single();
+      const { data: test } = await db.from('screening_tests').select('id,title,description,status,duration_minutes,window_start,window_end').eq('id', cand.test_id).single();
       const now = Date.now();
-      if (!test || test.status !== 'published') return json({ error: 'This test is not open.' }, 403);
-      if (test.window_start && Date.parse(test.window_start) > now) return json({ error: `This test opens at ${new Date(test.window_start).toUTCString()}.` }, 403);
-      if (test.window_end && Date.parse(test.window_end) < now) return json({ error: 'The test window has closed.' }, 403);
+      if (!test) return json({ error: 'This test is not available.' }, 403);
       if (cand.status === 'withdrawn') return json({ error: 'This invitation has been withdrawn.' }, 403);
+      if (test.status === 'closed') return json({ error: 'This test is closed.' }, 403);
+      if (test.status !== 'published' || (test.window_start && Date.parse(test.window_start) > now)) {
+        return json({
+          status: 'waiting',
+          name: cand.full_name,
+          test: {
+            title: test.title,
+            description: test.description,
+            duration_minutes: test.duration_minutes,
+            window_start: test.window_start,
+            window_end: test.window_end,
+          },
+        });
+      }
+      if (test.window_end && Date.parse(test.window_end) < now) return json({ error: 'The test window has closed.' }, 403);
       const { data: open } = await db.from('screening_attempts').select('id,status').eq('candidate_id', cand.id).neq('status', 'archived').maybeSingle();
       if (open?.status === 'submitted') return json({ status: 'submitted' });
       const token = newToken(); const hash = await sha256(token);

@@ -4585,6 +4585,8 @@ export type Database = {
           email: string
           full_name: string
           id: string
+          invite_count: number
+          invited_at: string | null
           status: string
           tags: string[]
           test_id: string
@@ -4602,6 +4604,8 @@ export type Database = {
           email: string
           full_name: string
           id?: string
+          invite_count?: number
+          invited_at?: string | null
           status?: string
           tags?: string[]
           test_id: string
@@ -4618,6 +4622,8 @@ export type Database = {
           email?: string
           full_name?: string
           id?: string
+          invite_count?: number
+          invited_at?: string | null
           status?: string
           tags?: string[]
           test_id?: string

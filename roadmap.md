@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Add screening invitation emails with test details, schedule, candidate email and four-digit code; support optional post-import sends and manual selected/uninvited/resend actions.
+- [x] Track successfully queued screening invitations and show a waiting page for valid candidates whose draft/scheduled test has not opened.
+- [x] Deploy email and runner functions; nine focused tests, typecheck and simulated-send mobile browser checks pass with no runtime errors. No real candidate emails were sent; live inbox delivery remains unverified.
+
 - [x] Screening Phase 4: admin-triggered resumable objective/Judge0/voice evaluation, shared behavioral rubric, SQL ranking, audited score overrides, results/export, and repeat-safe batch course/pathway admission.
 - [x] Phase 4: 46 focused tests and rollback-only ranking/cutoff/permission regressions pass; live isolated candidate submissions, sample/private Judge0 grading, synthetic voice upload/transcription/scoring/playback, overrides, tied ranks, pathway admission UI, course roster handoff, repeat safety and CSV readback pass. Desktop/mobile have no page overflow; preview build clean. Created fixtures and synthetic audio removed.
 - [ ] Phase 4 peak-concurrency grading and live Bolna Create/Sync — not exercised; requires load/provider allowance and a disposable agent. Existing-student direct course enrollment remains unverified; new-candidate roster handoff passed.

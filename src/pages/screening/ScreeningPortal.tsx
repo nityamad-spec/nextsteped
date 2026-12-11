@@ -19,14 +19,23 @@ import {
 
 const TOKEN_KEY = "screening-session";
 
+type WaitingTest = {
+  title: string;
+  description: string | null;
+  duration_minutes: number;
+  window_start: string | null;
+  window_end: string | null;
+};
+
 export default function ScreeningPortal() {
   const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(TOKEN_KEY));
   const [snap, setSnap] = useState<RunnerSnapshot | null>(null);
   const [submittedOnly, setSubmittedOnly] = useState(false);
+  const [waiting, setWaiting] = useState<{ candidateName?: string; test: WaitingTest } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const signOut = useCallback(() => { sessionStorage.removeItem(TOKEN_KEY); setToken(null); setSnap(null); }, []);
+  const signOut = useCallback(() => { sessionStorage.removeItem(TOKEN_KEY); setToken(null); setSnap(null); setWaiting(null); }, []);
   const run = useCallback(async (body: Record<string, unknown>) => {
     if (!token) return;
     try { setSnap(await callRunner({ ...body, token })); setError(null); }
@@ -37,11 +46,13 @@ export default function ScreeningPortal() {
   useEffect(() => { if (snap && snap.status !== "active") void exitFullscreen(); }, [snap]);
 
   if (submittedOnly) return <Shell><Done /></Shell>;
+  if (waiting) return <Shell><Waiting candidateName={waiting.candidateName} test={waiting.test} onBack={() => setWaiting(null)} /></Shell>;
   if (!token) return <Shell><SignIn loading={loading} error={error} onSubmit={async (email, code) => {
     setLoading(true); setError(null);
     try {
-      const r = await callRunner<{ token?: string; status?: string }>({ action: "verify", email, code });
+      const r = await callRunner<{ token?: string; status?: string; name?: string; test?: WaitingTest }>({ action: "verify", email, code });
       if (r.status === "submitted") setSubmittedOnly(true);
+      else if (r.status === "waiting" && r.test) setWaiting({ candidateName: r.name, test: r.test });
       else if (r.token) { sessionStorage.setItem(TOKEN_KEY, r.token); setToken(r.token); }
     } catch (e) { setError((e as Error).message); } finally { setLoading(false); }
   }} /></Shell>;
@@ -67,6 +78,30 @@ function SignIn({ onSubmit, loading, error }: { onSubmit: (email: string, code: 
           {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
           <Button type="submit" className="w-full" disabled={loading}>{loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Continue</Button>
         </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Waiting({ candidateName, test, onBack }: { candidateName?: string; test: WaitingTest; onBack: () => void }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{candidateName ? `You're registered, ${candidateName}` : "You're registered"}</CardTitle>
+        <CardDescription>Your email and access code are valid. This test has not opened yet.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div>
+          <h2 className="font-semibold">{test.title}</h2>
+          {test.description && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{test.description}</p>}
+        </div>
+        <div className="space-y-2 rounded-md border p-3 text-sm">
+          <p className="flex items-center gap-2"><Clock className="h-4 w-4" />{test.duration_minutes} minutes</p>
+          {test.window_start && <p><span className="font-medium">Opens:</span> {new Date(test.window_start).toLocaleString()}</p>}
+          {test.window_end && <p><span className="font-medium">Closes:</span> {new Date(test.window_end).toLocaleString()}</p>}
+        </div>
+        <p className="text-sm text-muted-foreground">Return after the administrator opens the test and sign in with the same email and access code.</p>
+        <Button variant="outline" className="w-full" onClick={onBack}>Back to sign in</Button>
       </CardContent>
     </Card>
   );

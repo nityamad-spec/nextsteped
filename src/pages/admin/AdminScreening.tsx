@@ -16,8 +16,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pencil, Trash2, RotateCcw } from "lucide-react";
+import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pencil, Trash2, RotateCcw, Mail } from "lucide-react";
 import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoster";
+import { sendScreeningInvites, type ScreeningInviteCandidate } from "@/lib/screeningInvites";
 import ScreeningAuthoring from "@/components/admin/screening/ScreeningAuthoring";
 import ScreeningResults from "@/components/admin/screening/ScreeningResults";
 
@@ -37,6 +38,8 @@ export default function AdminScreening() {
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({ title: "", description: "", duration: "60", rankType: "percentile", rankValue: "25", start: "", end: "" });
   const [preview, setPreview] = useState<{ rows: RosterRow[]; errors: string[] } | null>(null);
+  const [inviteAfterImport, setInviteAfterImport] = useState(false);
+  const [inviteProgress, setInviteProgress] = useState<{ done: number; total: number } | null>(null);
   const [freshCodes, setFreshCodes] = useState<CodeRow[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
@@ -58,7 +61,7 @@ export default function AdminScreening() {
     queryKey: ["screening-candidates", testId],
     enabled: !!testId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("screening_candidates").select("id,full_name,email,candidate_ref,tags,status,access_code,access_code_last4,code_issued_at,code_used_at").eq("test_id", testId!).order("created_at", { ascending: true });
+      const { data, error } = await supabase.from("screening_candidates").select("id,full_name,email,candidate_ref,tags,status,access_code,access_code_last4,code_issued_at,code_used_at,invited_at,invite_count").eq("test_id", testId!).order("created_at", { ascending: true });
       if (error) throw error; return data;
     },
   });
@@ -79,16 +82,41 @@ export default function AdminScreening() {
     onError: (e: Error) => toast({ title: "Could not create test", description: e.message, variant: "destructive" }),
   });
 
+  const runInvites = async (targets: ScreeningInviteCandidate[]) => {
+    if (!current) return;
+    setInviteProgress({ done: 0, total: targets.length });
+    try {
+      const result = await sendScreeningInvites({
+        test: current,
+        candidates: targets,
+        onProgress: (done, total) => setInviteProgress({ done, total }),
+      });
+      qc.invalidateQueries({ queryKey: ["screening-candidates", testId] });
+      const notes = [`${result.sent} queued`, `${result.failed} failed`];
+      if (result.skipped) notes.push(`${result.skipped} skipped without a usable code`);
+      toast({
+        title: result.sent ? "Invitation batch finished" : "No invitations queued",
+        description: notes.join(" · "),
+        variant: result.sent === 0 && (result.failed > 0 || result.skipped > 0) ? "destructive" : "default",
+      });
+      return result;
+    } finally {
+      setInviteProgress(null);
+    }
+  };
+
   const importRows = useMutation({
     mutationFn: async (rows: RosterRow[]) => {
       const { data, error } = await supabase.rpc("import_screening_candidates", { _test_id: testId!, _rows: rows as never });
       if (error) throw error; return data as (CodeRow & { created: boolean })[];
     },
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
       setPreview(null); qc.invalidateQueries({ queryKey: ["screening-candidates", testId] });
       const made = data.filter((r) => r.created);
       setFreshCodes(made);
       toast({ title: `Imported ${data.length} candidates`, description: `${made.length} new, ${data.length - made.length} updated.` });
+      if (inviteAfterImport && made.length) await runInvites(made.map((candidate) => ({ ...candidate, id: candidate.candidate_id, invite_count: 0 })));
+      setInviteAfterImport(false);
     },
     onError: (e: Error) => toast({ title: "Import failed", description: e.message, variant: "destructive" }),
   });
@@ -140,11 +168,13 @@ export default function AdminScreening() {
     if (!f) return;
     if (f.size > 5 * 1024 * 1024) return toast({ title: "File too large", description: "Use a file under 5 MB.", variant: "destructive" });
     setPreview(parseRosterCsv(await f.text()));
+    setInviteAfterImport(false);
     if (fileRef.current) fileRef.current.value = "";
   };
 
   const rankLabel = (rc: any) => rc?.type === "top_n" ? `Top ${rc.count}` : `Top ${rc?.top_percent}%`;
   const list = candidates.data ?? [];
+  const uninvitedCount = list.filter((c) => !c.invited_at).length;
   const allSelected = list.length > 0 && list.every((c) => selected.has(c.id));
 
   return (
@@ -225,10 +255,23 @@ export default function AdminScreening() {
               </Alert>
             )}
 
+            {inviteProgress && (
+              <Alert>
+                <Mail className="h-4 w-4" />
+                <AlertDescription>Queueing invitations: {inviteProgress.done} / {inviteProgress.total} processed. Keep this page open.</AlertDescription>
+              </Alert>
+            )}
+
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
                 <CardTitle className="text-base">Candidates</CardTitle>
                 <div className="flex flex-wrap justify-end gap-2">
+                <Button size="sm" disabled={selected.size === 0 || !!inviteProgress} onClick={() => void runInvites(list.filter((c) => selected.has(c.id)))}>
+                  <Mail className="h-4 w-4 mr-1" /> Send invites ({selected.size})
+                </Button>
+                <Button size="sm" variant="outline" disabled={uninvitedCount === 0 || !!inviteProgress} onClick={() => void runInvites(list.filter((c) => !c.invited_at))}>
+                  <Mail className="h-4 w-4 mr-1" /> Invite all uninvited ({uninvitedCount})
+                </Button>
                 <Button size="sm" variant="outline" onClick={() => { setShowAll(!showAll); setRevealed(new Set()); }}>
                   {showAll ? <EyeOff className="h-4 w-4 mr-1" /> : <Eye className="h-4 w-4 mr-1" />} {showAll ? "Hide all" : "Show all"}
                 </Button>
@@ -246,11 +289,11 @@ export default function AdminScreening() {
                     <TableRow>
                       <TableHead className="w-8"><Checkbox checked={allSelected} onCheckedChange={(v) => setSelected(v ? new Set(list.map((c) => c.id)) : new Set())} aria-label="Select all" /></TableHead>
                       <TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Candidate ID</TableHead>
-                      <TableHead>Tags</TableHead><TableHead>Code</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead>
+                      <TableHead>Tags</TableHead><TableHead>Code</TableHead><TableHead>Invited</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {list.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">No candidates yet. Upload a roster CSV.</TableCell></TableRow>}
+                    {list.length === 0 && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground py-8">No candidates yet. Upload a roster CSV.</TableCell></TableRow>}
                     {list.map((c) => (
                       <TableRow key={c.id}>
                         <TableCell><Checkbox checked={selected.has(c.id)} onCheckedChange={(v) => { const n = new Set(selected); v ? n.add(c.id) : n.delete(c.id); setSelected(n); }} aria-label={`Select ${c.full_name}`} /></TableCell>
@@ -271,8 +314,12 @@ export default function AdminScreening() {
                             </span>
                           ) : c.access_code_last4 ? <span title="Issued before codes were stored; issue a new code to view it">••••••{c.access_code_last4}</span> : "—"}
                         </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs">
+                          {c.invited_at ? <span title={`${c.invite_count} invitation${c.invite_count === 1 ? "" : "s"} queued`}>{new Date(c.invited_at).toLocaleString()}<br /><span className="text-muted-foreground">{c.invite_count} total</span></span> : <span className="text-muted-foreground">Not invited</span>}
+                        </TableCell>
                         <TableCell><Badge variant="outline" className="capitalize">{c.status === "voided" ? "locked" : c.status.replace("_", " ")}</Badge></TableCell>
                         <TableCell className="text-right whitespace-nowrap">
+                          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`${c.invited_at ? "Resend" : "Send"} invite to ${c.full_name}`} disabled={!c.access_code || c.status === "withdrawn" || !!inviteProgress} onClick={() => void runInvites([c])}><Mail className="h-4 w-4" /></Button>
                           {c.status === "voided" && <Button size="sm" variant="outline" className="h-8 mr-1" disabled={allowRetake.isPending} onClick={() => { if (confirm(`Allow ${c.full_name} to retake? Their locked attempt is archived and they restart from Section 1.`)) allowRetake.mutate([c.id]); }}><RotateCcw className="mr-1 h-3.5 w-3.5" />Allow retake</Button>}
                           <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${c.full_name}`} onClick={() => setEditing({ id: c.id, full_name: c.full_name, email: c.email, candidate_ref: c.candidate_ref ?? "", tags: c.tags.join("; "), status: c.status })}><Pencil className="h-4 w-4" /></Button>
                           <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" aria-label={`Delete ${c.full_name}`} onClick={() => setToDelete({ ids: [c.id], label: c.full_name })}><Trash2 className="h-4 w-4" /></Button>
@@ -323,6 +370,10 @@ export default function AdminScreening() {
           {preview && (
             <div className="space-y-3 text-sm">
               <p>{preview.rows.length} valid candidates ready to import. Existing emails will be updated and keep their current code.</p>
+              <label className="flex cursor-pointer items-start gap-3 rounded-md border p-3">
+                <Checkbox checked={inviteAfterImport} onCheckedChange={(checked) => setInviteAfterImport(checked === true)} aria-label="Send email invites after upload" />
+                <span><span className="font-medium">Send email invites to new candidates after upload</span><span className="mt-1 block text-xs text-muted-foreground">Each new candidate receives the test name, description, schedule, registered email and four-digit code. Draft and scheduled tests are allowed.</span></span>
+              </label>
               {preview.errors.length > 0 && (
                 <Alert variant="destructive"><AlertDescription>
                   <p className="font-medium">{preview.errors.length} rows will be skipped:</p>
