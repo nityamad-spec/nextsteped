@@ -54,7 +54,7 @@ export default function AdminScreening() {
   const tests = useQuery({
     queryKey: ["screening-tests"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("screening_tests").select("id,title,description,instructions,status,duration_minutes,ranking_criteria,window_start,window_end,created_at").order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("screening_tests").select("id,title,description,instructions,status,duration_minutes,ranking_criteria,window_start,window_end,sets,created_at").order("created_at", { ascending: false });
       if (error) throw error; return data;
     },
   });

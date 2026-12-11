@@ -18,6 +18,7 @@ const validSection = () => ({
 
 const validMcq = () => ({
   ...blankQuestion("aptitude"),
+  set_id: "set_1",
   prompt: "What is 2 + 2?",
   options: ["3", "4"],
   correct_option_id: "opt_2",
@@ -25,7 +26,7 @@ const validMcq = () => ({
 
 describe("screening authoring validation", () => {
   it("limits each voice section to a single recording", () => {
-    const question = { ...blankQuestion("voice"), id: "q1", prompt: "Describe a challenge." };
+    const question = { ...blankQuestion("voice"), set_id: "set_1", id: "q1", prompt: "Describe a challenge." };
     const section: ScreeningAuthoringSection = { ...validSection(), id: "s1", kind: "voice", questions: [question] };
     expect(screeningPublishIssues([section])).toEqual([]);
     expect(screeningPublishIssues([{ ...section, questions: [question, { ...question, id: "q2" }] }])).toContain("Core must have exactly one voice recording.");
@@ -62,7 +63,7 @@ describe("screening authoring validation", () => {
   });
 
   it("allows an incomplete coding draft but blocks publishing without a private test", () => {
-    const question = { ...blankQuestion("coding"), id: "q1", prompt: "Write add(a, b)." };
+    const question = { ...blankQuestion("coding"), set_id: "set_1", id: "q1", prompt: "Write add(a, b)." };
     const section: ScreeningAuthoringSection = { ...validSection(), id: "s1", kind: "coding", title: "Coding", questions: [question] };
     expect(validateQuestionDraft(question, "coding")).toEqual([]);
     expect(screeningPublishIssues([section])).toContain("Coding: coding question 1 needs a private test case.");
@@ -70,7 +71,7 @@ describe("screening authoring validation", () => {
 
   it("accepts a coding question with sample and private tests", () => {
     const question = {
-      ...blankQuestion("coding"), id: "q1", prompt: "Write add(a, b).",
+      ...blankQuestion("coding"), set_id: "set_1", id: "q1", prompt: "Write add(a, b).",
       coding_tests: [
         { label: "Sample", input: "1 2", expected_output: "3", is_sample: true, points: 1 },
         { label: "Private", input: "5 8", expected_output: "13", is_sample: false, points: 2 },
@@ -85,6 +86,24 @@ describe("screening authoring validation", () => {
     expect(validateQuestionDraft(question, "voice")).toEqual(expect.arrayContaining([
       "Voice response time must be from 15 to 300 seconds.",
       "Voice question needs rubric guidance.",
+    ]));
+  });
+
+  it("requires strict equal question counts in each section across all sets", () => {
+    const first = { ...validMcq(), id: "a1", set_id: "set_1" };
+    const second = { ...validMcq(), id: "b1", set_id: "set_2", prompt: "Form B question" };
+    const section: ScreeningAuthoringSection = { ...validSection(), id: "s1", questions: [first, second] };
+    const sets = [{ id: "set_1", label: "Form A" }, { id: "set_2", label: "Form B" }];
+    expect(screeningPublishIssues([section], sets)).toEqual([]);
+    expect(screeningPublishIssues([{ ...section, questions: [first, second, { ...second, id: "b2" }] }], sets)).toContain("Core has mismatched question counts: Form A 1, Form B 2.");
+  });
+
+  it("requires every set to have its own voice recording", () => {
+    const first = { ...blankQuestion("voice"), id: "a1", set_id: "set_1", prompt: "Form A" };
+    const section: ScreeningAuthoringSection = { ...validSection(), id: "s1", kind: "voice", questions: [first] };
+    expect(screeningPublishIssues([section], [{ id: "set_1", label: "Form A" }, { id: "set_2", label: "Form B" }])).toEqual(expect.arrayContaining([
+      "Core needs at least one question in every set.",
+      "Core must have exactly one voice recording in Form B.",
     ]));
   });
 

@@ -8,6 +8,7 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
 import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
+import { randomScreeningSetId } from '../_shared/screening-sets.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -36,10 +37,10 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('finish_section'), token: z.string().length(64) }),
 ]);
 
-type Attempt = { id: string; candidate_id: string; test_id: string; status: string; current_position: number; warning_count: number };
+type Attempt = { id: string; candidate_id: string; test_id: string; set_id: string; status: string; current_position: number; warning_count: number };
 
 async function loadAttempt(token: string): Promise<Attempt | null> {
-  const { data } = await db.from('screening_attempts').select('id,candidate_id,test_id,status,current_position,warning_count')
+  const { data } = await db.from('screening_attempts').select('id,candidate_id,test_id,set_id,status,current_position,warning_count')
     .eq('session_token_hash', await sha256(token)).neq('status', 'archived').maybeSingle();
   return data as Attempt | null;
 }
@@ -80,8 +81,8 @@ async function current(a: Attempt) {
   const { data: sa } = section ? await db.from('screening_section_attempts').select('deadline,completed_at').eq('attempt_id', a.id).eq('section_id', section.id).maybeSingle() : { data: null };
   return { secs, section, sa };
 }
-async function sanitizedQuestions(sectionId: string) {
-  const { data: qs } = await db.from('screening_questions').select('id,position,prompt,format,options,starter_code,time_limit_seconds').eq('section_id', sectionId).order('position');
+async function sanitizedQuestions(sectionId: string, setId: string) {
+  const { data: qs } = await db.from('screening_questions').select('id,position,prompt,format,options,starter_code,time_limit_seconds').eq('section_id', sectionId).eq('set_id', setId).order('position');
   const ids = (qs ?? []).map((q) => q.id);
   const { data: samples } = ids.length ? await db.from('screening_coding_tests').select('question_id,label,input,expected_output,position').in('question_id', ids).eq('is_sample', true).order('position') : { data: [] };
   return (qs ?? []).map((q) => ({
@@ -99,7 +100,7 @@ async function snapshot(a: Attempt) {
     sections: secs.map((s) => ({ title: s.title, kind: s.kind, position: s.position, duration_minutes: s.duration_minutes })) };
   if (a.status !== 'active' || !section) return { ...base, section: null };
   if (!sa) return { ...base, section: { ...section, started: false } };
-  const questions = await sanitizedQuestions(section.id);
+  const questions = await sanitizedQuestions(section.id, a.set_id);
   const { data: answers } = await db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path').eq('attempt_id', a.id).in('question_id', questions.map((q) => q.id));
   return { ...base, server_now: new Date().toISOString(),
     section: { ...section, started: true, deadline: sa.deadline, questions,
@@ -110,7 +111,7 @@ async function questionInSection(a: Attempt, questionId: string) {
   const { section, sa } = await current(a);
   if (a.status !== 'active' || !section || !sa || sa.completed_at) return null;
   if (Date.parse(sa.deadline) + GRACE_MS < Date.now()) return null;
-  const { data: q } = await db.from('screening_questions').select('id,format,section_id').eq('id', questionId).eq('section_id', section.id).maybeSingle();
+  const { data: q } = await db.from('screening_questions').select('id,format,section_id').eq('id', questionId).eq('section_id', section.id).eq('set_id', a.set_id).maybeSingle();
   return q;
 }
 
@@ -127,7 +128,7 @@ Deno.serve(async (req) => {
       let cand = null;
       for (const c of cands ?? []) if (c.access_code_hash && c.access_code_hash === await sha256(`${c.test_id}:${code}`)) cand = c;
       if (!cand) return json({ error: 'That email and access code do not match.' }, 401);
-      const { data: test } = await db.from('screening_tests').select('id,title,description,status,duration_minutes,window_start,window_end').eq('id', cand.test_id).single();
+      const { data: test } = await db.from('screening_tests').select('id,title,description,status,duration_minutes,window_start,window_end,sets').eq('id', cand.test_id).single();
       const now = Date.now();
       if (!test) return json({ error: 'This test is not available.' }, 403);
       if (cand.status === 'withdrawn') return json({ error: 'This invitation has been withdrawn.' }, 403);
@@ -152,7 +153,7 @@ Deno.serve(async (req) => {
       if (open) await db.from('screening_attempts').update({ session_token_hash: hash }).eq('id', open.id);
       else {
         const { count } = await db.from('screening_attempts').select('id', { count: 'exact', head: true }).eq('candidate_id', cand.id);
-        const { error } = await db.from('screening_attempts').insert({ candidate_id: cand.id, test_id: cand.test_id, attempt_number: (count ?? 0) + 1, session_token_hash: hash });
+        const { error } = await db.from('screening_attempts').insert({ candidate_id: cand.id, test_id: cand.test_id, set_id: randomScreeningSetId(test.sets), attempt_number: (count ?? 0) + 1, session_token_hash: hash });
         if (error) return json({ error: 'Could not start your attempt. Try again.' }, 409);
         await db.from('screening_candidates').update({ status: 'in_progress', code_used_at: cand.code_used_at ?? new Date().toISOString() }).eq('id', cand.id);
       }

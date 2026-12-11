@@ -7,6 +7,7 @@ import { objectiveScore, shortAnswerScore, codingScore, voiceScore, type CaseSco
 import { VOICE_EVALUATION_INSTRUCTIONS } from '../_shared/employment-diagnostic-scoring.ts';
 import { runOnJudge0, judgeVerdict } from '../_shared/judge0.ts';
 import { bolnaAgentPayload } from '../_shared/bolna-agent.ts';
+import { parseScreeningSets } from '../_shared/screening-sets.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const Body = z.discriminatedUnion('action', [
@@ -35,13 +36,14 @@ Deno.serve(async req => {
     try {
       const {data:s,error}=await userDb.from('screening_sections').select('id,test_id,title,kind').eq('id',b.section_id).single();
       if(error||!s||s.kind!=='voice') return json({error:'Voice section required.'},400);
-      const {data:test}=await userDb.from('screening_tests').select('status').eq('id',s.test_id).single();
+      const {data:test}=await userDb.from('screening_tests').select('status,sets').eq('id',s.test_id).single();
       if(test?.status!=='draft') return json({error:'Agent configuration is locked after publishing.'},409);
-      const {data:qs}=await userDb.from('screening_questions').select('prompt').eq('section_id',s.id);
-      if(qs?.length!==1) return json({error:'Add the single voice question first.'},400);
+      const {data:qs}=await userDb.from('screening_questions').select('prompt,set_id').eq('section_id',s.id);
+      const sets=parseScreeningSets(test.sets).map(set=>({label:set.label,questions:(qs??[]).filter(q=>q.set_id===set.id).map(q=>({prompt:q.prompt}))}));
+      if(sets.some(set=>set.questions.length!==1)||qs?.length!==sets.length) return json({error:'Add exactly one voice question in every set first.'},400);
       const apiKey=Deno.env.get('BOLNA_API_KEY');
       if(!apiKey) return json({error:'Bolna is not connected.'},503);
-      const payload=bolnaAgentPayload({...b,sets:[{label:s.title,questions:[{prompt:qs[0].prompt}]}]});
+      const payload=bolnaAgentPayload({...b,sets});
       const headers={Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'};
       let id=b.existingAgentId;
       let response=await fetch(id?`https://api.bolna.ai/v2/agent/${id}`:'https://api.bolna.ai/v2/agent',{method:id?'PUT':'POST',headers,body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});

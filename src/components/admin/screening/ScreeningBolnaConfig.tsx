@@ -19,6 +19,7 @@ export default function ScreeningBolnaConfig({sectionId,title,config,editable,on
   },onSuccess:data=>{setForm({...form,agentId:data.agentId});onSaved();toast({title:'Bolna agent synced'});},onError:(e:Error)=>toast({title:'Could not sync agent',description:e.message,variant:'destructive'})});
   return <div className="border-t pt-4 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-medium flex gap-2 items-center"><Bot className="h-4 w-4"/>Bolna configuration</h3><Badge variant="outline">{form.agentId?'Agent linked':'No agent linked'}</Badge></div>
+    <p className="text-xs text-muted-foreground">One agent includes the voice prompt from every question set. Sync again after editing any set.</p>
     <div className="grid gap-3 sm:grid-cols-2">
       <div><Label htmlFor={`agent-name-${sectionId}`}>Agent name</Label><Input id={`agent-name-${sectionId}`} value={form.agentName} disabled={!editable} onChange={e=>setForm({...form,agentName:e.target.value})}/></div>
       <div><Label htmlFor={`agent-role-${sectionId}`}>Target role</Label><Input id={`agent-role-${sectionId}`} value={form.roleTitle} disabled={!editable} onChange={e=>setForm({...form,roleTitle:e.target.value})}/></div>

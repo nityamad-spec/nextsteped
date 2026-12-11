@@ -1,4 +1,5 @@
 import { isOptionId, optionIdAt } from "./optionIds";
+import { DEFAULT_SCREENING_SETS, type ScreeningQuestionSet } from "./screeningSets";
 
 export type ScreeningSectionKind = "aptitude" | "coding" | "voice";
 export type ScreeningQuestionFormat = "mcq" | "true_false" | "short_answer" | "coding" | "voice";
@@ -36,6 +37,7 @@ export interface ScreeningSectionDraft {
 
 export interface ScreeningAuthoringQuestion extends ScreeningQuestionDraft {
   id: string;
+  set_id: string;
 }
 
 export interface ScreeningAuthoringSection extends ScreeningSectionDraft {
@@ -134,7 +136,7 @@ export function validateQuestionDraft(question: ScreeningQuestionDraft, kind: Sc
 }
 
 /** Matches publish_screening_test: drafts may be incomplete, published tests may not. */
-export function screeningPublishIssues(sections: ScreeningAuthoringSection[]): string[] {
+export function screeningPublishIssues(sections: ScreeningAuthoringSection[], sets: ScreeningQuestionSet[] = DEFAULT_SCREENING_SETS): string[] {
   const issues: string[] = [];
   if (sections.length === 0) return ["Add at least one section before publishing."];
   const totalMinutes = sections.reduce((sum, section) => sum + section.duration_minutes, 0);
@@ -142,13 +144,23 @@ export function screeningPublishIssues(sections: ScreeningAuthoringSection[]): s
   if (totalMinutes < 5 || totalMinutes > 600) issues.push("Combined section time must be between 5 and 600 minutes.");
   if (Math.abs(totalWeight - 100) > 0.001) issues.push(`Section weights total ${totalWeight}%; they must total exactly 100%.`);
   sections.forEach((section) => {
-    if (section.kind === "voice" && section.questions.length !== 1) issues.push(`${section.title} must have exactly one voice recording.`);
-    if (section.questions.length === 0) issues.push(`${section.title} needs at least one question.`);
-    section.questions.filter((question) => question.format === "coding").forEach((question, index) => {
-      if (question.coding_tests.length === 0) issues.push(`${section.title}: coding question ${index + 1} needs a test case.`);
-      if (!question.coding_tests.some((test) => !test.is_sample)) {
-        issues.push(`${section.title}: coding question ${index + 1} needs a private test case.`);
-      }
+    const counts = sets.map((set) => section.questions.filter((question) => question.set_id === set.id).length);
+    if (counts.some((count) => count === 0)) {
+      issues.push(sets.length === 1 ? `${section.title} needs at least one question.` : `${section.title} needs at least one question in every set.`);
+    }
+    if (Math.max(...counts) !== Math.min(...counts)) {
+      issues.push(`${section.title} has mismatched question counts: ${sets.map((set, index) => `${set.label} ${counts[index]}`).join(", ")}.`);
+    }
+    sets.forEach((set) => {
+      const questions = section.questions.filter((question) => question.set_id === set.id);
+      const suffix = sets.length === 1 ? "" : ` in ${set.label}`;
+      if (section.kind === "voice" && questions.length !== 1) issues.push(`${section.title} must have exactly one voice recording${suffix}.`);
+      questions.filter((question) => question.format === "coding").forEach((question, index) => {
+        if (question.coding_tests.length === 0) issues.push(`${section.title}: coding question ${index + 1}${suffix} needs a test case.`);
+        if (!question.coding_tests.some((test) => !test.is_sample)) {
+          issues.push(`${section.title}: coding question ${index + 1}${suffix} needs a private test case.`);
+        }
+      });
     });
   });
   return issues;

@@ -4516,6 +4516,7 @@ export type Database = {
           current_position: number
           id: string
           session_token_hash: string | null
+          set_id: string
           started_at: string
           status: string
           submitted_at: string | null
@@ -4533,6 +4534,7 @@ export type Database = {
           current_position?: number
           id?: string
           session_token_hash?: string | null
+          set_id?: string
           started_at?: string
           status?: string
           submitted_at?: string | null
@@ -4549,6 +4551,7 @@ export type Database = {
           current_position?: number
           id?: string
           session_token_hash?: string | null
+          set_id?: string
           started_at?: string
           status?: string
           submitted_at?: string | null
@@ -4761,6 +4764,7 @@ export type Database = {
           prompt: string
           rubric_criteria: string | null
           section_id: string
+          set_id: string
           starter_code: string | null
           time_limit_seconds: number | null
           updated_at: string
@@ -4778,6 +4782,7 @@ export type Database = {
           prompt: string
           rubric_criteria?: string | null
           section_id: string
+          set_id?: string
           starter_code?: string | null
           time_limit_seconds?: number | null
           updated_at?: string
@@ -4794,6 +4799,7 @@ export type Database = {
           prompt?: string
           rubric_criteria?: string | null
           section_id?: string
+          set_id?: string
           starter_code?: string | null
           time_limit_seconds?: number | null
           updated_at?: string
@@ -4956,6 +4962,7 @@ export type Database = {
           id: string
           instructions: string | null
           ranking_criteria: NonNullable<Json>
+          sets: NonNullable<Json>
           status: string
           title: string
           updated_at: string
@@ -4971,6 +4978,7 @@ export type Database = {
           id?: string
           instructions?: string | null
           ranking_criteria?: NonNullable<Json>
+          sets?: NonNullable<Json>
           status?: string
           title: string
           updated_at?: string
@@ -4985,6 +4993,7 @@ export type Database = {
           id?: string
           instructions?: string | null
           ranking_criteria?: NonNullable<Json>
+          sets?: NonNullable<Json>
           status?: string
           title?: string
           updated_at?: string
@@ -5688,6 +5697,10 @@ export type Database = {
         }
         Returns: number
       }
+      add_screening_set: {
+        Args: { _label: string; _source_set_id?: string; _test_id: string }
+        Returns: string
+      }
       admit_screening_candidates: {
         Args: {
           _candidate_ids: string[]
@@ -5781,6 +5794,10 @@ export type Database = {
       delete_email: {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
+      }
+      delete_screening_set: {
+        Args: { _set_id: string; _test_id: string }
+        Returns: undefined
       }
       email_queue_dispatch: {
         Args: Record<PropertyKey, never>
@@ -5995,6 +6012,10 @@ export type Database = {
           full_name: string
         }[]
       }
+      rename_screening_set: {
+        Args: { _label: string; _set_id: string; _test_id: string }
+        Returns: undefined
+      }
       route_path_diagnostic: {
         Args: { _attempt_id: string; _responses: Json }
         Returns: Json
@@ -6067,10 +6088,13 @@ export type Database = {
           rank: number
           section_scores: Json
           sectional_pass: boolean
+          set_id: string
+          set_label: string
           submitted_at: string
           warning_count: number
         }[]
       }
+      screening_sets_valid: { Args: { value: Json }; Returns: boolean }
       set_learning_path_diagnostic_access: {
         Args: {
           _diagnostic_id: string

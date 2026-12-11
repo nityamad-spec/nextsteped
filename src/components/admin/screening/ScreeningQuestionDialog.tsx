@@ -26,12 +26,13 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   section: { id: string; title: string; kind: ScreeningSectionKind };
+  setId: string;
   position: number;
   question: ScreeningAuthoringQuestion | null;
   onSaved: () => void;
 }
 
-export default function ScreeningQuestionDialog({ open, onOpenChange, section, position, question, onSaved }: Props) {
+export default function ScreeningQuestionDialog({ open, onOpenChange, section, setId, position, question, onSaved }: Props) {
   const { toast } = useToast();
   const [draft, setDraft] = useState<ScreeningQuestionDraft>(() => blankQuestion(section.kind));
 
@@ -72,7 +73,7 @@ export default function ScreeningQuestionDialog({ open, onOpenChange, section, p
         const { error } = await supabase.from("screening_questions").update(payload).eq("id", questionId);
         if (error) throw error;
       } else {
-        const { data, error } = await supabase.from("screening_questions").insert({ ...payload, section_id: section.id, position }).select("id").single();
+        const { data, error } = await supabase.from("screening_questions").insert({ ...payload, section_id: section.id, set_id: setId, position }).select("id").single();
         if (error) throw error;
         questionId = data.id;
       }
@@ -103,7 +104,7 @@ export default function ScreeningQuestionDialog({ open, onOpenChange, section, p
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{question ? "Edit question" : `Add to ${section.title}`}</DialogTitle>
-          <DialogDescription>Drafts can be incomplete. Publishing checks every section and coding test before candidates can start.</DialogDescription>
+          <DialogDescription>Drafts can be incomplete. Publishing checks every set, section, and coding test before candidates can start.</DialogDescription>
         </DialogHeader>
         <div className="space-y-5">
           {section.kind === "aptitude" && (

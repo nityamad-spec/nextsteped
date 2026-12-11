@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Clock3, ListChecks, Lock, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,6 +25,8 @@ import {
 import ScreeningQuestionDialog from "./ScreeningQuestionDialog";
 import ScreeningSectionDialog from "./ScreeningSectionDialog";
 import ScreeningBolnaConfig from "./ScreeningBolnaConfig";
+import ScreeningSetManager from "./ScreeningSetManager";
+import { parseScreeningSets } from "@/lib/screeningSets";
 
 export interface ScreeningTestDetails {
   id: string;
@@ -34,6 +36,7 @@ export interface ScreeningTestDetails {
   status: string;
   duration_minutes: number;
   ranking_criteria: unknown;
+  sets: unknown;
   window_start: string | null;
   window_end: string | null;
 }
@@ -61,6 +64,11 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const editable = test.status === "draft";
+  const sets = useMemo(() => parseScreeningSets(test.sets), [test.sets]);
+  const [activeSetId, setActiveSetId] = useState(sets[0].id);
+  useEffect(() => {
+    setActiveSetId((current) => sets.some((set) => set.id === current) ? current : sets[0].id);
+  }, [sets]);
   const [sectionEditor, setSectionEditor] = useState<{ section: ScreeningAuthoringSection | null } | null>(null);
   const [questionEditor, setQuestionEditor] = useState<{ section: ScreeningAuthoringSection; question: ScreeningAuthoringQuestion | null } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
@@ -108,6 +116,7 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
     instructions: section.instructions ?? "",
     questions: (questionsQuery.data ?? []).filter((question) => question.section_id === section.id).map((question) => ({
       id: question.id,
+      set_id: question.set_id,
       prompt: question.prompt,
       format: question.format as ScreeningQuestionFormat,
       options: Array.isArray(question.options) ? question.options.map(String) : [],
@@ -127,6 +136,10 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
       })),
     })),
   })), [sectionsQuery.data, questionsQuery.data, codingTestsQuery.data]);
+  const visibleSections = useMemo(() => sections.map((section) => ({
+    ...section,
+    questions: section.questions.filter((question) => question.set_id === activeSetId),
+  })), [sections, activeSetId]);
 
   const refreshAuthoring = () => {
     qc.invalidateQueries({ queryKey: ["screening-sections", test.id] });
@@ -175,7 +188,7 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
 
   const publish = useMutation({
     mutationFn: async () => {
-      const issues = screeningPublishIssues(sections);
+      const issues = screeningPublishIssues(sections, sets);
       if (issues.length) throw new Error(issues[0]);
       const { error } = await supabase.rpc("publish_screening_test", { _test_id: test.id });
       if (error) throw error;
@@ -198,7 +211,7 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
     onError: (error: Error) => toast({ title: "Could not delete", description: error.message, variant: "destructive" }),
   });
 
-  const issues = screeningPublishIssues(sections);
+  const issues = screeningPublishIssues(sections, sets);
   const totalWeight = sections.reduce((sum, section) => sum + section.weight_percent, 0);
   const totalMinutes = sections.reduce((sum, section) => sum + section.duration_minutes, 0);
   const remainingWeight = Math.max(0, 100 - totalWeight);
@@ -222,6 +235,7 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
           <div className="flex flex-wrap gap-2 text-xs">
             <Badge variant="outline" className="capitalize">{test.status}</Badge>
             <Badge variant="secondary"><Clock3 className="h-3 w-3 mr-1" /> {sections.length ? `${totalMinutes} min across sections` : `${test.duration_minutes} min overall`}</Badge>
+            <Badge variant="secondary">{sets.length} question {sets.length === 1 ? "set" : "sets"}</Badge>
             <Badge variant={Math.abs(totalWeight - 100) < 0.001 && sections.length ? "secondary" : "outline"}>{Number(totalWeight.toFixed(2))}% weighted</Badge>
             {!editable && <Badge variant="outline"><Lock className="h-3 w-3 mr-1" /> Authoring locked</Badge>}
           </div>
@@ -233,13 +247,15 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
         )}
       </Card>
 
+      <ScreeningSetManager testId={test.id} sets={sets} activeSetId={activeSetId} editable={editable} onActiveSetChange={setActiveSetId} onChanged={refreshAuthoring} />
+
       {loadError && <Alert variant="destructive"><AlertDescription>{loadError.message}</AlertDescription></Alert>}
       {sectionsQuery.isLoading && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">Loading sections…</CardContent></Card>}
       {!sectionsQuery.isLoading && sections.length === 0 && (
         <Card><CardContent className="py-10 text-center space-y-3"><p className="font-medium">No sections yet</p><p className="text-sm text-muted-foreground">Start with Aptitude, Coding, or Voice. You can save incomplete drafts and publish when everything is ready.</p>{editable && <Button onClick={() => setSectionEditor({ section: null })}><Plus className="h-4 w-4 mr-1" /> Add first section</Button>}</CardContent></Card>
       )}
 
-      {sections.map((section, sectionIndex) => (
+      {visibleSections.map((section, sectionIndex) => (
         <Card key={section.id}>
           <CardHeader className="gap-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -277,7 +293,7 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
       ))}
 
       {sectionEditor && <ScreeningSectionDialog open onOpenChange={(open) => !open && setSectionEditor(null)} testId={test.id} position={sections.length + 1} remainingWeight={remainingWeight} section={sectionEditor.section} onSaved={refreshAuthoring} />}
-      {questionEditor && <ScreeningQuestionDialog open onOpenChange={(open) => !open && setQuestionEditor(null)} section={questionEditor.section} position={questionEditor.section.questions.length + 1} question={questionEditor.question} onSaved={refreshAuthoring} />}
+      {questionEditor && <ScreeningQuestionDialog open onOpenChange={(open) => !open && setQuestionEditor(null)} section={questionEditor.section} setId={activeSetId} position={questionEditor.section.questions.length + 1} question={questionEditor.question} onSaved={refreshAuthoring} />}
 
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
