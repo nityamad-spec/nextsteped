@@ -6016,6 +6016,10 @@ export type Database = {
         Args: { _label: string; _set_id: string; _test_id: string }
         Returns: undefined
       }
+      revert_screening_test_to_draft: {
+        Args: { _test_id: string }
+        Returns: undefined
+      }
       route_path_diagnostic: {
         Args: { _attempt_id: string; _responses: Json }
         Returns: Json

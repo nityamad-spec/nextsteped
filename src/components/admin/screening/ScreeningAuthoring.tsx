@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Clock3, ListChecks, Lock, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
+import { CheckCircle2, Clock3, ListChecks, Lock, Pencil, Plus, Settings2, Trash2, Unlock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -186,6 +186,24 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
     onError: (error: Error) => toast({ title: "Could not save settings", description: error.message, variant: "destructive" }),
   });
 
+  const attemptsQuery = useQuery({
+    queryKey: ["screening-attempt-count", test.id],
+    enabled: test.status === "published",
+    queryFn: async () => {
+      const { count, error } = await supabase.from("screening_attempts").select("id", { count: "exact", head: true }).eq("test_id", test.id);
+      if (error) throw error;
+      return count ?? 0;
+    },
+  });
+  const [unlockOpen, setUnlockOpen] = useState(false);
+  const unlock = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.rpc("revert_screening_test_to_draft", { _test_id: test.id });
+      if (error) throw error;
+    },
+    onSuccess: () => { setUnlockOpen(false); onTestChanged(); toast({ title: "Test moved back to draft", description: "Authoring is unlocked. Publish again when you're done." }); },
+    onError: (error: Error) => { setUnlockOpen(false); qc.invalidateQueries({ queryKey: ["screening-attempt-count", test.id] }); toast({ title: "Could not unlock", description: error.message, variant: "destructive" }); },
+  });
   const publish = useMutation({
     mutationFn: async () => {
       const issues = screeningPublishIssues(sections, sets);
@@ -238,6 +256,8 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
             <Badge variant="secondary">{sets.length} question {sets.length === 1 ? "set" : "sets"}</Badge>
             <Badge variant={Math.abs(totalWeight - 100) < 0.001 && sections.length ? "secondary" : "outline"}>{Number(totalWeight.toFixed(2))}% weighted</Badge>
             {!editable && <Badge variant="outline"><Lock className="h-3 w-3 mr-1" /> Authoring locked</Badge>}
+            {test.status === "published" && attemptsQuery.data === 0 && <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => setUnlockOpen(true)}><Unlock className="h-3 w-3 mr-1" /> Unlock (back to draft)</Button>}
+            {test.status === "published" && !!attemptsQuery.data && <span className="text-xs text-muted-foreground">Locked permanently: {attemptsQuery.data} candidate attempt{attemptsQuery.data === 1 ? "" : "s"} started</span>}
           </div>
         </CardHeader>
         {editable && issues.length > 0 && (
@@ -312,6 +332,12 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
         </DialogContent>
       </Dialog>
 
+      <AlertDialog open={unlockOpen} onOpenChange={(open) => !unlock.isPending && setUnlockOpen(open)}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Move test back to draft?</AlertDialogTitle><AlertDialogDescription>Candidates who sign in will see the waiting screen until you publish again. Questions, sets, roster and access codes are kept. This is only allowed while no candidate has started the test.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel disabled={unlock.isPending}>Cancel</AlertDialogCancel><AlertDialogAction onClick={(event) => { event.preventDefault(); unlock.mutate(); }} disabled={unlock.isPending}>{unlock.isPending ? "Unlocking…" : "Unlock authoring"}</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>Delete {deleteTarget?.type}?</AlertDialogTitle><AlertDialogDescription>This removes {deleteTarget?.label}{deleteTarget?.type === "section" ? " and all of its questions and coding tests" : " and any coding tests"}. This cannot be undone.</AlertDialogDescription></AlertDialogHeader>
