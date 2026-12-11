@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import MonacoCodeEditor from "@/components/code/MonacoCodeEditor";
 import { useProctoring, fullscreenSupported, exitFullscreen, type ProctorViolation } from "@/hooks/useProctoring";
 import { displayOptions } from "@/lib/optionIds";
@@ -116,6 +117,7 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
   }, [left, section.id, run]);
 
   const total = snap.sections.length;
+  const [confirmFinish, setConfirmFinish] = useState(false);
   if (!started) {
     return (
       <Shell>
@@ -155,7 +157,11 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
             answer={section.answers?.find((a) => a.question_id === q.id)} />
         ))}
         <div className="flex justify-end pb-8">
-          <Button onClick={() => { if (confirm(section.position === total ? "Submit the test? You cannot change answers afterwards." : "Finish this section? You cannot return to it.")) setLeaving(true); }} disabled={leaving}>
+          <ConfirmDialog open={confirmFinish} onOpenChange={setConfirmFinish}
+            title={section.position === total ? "Submit the test?" : "Finish this section?"}
+            description={section.position === total ? "You cannot change your answers afterwards." : "You cannot return to this section or change its answers afterwards."}
+            action={section.position === total ? "Submit test" : "Finish & continue"} onConfirm={() => setLeaving(true)} />
+          <Button onClick={() => setConfirmFinish(true)} disabled={leaving}>
             {section.position === total ? "Submit test" : "Finish section"}
           </Button>
         </div>
@@ -225,13 +231,18 @@ function CodingAnswer({ q, token, initialCode, initialLang, save }: { q: RunnerQ
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<{ label: string; verdict: string; stdout: string; stderr: string }[] | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
-  const changeLanguage = (l: ScreeningLanguage) => {
-    const untouched = code === starterCode(q, language);
-    if (!untouched && !confirm("Switching language replaces your code with the starter template. Continue?")) return;
+  const [pendingLang, setPendingLang] = useState<ScreeningLanguage | null>(null);
+  const applyLanguage = (l: ScreeningLanguage) => {
     const next = starterCode(q, l); setLanguage(l); setCode(next); setResults(null); save({ code: next, language: l });
+  };
+  const changeLanguage = (l: ScreeningLanguage) => {
+    if (code === starterCode(q, language)) applyLanguage(l); else setPendingLang(l);
   };
   return (
     <div className="space-y-3">
+      <ConfirmDialog open={!!pendingLang} onOpenChange={(o) => !o && setPendingLang(null)} title="Switch language?"
+        description="Switching language replaces your code with the starter template." action="Switch language"
+        onConfirm={() => { if (pendingLang) applyLanguage(pendingLang); setPendingLang(null); }} />
       <div className="flex flex-wrap items-center gap-2">
         <Select value={language} onValueChange={(v) => changeLanguage(v as ScreeningLanguage)}>
           <SelectTrigger className="w-40" aria-label="Programming language"><SelectValue /></SelectTrigger>
@@ -268,6 +279,7 @@ function CodingAnswer({ q, token, initialCode, initialLang, save }: { q: RunnerQ
 function VoiceAnswer({ q, token, hasAudio }: { q: RunnerQuestion; token: string; hasAudio: boolean }) {
   const limit = q.time_limit_seconds ?? 120;
   const [phase, setPhase] = useState<"idle" | "recording" | "uploading" | "done" | "error">(hasAudio ? "done" : "idle");
+  const [confirmRedo, setConfirmRedo] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const rec = useRef<MediaRecorder | null>(null);
@@ -295,15 +307,28 @@ function VoiceAnswer({ q, token, hasAudio }: { q: RunnerQuestion; token: string;
   };
   return (
     <div className="space-y-3">
+      <ConfirmDialog open={confirmRedo} onOpenChange={setConfirmRedo} title="Record again?"
+        description="This replaces your saved answer." action="Record again" onConfirm={() => start()} />
       <p className="text-sm text-muted-foreground">You have up to {formatClock(limit)} to answer. Recording stops automatically. Recordings cannot be played back.</p>
       {phase === "recording" ? (
         <div className="flex items-center gap-3"><span className="flex items-center gap-2 font-mono text-destructive"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />{formatClock(elapsed)} / {formatClock(limit)}</span>
           <Button size="sm" variant="destructive" onClick={stop}><Square className="mr-2 h-4 w-4" />Stop</Button></div>
       ) : phase === "uploading" ? <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />Saving recording…</p>
-        : <Button size="sm" variant={phase === "done" ? "outline" : "default"} onClick={() => { if (phase !== "done" || confirm("Record again? This replaces your saved answer.")) start(); }}>
+        : <Button size="sm" variant={phase === "done" ? "outline" : "default"} onClick={() => { if (phase === "done") setConfirmRedo(true); else start(); }}>
             <Mic className="mr-2 h-4 w-4" />{phase === "done" ? "Record again" : "Start recording"}</Button>}
       {phase === "done" && <p className="flex items-center gap-1.5 text-sm text-primary"><CheckCircle2 className="h-4 w-4" />Recording saved</p>}
       {msg && <p className="text-sm text-destructive">{msg}</p>}
     </div>
+  );
+}
+
+function ConfirmDialog({ open, onOpenChange, title, description, action, onConfirm }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description: string; action: string; onConfirm: () => void }) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle><AlertDialogDescription>{description}</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={onConfirm}>{action}</AlertDialogAction></AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
