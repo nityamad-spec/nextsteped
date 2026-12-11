@@ -52,4 +52,4 @@
 - Bolna: gated sync; one agent picks one behavioral set per interview.
 - Screening: isolated admin drafts, hashed sessions, server timers/locks, archived retakes, resumable grading and shared voice rubric.
 - SQL ranks completed screenings; overrides and repeat-safe admission audit originals and preserve gates; no accounts or emails.
-- Published screening tests return to draft only via revert_screening_test_to_draft (admin, zero attempts incl. archived; closed never); the guard allows it only under that RPC flag — keeps question/scoring integrity once anyone starts.
+- Screening unpublish: admin RPC only, zero attempts — protects scoring integrity.
