@@ -505,6 +505,13 @@
       "when": 1796993709168,
       "tag": "0071_screening_visible_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797001473044,
+      "tag": "0072_screening_authoring_sections",
+      "breakpoints": true
     }
   ]
 }

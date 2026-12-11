@@ -4456,6 +4456,162 @@ export type Database = {
           },
         ]
       }
+      screening_coding_tests: {
+        Row: {
+          created_at: string
+          expected_output: string
+          id: string
+          input: string
+          is_sample: boolean
+          label: string
+          points: number
+          position: number
+          question_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expected_output: string
+          id?: string
+          input?: string
+          is_sample?: boolean
+          label: string
+          points?: number
+          position: number
+          question_id: string
+        }
+        Update: {
+          created_at?: string
+          expected_output?: string
+          id?: string
+          input?: string
+          is_sample?: boolean
+          label?: string
+          points?: number
+          position?: number
+          question_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_coding_tests_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "screening_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      screening_questions: {
+        Row: {
+          correct_answer: string | null
+          correct_option_id: string | null
+          created_at: string
+          format: string
+          id: string
+          language: string | null
+          options: NonNullable<Json>
+          position: number
+          prompt: string
+          rubric_criteria: string | null
+          section_id: string
+          starter_code: string | null
+          time_limit_seconds: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          correct_answer?: string | null
+          correct_option_id?: string | null
+          created_at?: string
+          format: string
+          id?: string
+          language?: string | null
+          options?: NonNullable<Json>
+          position: number
+          prompt: string
+          rubric_criteria?: string | null
+          section_id: string
+          starter_code?: string | null
+          time_limit_seconds?: number | null
+          updated_at?: string
+        }
+        Update: {
+          correct_answer?: string | null
+          correct_option_id?: string | null
+          created_at?: string
+          format?: string
+          id?: string
+          language?: string | null
+          options?: NonNullable<Json>
+          position?: number
+          prompt?: string
+          rubric_criteria?: string | null
+          section_id?: string
+          starter_code?: string | null
+          time_limit_seconds?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_questions_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "screening_sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      screening_sections: {
+        Row: {
+          created_at: string
+          duration_minutes: number
+          id: string
+          instructions: string | null
+          kind: string
+          minimum_score: number | null
+          position: number
+          test_id: string
+          title: string
+          updated_at: string
+          weight_percent: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          duration_minutes: number
+          id?: string
+          instructions?: string | null
+          kind: string
+          minimum_score?: number | null
+          position: number
+          test_id: string
+          title: string
+          updated_at?: string
+          weight_percent: number
+        }
+        Update: {
+          created_at?: string
+          duration_minutes?: number
+          id?: string
+          instructions?: string | null
+          kind?: string
+          minimum_score?: number | null
+          position?: number
+          test_id?: string
+          title?: string
+          updated_at?: string
+          weight_percent?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_sections_test_id_fkey"
+            columns: ["test_id"]
+            isOneToOne: false
+            referencedRelation: "screening_tests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       screening_tests: {
         Row: {
           created_at: string
@@ -5395,6 +5551,7 @@ export type Database = {
           title: string
         }[]
       }
+      publish_screening_test: { Args: { _test_id: string }; Returns: undefined }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }
         Returns: {
