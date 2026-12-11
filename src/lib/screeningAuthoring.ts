@@ -64,7 +64,7 @@ export function blankQuestion(kind: ScreeningSectionKind): ScreeningQuestionDraf
   return {
     prompt: "",
     format,
-    options: format === "mcq" ? ["", "", "", ""] : format === "true_false" ? ["True", "False"] : [],
+    options: format === "mcq" ? ["", "", "", ""] : [],
     correct_option_id: null,
     correct_answer: "",
     language: format === "coding" ? "python" : null,

@@ -519,6 +519,13 @@
       "when": 1797001547321,
       "tag": "0073_screening_authoring_guardrails",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797001815514,
+      "tag": "0074_screening_mcq_option_validation",
+      "breakpoints": true
     }
   ]
 }

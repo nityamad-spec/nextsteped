@@ -50,4 +50,4 @@
 - See student/AGENTS.md.
 - Diagnostic question sets (0055): set_id on questions/voice/attempts; start picks a random set once; saves without `sets` become Set 1.
 - Bolna: gated sync only; one agent randomly selects one complete behavioral set per interview; status RPC only.
-- Screening (0070–0073): independent admin-only tests; code RPCs, masked codes, draft-only section/question authoring and validated publishing.
+- Screening (0070–0074): independent admin-only tests; code RPCs, masked codes, draft-only section/question authoring and validated publishing.

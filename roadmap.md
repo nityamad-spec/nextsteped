@@ -1,7 +1,7 @@
 # Roadmap
 
-- [ ] Screening Phase 2: add admin-only multi-section authoring for aptitude, coding and voice; strict per-section timers, weights, question/test-case editors, ranking settings and validated publishing.
-- [ ] Add focused screening authoring tests and verify create → author → publish → reload in the preview without changing existing screening tests.
+- [x] Screening Phase 2: add admin-only multi-section authoring for aptitude, coding and voice; strict per-section timers, weights, question/test-case editors, ranking settings and validated publishing.
+- [x] Pass 13 focused checks and rollback-only database safeguards; verify temporary-admin create → Aptitude/Coding/Voice authoring → Top-N settings → publish → locked reload on desktop/mobile with no runtime errors or horizontal overflow. All temporary tests and the temporary profile were removed; existing screening tests were unchanged.
 
 - [x] Add owner-only rename controls to the professor pathway list, setup overview headings and step heading using existing permissions, with no database changes; 57 tests pass and signed-in preview-intercepted saves/readback/reload pass on desktop/mobile without changing live pathway names. Live rename persistence was not exercised.
 
