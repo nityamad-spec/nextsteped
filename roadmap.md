@@ -1,5 +1,8 @@
 # Roadmap
 
+- [ ] Screening Phase 2: add admin-only multi-section authoring for aptitude, coding and voice; strict per-section timers, weights, question/test-case editors, ranking settings and validated publishing.
+- [ ] Add focused screening authoring tests and verify create → author → publish → reload in the preview without changing existing screening tests.
+
 - [x] Add owner-only rename controls to the professor pathway list, setup overview headings and step heading using existing permissions, with no database changes; 57 tests pass and signed-in preview-intercepted saves/readback/reload pass on desktop/mobile without changing live pathway names. Live rename persistence was not exercised.
 
 - [x] Standardize server-side academic void recording/reopening and submission gates; preserve separate audit tables and existing pathway enforcement.
