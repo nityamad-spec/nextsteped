@@ -88,12 +88,20 @@ const Locked = () => (
 
 function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: string; run: (b: Record<string, unknown>) => Promise<void>; error: string | null }) {
   const section = snap.section!;
-  const rootRef = useRef<HTMLDivElement>(null);
+  // Fullscreen targets the whole page so it works from the Begin screen, before the runner mounts.
+  const rootRef = useRef<HTMLElement>(document.documentElement);
   const [warning, setWarning] = useState<ProctorViolation | null>(null);
+  // While leaving a section, proctoring pauses so the deliberate fullscreen exit is not a violation.
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => { setLeaving(false); }, [section.id, section.started]);
+  useEffect(() => {
+    if (!leaving) return;
+    void (async () => { await exitFullscreen(); await run({ action: "finish_section" }); setLeaving(false); })();
+  }, [leaving, run]);
   const started = section.started;
   const report = useCallback((kind: ProctorViolation) => { void run({ action: "violation", kind }); }, [run]);
   const { enterFullscreen, isFullscreen } = useProctoring({
-    enabled: started, paused: !!warning, targetRef: rootRef, allowedViolations: snap.allowed_warnings,
+    enabled: started && !leaving, paused: !!warning || leaving, targetRef: rootRef, allowedViolations: snap.allowed_warnings,
     onWarn: (k) => { setWarning(k); report(k); }, onVoid: (k) => report(k),
   });
 
@@ -104,7 +112,7 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
   const left = section.deadline ? secondsLeft(section.deadline, now, offset) : null;
   const expiredRef = useRef<string | null>(null);
   useEffect(() => {
-    if (left === 0 && expiredRef.current !== section.id) { expiredRef.current = section.id; setTimeout(() => run({ action: "finish_section" }), 1500); }
+    if (left === 0 && expiredRef.current !== section.id) { expiredRef.current = section.id; setTimeout(() => setLeaving(true), 1500); }
   }, [left, section.id, run]);
 
   const total = snap.sections.length;
@@ -132,7 +140,7 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
   }
 
   return (
-    <div ref={rootRef} className="min-h-screen bg-background flex flex-col overflow-auto">
+    <div className="min-h-screen bg-background flex flex-col overflow-auto">
       <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-background px-4 py-3">
         <div className="min-w-0"><p className="truncate text-xs text-muted-foreground">Section {section.position} of {total}</p><h1 className="truncate font-semibold">{section.title}</h1></div>
         <div className={`flex items-center gap-1.5 font-mono text-lg tabular-nums ${left !== null && left < 60 ? "text-destructive" : ""}`}><Clock className="h-4 w-4" />{left === null ? "--:--" : formatClock(left)}</div>
@@ -147,7 +155,7 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
             answer={section.answers?.find((a) => a.question_id === q.id)} />
         ))}
         <div className="flex justify-end pb-8">
-          <Button onClick={() => { if (confirm(section.position === total ? "Submit the test? You cannot change answers afterwards." : "Finish this section? You cannot return to it.")) run({ action: "finish_section" }); }}>
+          <Button onClick={() => { if (confirm(section.position === total ? "Submit the test? You cannot change answers afterwards." : "Finish this section? You cannot return to it.")) setLeaving(true); }} disabled={leaving}>
             {section.position === total ? "Submit test" : "Finish section"}
           </Button>
         </div>
