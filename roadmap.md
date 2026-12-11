@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Screening Phase 3: /screening portal with email + code sign-in, full-screen two-warning lock, strict server-timed sections, choice of six coding languages with sample tests, voice recording to private storage without playback, and admin Allow retake for a fresh restart.
+- [ ] Verify sample-test runs and a voice upload in a real candidate session — not exercised to avoid using code-runner quota and microphone access.
+
 - [x] Screening Phase 2: add admin-only multi-section authoring for aptitude, coding and voice; strict per-section timers, weights, question/test-case editors, ranking settings and validated publishing.
 - [x] Pass 13 focused checks and rollback-only database safeguards; verify temporary-admin create → Aptitude/Coding/Voice authoring → Top-N settings → publish → locked reload on desktop/mobile with no runtime errors or horizontal overflow. All temporary tests and the temporary profile were removed; existing screening tests were unchanged.
 

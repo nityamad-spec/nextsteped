@@ -1,0 +1,220 @@
+/**
+ * screening-runner — candidate-facing API for screening tests.
+ * Candidates are not app users: they verify with email + access code and get an
+ * opaque session token (stored hashed). Every action re-checks the token,
+ * attempt status, current section and its server-side deadline.
+ */
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { z } from 'npm:zod@3';
+import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+const BUCKET = 'screening-audio';
+const GRACE_MS = 15_000;
+const ALLOWED_WARNINGS = 1; // second warning locks the attempt
+const LANGS = ['python', 'cpp', 'java', 'javascript', 'go', 'rust'] as const;
+
+async function sha256(s: string) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32))).map((x) => x.toString(16).padStart(2, '0')).join('');
+
+const Body = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('verify'), email: z.string().trim().email().max(320), code: z.string().trim().min(4).max(40) }),
+  z.object({ action: z.literal('state'), token: z.string().length(64) }),
+  z.object({ action: z.literal('start_section'), token: z.string().length(64) }),
+  z.object({ action: z.literal('save_answer'), token: z.string().length(64), question_id: z.string().uuid(),
+    selected_option_id: z.string().regex(/^opt_\d+$/).nullable().optional(), answer_text: z.string().max(20000).nullable().optional(),
+    code: z.string().max(50000).nullable().optional(), language: z.enum(LANGS).nullable().optional() }),
+  z.object({ action: z.literal('run_samples'), token: z.string().length(64), question_id: z.string().uuid(), language: z.enum(LANGS), code: z.string().min(1).max(50000) }),
+  z.object({ action: z.literal('audio_upload_url'), token: z.string().length(64), question_id: z.string().uuid() }),
+  z.object({ action: z.literal('audio_saved'), token: z.string().length(64), question_id: z.string().uuid() }),
+  z.object({ action: z.literal('violation'), token: z.string().length(64), kind: z.enum(['tab_hidden', 'window_blur', 'fullscreen_exit', 'page_hide']) }),
+  z.object({ action: z.literal('finish_section'), token: z.string().length(64) }),
+]);
+
+type Attempt = { id: string; candidate_id: string; test_id: string; status: string; current_position: number; warning_count: number };
+
+async function loadAttempt(token: string): Promise<Attempt | null> {
+  const { data } = await db.from('screening_attempts').select('id,candidate_id,test_id,status,current_position,warning_count')
+    .eq('session_token_hash', await sha256(token)).neq('status', 'archived').maybeSingle();
+  return data as Attempt | null;
+}
+async function sections(testId: string) {
+  const { data } = await db.from('screening_sections').select('id,title,kind,position,duration_minutes,instructions').eq('test_id', testId).order('position');
+  return data ?? [];
+}
+async function submit(a: Attempt) {
+  const now = new Date().toISOString();
+  await db.from('screening_attempts').update({ status: 'submitted', submitted_at: now }).eq('id', a.id).eq('status', 'active');
+  await db.from('screening_candidates').update({ status: 'submitted' }).eq('id', a.candidate_id);
+  a.status = 'submitted';
+}
+/** Completes the current section and moves on (or submits after the last one). */
+async function advance(a: Attempt, secs: Awaited<ReturnType<typeof sections>>) {
+  const cur = secs.find((s) => s.position === a.current_position);
+  if (cur) await db.from('screening_section_attempts').update({ completed_at: new Date().toISOString() }).eq('attempt_id', a.id).eq('section_id', cur.id).is('completed_at', null);
+  const next = secs.find((s) => s.position > a.current_position);
+  if (!next) return submit(a);
+  await db.from('screening_attempts').update({ current_position: next.position }).eq('id', a.id);
+  a.current_position = next.position;
+}
+/** Auto-advances through sections whose server deadline has passed. */
+async function settle(a: Attempt) {
+  const secs = await sections(a.test_id);
+  for (let i = 0; i < secs.length && a.status === 'active'; i++) {
+    const cur = secs.find((s) => s.position === a.current_position);
+    if (!cur) { await submit(a); break; }
+    const { data: sa } = await db.from('screening_section_attempts').select('deadline,completed_at').eq('attempt_id', a.id).eq('section_id', cur.id).maybeSingle();
+    if (!sa || (!sa.completed_at && Date.parse(sa.deadline) + GRACE_MS > Date.now())) break;
+    await advance(a, secs);
+  }
+  return secs;
+}
+async function current(a: Attempt) {
+  const secs = await settle(a);
+  const section = secs.find((s) => s.position === a.current_position) ?? null;
+  const { data: sa } = section ? await db.from('screening_section_attempts').select('deadline,completed_at').eq('attempt_id', a.id).eq('section_id', section.id).maybeSingle() : { data: null };
+  return { secs, section, sa };
+}
+async function sanitizedQuestions(sectionId: string) {
+  const { data: qs } = await db.from('screening_questions').select('id,position,prompt,format,options,starter_code,time_limit_seconds').eq('section_id', sectionId).order('position');
+  const ids = (qs ?? []).map((q) => q.id);
+  const { data: samples } = ids.length ? await db.from('screening_coding_tests').select('question_id,label,input,expected_output,position').in('question_id', ids).eq('is_sample', true).order('position') : { data: [] };
+  return (qs ?? []).map((q) => ({
+    id: q.id, position: q.position, prompt: q.prompt, format: q.format,
+    options: q.format === 'true_false' ? [{ id: 'opt_1', text: 'True' }, { id: 'opt_2', text: 'False' }]
+      : Array.isArray(q.options) ? q.options.map((o: unknown, i: number) => ({ id: `opt_${i + 1}`, text: typeof o === 'object' && o ? String((o as { text?: unknown }).text ?? '') : String(o) })) : [],
+    starter_code: q.starter_code, time_limit_seconds: q.time_limit_seconds,
+    samples: (samples ?? []).filter((s) => s.question_id === q.id).map((s) => ({ label: s.label, input: s.input, expected_output: s.expected_output })),
+  }));
+}
+async function snapshot(a: Attempt) {
+  const { section, sa, secs } = await current(a);
+  const { data: test } = await db.from('screening_tests').select('title,instructions').eq('id', a.test_id).single();
+  const base = { status: a.status, attempt_id: a.id, test: test, warnings: a.warning_count, allowed_warnings: ALLOWED_WARNINGS,
+    sections: secs.map((s) => ({ title: s.title, kind: s.kind, position: s.position, duration_minutes: s.duration_minutes })) };
+  if (a.status !== 'active' || !section) return { ...base, section: null };
+  if (!sa) return { ...base, section: { ...section, started: false } };
+  const questions = await sanitizedQuestions(section.id);
+  const { data: answers } = await db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path').eq('attempt_id', a.id).in('question_id', questions.map((q) => q.id));
+  return { ...base, server_now: new Date().toISOString(),
+    section: { ...section, started: true, deadline: sa.deadline, questions,
+      answers: (answers ?? []).map((x) => ({ ...x, audio_path: undefined, has_audio: !!x.audio_path })) } };
+}
+/** The question must belong to the current, running section. */
+async function questionInSection(a: Attempt, questionId: string) {
+  const { section, sa } = await current(a);
+  if (a.status !== 'active' || !section || !sa || sa.completed_at) return null;
+  if (Date.parse(sa.deadline) + GRACE_MS < Date.now()) return null;
+  const { data: q } = await db.from('screening_questions').select('id,format,section_id').eq('id', questionId).eq('section_id', section.id).maybeSingle();
+  return q;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return json({ error: 'Invalid request', details: parsed.error.flatten().fieldErrors }, 400);
+  const b = parsed.data;
+  try {
+    if (b.action === 'verify') {
+      const code = b.code.toUpperCase().replace(/\s+/g, '');
+      const { data: cands } = await db.from('screening_candidates').select('id,test_id,status,access_code_hash,code_used_at,full_name').ilike('email', b.email.replace(/[%_]/g, (m) => '\\' + m));
+      let cand = null;
+      for (const c of cands ?? []) if (c.access_code_hash && c.access_code_hash === await sha256(`${c.test_id}:${code}`)) cand = c;
+      if (!cand) return json({ error: 'That email and access code do not match.' }, 401);
+      const { data: test } = await db.from('screening_tests').select('id,status,window_start,window_end').eq('id', cand.test_id).single();
+      const now = Date.now();
+      if (!test || test.status !== 'published') return json({ error: 'This test is not open.' }, 403);
+      if (test.window_start && Date.parse(test.window_start) > now) return json({ error: `This test opens at ${new Date(test.window_start).toUTCString()}.` }, 403);
+      if (test.window_end && Date.parse(test.window_end) < now) return json({ error: 'The test window has closed.' }, 403);
+      if (cand.status === 'withdrawn') return json({ error: 'This invitation has been withdrawn.' }, 403);
+      const { data: open } = await db.from('screening_attempts').select('id,status').eq('candidate_id', cand.id).neq('status', 'archived').maybeSingle();
+      if (open?.status === 'submitted') return json({ status: 'submitted' });
+      const token = newToken(); const hash = await sha256(token);
+      if (open) await db.from('screening_attempts').update({ session_token_hash: hash }).eq('id', open.id);
+      else {
+        const { count } = await db.from('screening_attempts').select('id', { count: 'exact', head: true }).eq('candidate_id', cand.id);
+        const { error } = await db.from('screening_attempts').insert({ candidate_id: cand.id, test_id: cand.test_id, attempt_number: (count ?? 0) + 1, session_token_hash: hash });
+        if (error) return json({ error: 'Could not start your attempt. Try again.' }, 409);
+        await db.from('screening_candidates').update({ status: 'in_progress', code_used_at: cand.code_used_at ?? new Date().toISOString() }).eq('id', cand.id);
+      }
+      return json({ token, name: cand.full_name });
+    }
+
+    const a = await loadAttempt(b.token);
+    if (!a) return json({ error: 'Your session has ended. Sign in again.' }, 401);
+
+    if (b.action === 'state') return json(await snapshot(a));
+
+    if (b.action === 'start_section') {
+      const { section, sa } = await current(a);
+      if (a.status === 'active' && section && !sa) {
+        await db.from('screening_section_attempts').insert({ attempt_id: a.id, section_id: section.id, deadline: new Date(Date.now() + section.duration_minutes * 60_000).toISOString() });
+      }
+      return json(await snapshot(a));
+    }
+
+    if (b.action === 'finish_section') {
+      const { section, sa, secs } = await current(a);
+      if (a.status === 'active' && section && sa) await advance(a, secs);
+      return json(await snapshot(a));
+    }
+
+    if (b.action === 'violation') {
+      if (a.status !== 'active') return json(await snapshot(a));
+      await db.from('screening_violations').insert({ attempt_id: a.id, kind: b.kind });
+      const warnings = a.warning_count + 1;
+      const locked = warnings > ALLOWED_WARNINGS;
+      await db.from('screening_attempts').update({ warning_count: warnings, ...(locked ? { status: 'voided', voided_at: new Date().toISOString() } : {}) }).eq('id', a.id);
+      if (locked) await db.from('screening_candidates').update({ status: 'voided' }).eq('id', a.candidate_id);
+      a.warning_count = warnings; if (locked) a.status = 'voided';
+      return json(await snapshot(a));
+    }
+
+    const q = await questionInSection(a, b.question_id);
+    if (!q) return json({ error: 'This section is no longer open.' }, 409);
+
+    if (b.action === 'save_answer') {
+      const row = { attempt_id: a.id, question_id: q.id, updated_at: new Date().toISOString(),
+        selected_option_id: ['mcq', 'true_false'].includes(q.format) ? b.selected_option_id ?? null : null,
+        answer_text: q.format === 'short_answer' ? b.answer_text ?? null : null,
+        code: q.format === 'coding' ? b.code ?? null : null, language: q.format === 'coding' ? b.language ?? null : null };
+      const { error } = await db.from('screening_answers').upsert(row, { onConflict: 'attempt_id,question_id' });
+      if (error) return json({ error: 'Could not save your answer.' }, 500);
+      return json({ ok: true, saved_at: row.updated_at });
+    }
+
+    if (b.action === 'run_samples') {
+      if (q.format !== 'coding') return json({ error: 'Not a coding question' }, 400);
+      const { data: samples } = await db.from('screening_coding_tests').select('label,input,expected_output').eq('question_id', q.id).eq('is_sample', true).order('position').limit(5);
+      const results = [];
+      for (const s of samples ?? []) {
+        const r = await runOnJudge0(b.language, b.code, s.input);
+        results.push({ label: s.label, verdict: judgeVerdict(r, s.expected_output), stdout: r.stdout.slice(0, 4000), stderr: (r.compileOutput || r.stderr || r.message).slice(0, 4000) });
+      }
+      return json({ results });
+    }
+
+    if (q.format !== 'voice') return json({ error: 'Not a voice question' }, 400);
+    const path = `${a.test_id}/${a.id}/${q.id}.webm`;
+    if (b.action === 'audio_upload_url') {
+      const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(path, { upsert: true });
+      if (error || !data) return json({ error: 'Could not prepare the recording upload.' }, 500);
+      return json({ path, token: data.token });
+    }
+    // audio_saved: confirm the object exists before recording it.
+    const { data: list } = await db.storage.from(BUCKET).list(`${a.test_id}/${a.id}`, { search: `${q.id}.webm` });
+    if (!list?.length) return json({ error: 'Recording was not received. Try again.' }, 409);
+    await db.from('screening_answers').upsert({ attempt_id: a.id, question_id: q.id, audio_path: path, updated_at: new Date().toISOString() }, { onConflict: 'attempt_id,question_id' });
+    return json({ ok: true });
+  } catch (e) {
+    if (e instanceof Judge0Error) return json({ error: e.message }, 502);
+    console.error('screening-runner', e);
+    return json({ error: 'Something went wrong. Try again.' }, 500);
+  }
+});

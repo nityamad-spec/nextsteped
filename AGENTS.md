@@ -30,9 +30,9 @@
 - RunPod key (`RUNPOD_API_KEY`) is read only by edge functions; admin-only `runpod-handshake` records status; templates opt in via `integration_config.provider='runpod'` + secret reference.
 - RunPod per-environment settings live in existing configured_environments columns (`resource_specs.runpod`, `config.runpod`, `dockerfile_content`, `container_port`, `idle_shutdown_minutes`) via `src/lib/runpodConfig.ts`, mirrored by the `validate_runpod_environment` trigger; configuration never provisions pods.
 - Bolna key (`BOLNA_API_KEY`) is read only by edge functions; admin-only `bolna-handshake` records status in `provider_connections`.
-- Judge0 checks: admin-only `judge0-handshake` probes languages/auth, records `provider_connections`, never submits code.
+- Judge0 handshake: admin-only probe into `provider_connections`; never submits code.
 - Notebook code cells use the shared Monaco Python editor and Pyodide import detection before execution, with separate bounded package-loading and execution phases; Markdown cells render through ReactMarkdown with GFM and raw HTML disabled, never reaching Python — keeps disposable mixed-cell previews readable and execution isolated.
-- Mastery drilldowns: one row per student (mean of assessed concepts); unassessed separate.
+- Mastery drilldowns: per-student mean; unassessed separate.
 
 - Reuse the academic mastery heatmap and collapsible section for Theory and Coding; coding tiers use the best per-attempt test-pass ratio (not pace-weighted grades), with missing test evidence unassessed and unit scores averaged once per student — keeps visual parity without changing grading or storage.
 - Employment pathway analytics uses path-scoped curriculum and permission-gated roster reads; provider connection checks are not interview evaluations and course-scoped grading is never reused as pathway progress — prevents fabricated results and cross-scope disclosure.
@@ -44,10 +44,11 @@
 - Pathway lesson plans show module environments via read-only path_environment_choices RPC; templates stay admin-only.
 - Employment diagnostics: path tables only; shared versioned rubric preserves legacy JSON and scores only the assigned set.
 - Pathway diagnostic attempts (0045): roster-gated RPCs, no answer keys; rounds >1 need admin grants.
-- Pathway diagnostic AI generation: theory only; results load into the unsaved draft.
+- Pathway diagnostic AI generation: theory only, into the unsaved draft.
 - Employment academic profile (0047): step after Diagnostic; own-row roster-gated student writes, filled after a completed round; admins review beside results.
 
 - See student/AGENTS.md.
 - Diagnostic question sets (0055): set_id on questions/voice/attempts; start picks a random set once; saves without `sets` become Set 1.
-- Bolna: gated sync only; one agent randomly selects one complete behavioral set per interview; status RPC only.
+- Bolna: gated sync; one agent picks one behavioral set per interview.
 - Screening (0070–0074): independent admin-only tests; code RPCs, masked codes, draft-only section/question authoring and validated publishing.
+- Screening runner (0075): candidates use screening-runner with hashed tokens; server owns deadlines/locks; retake archives.

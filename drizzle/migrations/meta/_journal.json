@@ -526,6 +526,13 @@
       "when": 1797001815514,
       "tag": "0074_screening_mcq_option_validation",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797006432757,
+      "tag": "0075_screening_candidate_runner",
+      "breakpoints": true
     }
   ]
 }

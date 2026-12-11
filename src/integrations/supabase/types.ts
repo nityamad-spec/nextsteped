@@ -4396,6 +4396,125 @@ export type Database = {
           },
         ]
       }
+      screening_answers: {
+        Row: {
+          answer_text: string | null
+          attempt_id: string
+          audio_path: string | null
+          code: string | null
+          id: string
+          language: string | null
+          question_id: string
+          selected_option_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          answer_text?: string | null
+          attempt_id: string
+          audio_path?: string | null
+          code?: string | null
+          id?: string
+          language?: string | null
+          question_id: string
+          selected_option_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          answer_text?: string | null
+          attempt_id?: string
+          audio_path?: string | null
+          code?: string | null
+          id?: string
+          language?: string | null
+          question_id?: string
+          selected_option_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_answers_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "screening_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "screening_answers_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "screening_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      screening_attempts: {
+        Row: {
+          archived_at: string | null
+          archived_by: string | null
+          attempt_number: number
+          candidate_id: string
+          created_at: string
+          current_position: number
+          id: string
+          session_token_hash: string | null
+          started_at: string
+          status: string
+          submitted_at: string | null
+          test_id: string
+          voided_at: string | null
+          warning_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          archived_by?: string | null
+          attempt_number?: number
+          candidate_id: string
+          created_at?: string
+          current_position?: number
+          id?: string
+          session_token_hash?: string | null
+          started_at?: string
+          status?: string
+          submitted_at?: string | null
+          test_id: string
+          voided_at?: string | null
+          warning_count?: number
+        }
+        Update: {
+          archived_at?: string | null
+          archived_by?: string | null
+          attempt_number?: number
+          candidate_id?: string
+          created_at?: string
+          current_position?: number
+          id?: string
+          session_token_hash?: string | null
+          started_at?: string
+          status?: string
+          submitted_at?: string | null
+          test_id?: string
+          voided_at?: string | null
+          warning_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_attempts_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: false
+            referencedRelation: "screening_candidates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "screening_attempts_test_id_fkey"
+            columns: ["test_id"]
+            isOneToOne: false
+            referencedRelation: "screening_tests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       screening_candidates: {
         Row: {
           access_code: string | null
@@ -4561,6 +4680,49 @@ export type Database = {
           },
         ]
       }
+      screening_section_attempts: {
+        Row: {
+          attempt_id: string
+          completed_at: string | null
+          deadline: string
+          id: string
+          section_id: string
+          started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          completed_at?: string | null
+          deadline: string
+          id?: string
+          section_id: string
+          started_at?: string
+        }
+        Update: {
+          attempt_id?: string
+          completed_at?: string | null
+          deadline?: string
+          id?: string
+          section_id?: string
+          started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_section_attempts_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "screening_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "screening_section_attempts_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "screening_sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       screening_sections: {
         Row: {
           created_at: string
@@ -4657,6 +4819,36 @@ export type Database = {
           window_start?: string | null
         }
         Relationships: []
+      }
+      screening_violations: {
+        Row: {
+          attempt_id: string
+          created_at: string
+          id: string
+          kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          created_at?: string
+          id?: string
+          kind: string
+        }
+        Update: {
+          attempt_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_violations_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "screening_attempts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       setup_progress_log: {
         Row: {
@@ -5321,6 +5513,10 @@ export type Database = {
           _ref_key?: string
           _student_id: string
         }
+        Returns: number
+      }
+      allow_screening_retake: {
+        Args: { _candidate_ids: string[] }
         Returns: number
       }
       bolna_connection_status: {

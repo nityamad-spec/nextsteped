@@ -62,6 +62,7 @@ import ProjectEnvironments from "./pages/admin/ProjectEnvironments";
 import AdminStudents from "./pages/admin/AdminStudents";
 import AdminTeachers from "./pages/admin/AdminTeachers";
 import AdminScreening from "./pages/admin/AdminScreening";
+import ScreeningPortal from "./pages/screening/ScreeningPortal";
 import AdminSetupDebug from "./pages/admin/AdminSetupDebug";
 import AdminSetupTrace from "./pages/admin/AdminSetupTrace";
 import AdminDiagnosticRuns from "./pages/admin/AdminDiagnosticRuns";
@@ -347,6 +348,7 @@ const App = () => (
             <Routes>
               <Route path="/" element={<Landing />} />
               <Route path="/auth" element={<AuthRedirect />} />
+              <Route path="/screening" element={<ScreeningPortal />} />
               <Route path="/intro/teacher" element={<TeacherIntro />} />
               <Route path="/intro/teacher/profile" element={<TeacherApplicationForm />} />
               <Route path="/intro/teacher/pending" element={<TeacherPendingApproval />} />

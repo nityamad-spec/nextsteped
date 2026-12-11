@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pencil, Trash2 } from "lucide-react";
+import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pencil, Trash2, RotateCcw } from "lucide-react";
 import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoster";
 import ScreeningAuthoring from "@/components/admin/screening/ScreeningAuthoring";
 
@@ -115,6 +115,15 @@ export default function AdminScreening() {
     },
     onSuccess: () => { setEditing(null); qc.invalidateQueries({ queryKey: ["screening-candidates", testId] }); toast({ title: "Candidate updated" }); },
     onError: (e: Error) => toast({ title: "Could not save", description: e.message, variant: "destructive" }),
+  });
+
+  const allowRetake = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const { data, error } = await supabase.rpc("allow_screening_retake", { _candidate_ids: ids });
+      if (error) throw error; return data as number;
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["screening-candidates", testId] }); toast({ title: "Retake allowed", description: "The candidate can sign in again and start fresh from Section 1." }); },
+    onError: (e: Error) => toast({ title: "Could not allow retake", description: e.message, variant: "destructive" }),
   });
 
   const removeCandidates = useMutation({
@@ -257,8 +266,9 @@ export default function AdminScreening() {
                             </span>
                           ) : c.access_code_last4 ? <span title="Issued before codes were stored; issue a new code to view it">••••••{c.access_code_last4}</span> : "—"}
                         </TableCell>
-                        <TableCell><Badge variant="outline" className="capitalize">{c.code_used_at ? "code used" : c.status.replace("_", " ")}</Badge></TableCell>
+                        <TableCell><Badge variant="outline" className="capitalize">{c.status === "voided" ? "locked" : c.status.replace("_", " ")}</Badge></TableCell>
                         <TableCell className="text-right whitespace-nowrap">
+                          {c.status === "voided" && <Button size="sm" variant="outline" className="h-8 mr-1" disabled={allowRetake.isPending} onClick={() => { if (confirm(`Allow ${c.full_name} to retake? Their locked attempt is archived and they restart from Section 1.`)) allowRetake.mutate([c.id]); }}><RotateCcw className="mr-1 h-3.5 w-3.5" />Allow retake</Button>}
                           <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${c.full_name}`} onClick={() => setEditing({ id: c.id, full_name: c.full_name, email: c.email, candidate_ref: c.candidate_ref ?? "", tags: c.tags.join("; "), status: c.status })}><Pencil className="h-4 w-4" /></Button>
                           <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" aria-label={`Delete ${c.full_name}`} onClick={() => setToDelete({ ids: [c.id], label: c.full_name })}><Trash2 className="h-4 w-4" /></Button>
                         </TableCell>

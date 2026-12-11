@@ -1,0 +1,55 @@
+import { supabase } from "@/integrations/supabase/client";
+import { starterFor } from "./starterTemplate";
+
+export const SCREENING_LANGUAGES = [
+  { id: "python", label: "Python 3" }, { id: "cpp", label: "C++" }, { id: "java", label: "Java" },
+  { id: "javascript", label: "JavaScript" }, { id: "go", label: "Go" }, { id: "rust", label: "Rust" },
+] as const;
+export type ScreeningLanguage = (typeof SCREENING_LANGUAGES)[number]["id"];
+
+export interface RunnerQuestion {
+  id: string; position: number; prompt: string; format: "mcq" | "true_false" | "short_answer" | "coding" | "voice";
+  options: { id: string; text: string }[]; starter_code: string | null; time_limit_seconds: number | null;
+  samples: { label: string; input: string; expected_output: string }[];
+}
+export interface RunnerAnswer { question_id: string; selected_option_id: string | null; answer_text: string | null; code: string | null; language: ScreeningLanguage | null; has_audio: boolean }
+export interface RunnerSnapshot {
+  status: "active" | "submitted" | "voided"; attempt_id: string; warnings: number; allowed_warnings: number; server_now?: string;
+  test: { title: string; instructions: string | null } | null;
+  sections: { title: string; kind: string; position: number; duration_minutes: number }[];
+  section: null | { id: string; title: string; kind: "aptitude" | "coding" | "voice"; position: number; duration_minutes: number; instructions: string | null;
+    started: boolean; deadline?: string; questions?: RunnerQuestion[]; answers?: RunnerAnswer[] };
+}
+
+export class RunnerError extends Error { constructor(message: string, public status: number) { super(message); } }
+
+export async function callRunner<T = RunnerSnapshot>(body: Record<string, unknown>): Promise<T> {
+  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/screening-runner`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new RunnerError(data?.error ?? "Something went wrong. Try again.", res.status);
+  return data as T;
+}
+
+/** Whole seconds left, corrected for the gap between this device's clock and the server's. */
+export function secondsLeft(deadline: string, nowMs: number, clockOffsetMs: number): number {
+  return Math.max(0, Math.floor((Date.parse(deadline) - (nowMs + clockOffsetMs)) / 1000));
+}
+
+export const formatClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** The authored starter applies to the authored language (Python); other languages use the standard template. */
+export function starterCode(question: Pick<RunnerQuestion, "starter_code">, language: ScreeningLanguage): string {
+  if (language === "python" && question.starter_code?.trim()) return question.starter_code;
+  return starterFor(language) ?? "";
+}
+
+export async function uploadRecording(token: string, questionId: string, blob: Blob) {
+  const { path, token: uploadToken } = await callRunner<{ path: string; token: string }>({ action: "audio_upload_url", token, question_id: questionId });
+  const { error } = await supabase.storage.from("screening-audio").uploadToSignedUrl(path, uploadToken, blob, { contentType: blob.type || "audio/webm" });
+  if (error) throw new RunnerError("Could not upload your recording. Try again.", 500);
+  await callRunner({ action: "audio_saved", token, question_id: questionId });
+}

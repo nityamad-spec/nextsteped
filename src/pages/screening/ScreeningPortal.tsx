@@ -1,0 +1,301 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, Clock, Loader2, Lock, Maximize, Mic, Play, Square } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import MonacoCodeEditor from "@/components/code/MonacoCodeEditor";
+import { useProctoring, fullscreenSupported, exitFullscreen, type ProctorViolation } from "@/hooks/useProctoring";
+import { displayOptions } from "@/lib/optionIds";
+import {
+  callRunner, formatClock, RunnerError, SCREENING_LANGUAGES, secondsLeft, starterCode, uploadRecording,
+  type RunnerAnswer, type RunnerQuestion, type RunnerSnapshot, type ScreeningLanguage,
+} from "@/lib/screeningRunner";
+
+const TOKEN_KEY = "screening-session";
+
+export default function ScreeningPortal() {
+  const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(TOKEN_KEY));
+  const [snap, setSnap] = useState<RunnerSnapshot | null>(null);
+  const [submittedOnly, setSubmittedOnly] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const signOut = useCallback(() => { sessionStorage.removeItem(TOKEN_KEY); setToken(null); setSnap(null); }, []);
+  const run = useCallback(async (body: Record<string, unknown>) => {
+    if (!token) return;
+    try { setSnap(await callRunner({ ...body, token })); setError(null); }
+    catch (e) { if (e instanceof RunnerError && e.status === 401) signOut(); setError((e as Error).message); }
+  }, [token, signOut]);
+
+  useEffect(() => { if (token && !snap) run({ action: "state" }); }, [token, snap, run]);
+  useEffect(() => { if (snap && snap.status !== "active") void exitFullscreen(); }, [snap]);
+
+  if (submittedOnly) return <Shell><Done /></Shell>;
+  if (!token) return <Shell><SignIn loading={loading} error={error} onSubmit={async (email, code) => {
+    setLoading(true); setError(null);
+    try {
+      const r = await callRunner<{ token?: string; status?: string }>({ action: "verify", email, code });
+      if (r.status === "submitted") setSubmittedOnly(true);
+      else if (r.token) { sessionStorage.setItem(TOKEN_KEY, r.token); setToken(r.token); }
+    } catch (e) { setError((e as Error).message); } finally { setLoading(false); }
+  }} /></Shell>;
+  if (!snap) return <Shell><div className="flex items-center justify-center gap-2 py-16 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />Loading your test…{error && <span className="text-destructive">{error}</span>}</div></Shell>;
+  if (snap.status === "submitted") return <Shell><Done /></Shell>;
+  if (snap.status === "voided") return <Shell><Locked /></Shell>;
+  return <Runner snap={snap} token={token} run={run} error={error} />;
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return <div className="min-h-screen bg-muted/30 flex items-start sm:items-center justify-center p-4"><div className="w-full max-w-lg">{children}</div></div>;
+}
+
+function SignIn({ onSubmit, loading, error }: { onSubmit: (email: string, code: string) => void; loading: boolean; error: string | null }) {
+  const [email, setEmail] = useState(""); const [code, setCode] = useState("");
+  return (
+    <Card>
+      <CardHeader><CardTitle>Screening test</CardTitle><CardDescription>Enter the email you were invited with and your access code.</CardDescription></CardHeader>
+      <CardContent>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onSubmit(email.trim(), code.trim()); }}>
+          <div className="space-y-2"><Label htmlFor="s-email">Email</Label><Input id="s-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+          <div className="space-y-2"><Label htmlFor="s-code">Access code</Label><Input id="s-code" required autoComplete="off" className="font-mono uppercase tracking-widest" value={code} onChange={(e) => setCode(e.target.value)} /></div>
+          {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+          <Button type="submit" className="w-full" disabled={loading}>{loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Continue</Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+const Done = () => (
+  <Card><CardContent className="py-10 text-center space-y-3">
+    <CheckCircle2 className="mx-auto h-10 w-10 text-primary" />
+    <h1 className="text-xl font-semibold">Test submitted</h1>
+    <p className="text-muted-foreground">Your answers have been recorded. You can close this window.</p>
+  </CardContent></Card>
+);
+const Locked = () => (
+  <Card><CardContent className="py-10 text-center space-y-3">
+    <Lock className="mx-auto h-10 w-10 text-destructive" />
+    <h1 className="text-xl font-semibold">Test locked</h1>
+    <p className="text-muted-foreground">You left the test window twice, so this attempt was locked. The test administrator can allow you to retake it.</p>
+  </CardContent></Card>
+);
+
+function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: string; run: (b: Record<string, unknown>) => Promise<void>; error: string | null }) {
+  const section = snap.section!;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [warning, setWarning] = useState<ProctorViolation | null>(null);
+  const started = section.started;
+  const report = useCallback((kind: ProctorViolation) => { void run({ action: "violation", kind }); }, [run]);
+  const { enterFullscreen, isFullscreen } = useProctoring({
+    enabled: started, paused: !!warning, targetRef: rootRef, allowedViolations: snap.allowed_warnings,
+    onWarn: (k) => { setWarning(k); report(k); }, onVoid: (k) => report(k),
+  });
+
+  // Countdown against the server clock; when time is up, the server moves on.
+  const offset = useMemo(() => (snap.server_now ? Date.parse(snap.server_now) - Date.now() : 0), [snap.server_now]);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const left = section.deadline ? secondsLeft(section.deadline, now, offset) : null;
+  const expiredRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (left === 0 && expiredRef.current !== section.id) { expiredRef.current = section.id; setTimeout(() => run({ action: "finish_section" }), 1500); }
+  }, [left, section.id, run]);
+
+  const total = snap.sections.length;
+  if (!started) {
+    return (
+      <Shell>
+        <Card>
+          <CardHeader>
+            <CardDescription>{snap.test?.title} · Section {section.position} of {total}</CardDescription>
+            <CardTitle>{section.title}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="flex items-center gap-2 text-sm"><Clock className="h-4 w-4" />{section.duration_minutes} minutes. The timer starts when you begin and cannot be paused.</p>
+            {section.instructions && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{section.instructions}</p>}
+            <Alert><AlertTriangle className="h-4 w-4" /><AlertTitle>Stay in the test</AlertTitle>
+              <AlertDescription>The test runs in full screen. Leaving it, switching tabs or windows gives a warning; the second time locks your test. You cannot return to a section after finishing it.</AlertDescription></Alert>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <Button className="w-full" onClick={async () => { if (fullscreenSupported()) await enterFullscreen(); await run({ action: "start_section" }); }}>
+              <Maximize className="mr-2 h-4 w-4" />Begin section
+            </Button>
+          </CardContent>
+        </Card>
+      </Shell>
+    );
+  }
+
+  return (
+    <div ref={rootRef} className="min-h-screen bg-background flex flex-col overflow-auto">
+      <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-background px-4 py-3">
+        <div className="min-w-0"><p className="truncate text-xs text-muted-foreground">Section {section.position} of {total}</p><h1 className="truncate font-semibold">{section.title}</h1></div>
+        <div className={`flex items-center gap-1.5 font-mono text-lg tabular-nums ${left !== null && left < 60 ? "text-destructive" : ""}`}><Clock className="h-4 w-4" />{left === null ? "--:--" : formatClock(left)}</div>
+      </header>
+      {!isFullscreen && fullscreenSupported() && (
+        <div className="bg-destructive/10 px-4 py-2 text-sm flex items-center justify-between gap-2"><span>Return to full screen to continue.</span><Button size="sm" variant="outline" onClick={() => enterFullscreen()}>Full screen</Button></div>
+      )}
+      <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 p-4">
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        {(section.questions ?? []).map((q, i) => (
+          <QuestionCard key={q.id} index={i + 1} q={q} token={token} seed={`${snap.attempt_id}:${q.id}`}
+            answer={section.answers?.find((a) => a.question_id === q.id)} />
+        ))}
+        <div className="flex justify-end pb-8">
+          <Button onClick={() => { if (confirm(section.position === total ? "Submit the test? You cannot change answers afterwards." : "Finish this section? You cannot return to it.")) run({ action: "finish_section" }); }}>
+            {section.position === total ? "Submit test" : "Finish section"}
+          </Button>
+        </div>
+      </main>
+      {warning && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-4" role="alertdialog" aria-modal="true">
+          <Card className="max-w-md"><CardHeader><CardTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-destructive" />Warning</CardTitle></CardHeader>
+            <CardContent className="space-y-4"><p>You left the test window. This is your only warning — doing it again will lock your test.</p>
+              <Button className="w-full" onClick={async () => { if (fullscreenSupported()) await enterFullscreen(); setWarning(null); }}>Return to test</Button></CardContent></Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function useSaver(token: string, questionId: string) {
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const save = useCallback((fields: Record<string, unknown>, delay = 0) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      setState("saving");
+      try { await callRunner({ action: "save_answer", token, question_id: questionId, ...fields }); setState("saved"); }
+      catch { setState("error"); }
+    }, delay);
+  }, [token, questionId]);
+  return { state, save };
+}
+
+const SaveNote = ({ state }: { state: string }) => (
+  <span className="text-xs text-muted-foreground" aria-live="polite">{state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? <span className="text-destructive">Not saved — check your connection</span> : ""}</span>
+);
+
+function QuestionCard({ q, index, token, seed, answer }: { q: RunnerQuestion; index: number; token: string; seed: string; answer?: RunnerAnswer }) {
+  const { state, save } = useSaver(token, q.id);
+  return (
+    <Card>
+      <CardHeader className="pb-3"><div className="flex items-start justify-between gap-3"><CardDescription>Question {index}</CardDescription><SaveNote state={state} /></div>
+        <p className="whitespace-pre-wrap font-medium">{q.prompt}</p></CardHeader>
+      <CardContent>
+        {(q.format === "mcq" || q.format === "true_false") && <ChoiceAnswer q={q} seed={seed} initial={answer?.selected_option_id ?? null} onChange={(id) => save({ selected_option_id: id })} />}
+        {q.format === "short_answer" && <Textarea rows={4} defaultValue={answer?.answer_text ?? ""} onChange={(e) => save({ answer_text: e.target.value }, 800)} aria-label={`Answer to question ${index}`} />}
+        {q.format === "coding" && <CodingAnswer q={q} token={token} initialCode={answer?.code ?? null} initialLang={answer?.language ?? null} save={save} />}
+        {q.format === "voice" && <VoiceAnswer q={q} token={token} hasAudio={!!answer?.has_audio} />}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ChoiceAnswer({ q, seed, initial, onChange }: { q: RunnerQuestion; seed: string; initial: string | null; onChange: (id: string) => void }) {
+  const options = useMemo(() => displayOptions(q.options, seed, q.format), [q.options, q.format, seed]);
+  const [value, setValue] = useState(initial ?? "");
+  return (
+    <RadioGroup value={value} onValueChange={(v) => { setValue(v); onChange(v); }} className="space-y-2">
+      {options.map((o) => (
+        <Label key={o.id} htmlFor={`${q.id}-${o.id}`} className="flex cursor-pointer items-center gap-3 rounded-md border p-3 font-normal hover:bg-muted/50">
+          <RadioGroupItem id={`${q.id}-${o.id}`} value={o.id} /><span className="whitespace-pre-wrap">{o.text}</span>
+        </Label>
+      ))}
+    </RadioGroup>
+  );
+}
+
+function CodingAnswer({ q, token, initialCode, initialLang, save }: { q: RunnerQuestion; token: string; initialCode: string | null; initialLang: ScreeningLanguage | null; save: (f: Record<string, unknown>, d?: number) => void }) {
+  const [language, setLanguage] = useState<ScreeningLanguage>(initialLang ?? "python");
+  const [code, setCode] = useState(initialCode ?? starterCode(q, initialLang ?? "python"));
+  const [running, setRunning] = useState(false);
+  const [results, setResults] = useState<{ label: string; verdict: string; stdout: string; stderr: string }[] | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
+  const changeLanguage = (l: ScreeningLanguage) => {
+    const untouched = code === starterCode(q, language);
+    if (!untouched && !confirm("Switching language replaces your code with the starter template. Continue?")) return;
+    const next = starterCode(q, l); setLanguage(l); setCode(next); setResults(null); save({ code: next, language: l });
+  };
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={language} onValueChange={(v) => changeLanguage(v as ScreeningLanguage)}>
+          <SelectTrigger className="w-40" aria-label="Programming language"><SelectValue /></SelectTrigger>
+          <SelectContent>{SCREENING_LANGUAGES.map((l) => <SelectItem key={l.id} value={l.id}>{l.label}</SelectItem>)}</SelectContent>
+        </Select>
+        <Button size="sm" variant="outline" disabled={running || !q.samples.length} onClick={async () => {
+          setRunning(true); setRunError(null); save({ code, language });
+          try { setResults((await callRunner<{ results: typeof results }>({ action: "run_samples", token, question_id: q.id, language, code })).results); }
+          catch (e) { setRunError((e as Error).message); } finally { setRunning(false); }
+        }}>{running ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}Test against samples</Button>
+      </div>
+      <div className="h-80 overflow-hidden rounded-md border">
+        <MonacoCodeEditor value={code} language={language} ariaLabel="Code editor" onChange={(v) => { setCode(v); save({ code: v, language }, 1200); }} />
+      </div>
+      {q.samples.length > 0 && (
+        <div className="grid gap-2 sm:grid-cols-2">{q.samples.map((s, i) => {
+          const r = results?.[i];
+          return (
+            <div key={i} className="rounded-md border p-3 text-xs space-y-1">
+              <div className="flex justify-between font-medium"><span>{s.label}</span>{r && <span className={r.verdict === "passed" ? "text-primary" : "text-destructive"}>{r.verdict === "passed" ? "Passed" : r.verdict.replace("_", " ")}</span>}</div>
+              <p className="text-muted-foreground">Input</p><pre className="whitespace-pre-wrap rounded bg-muted p-1.5">{s.input || "(none)"}</pre>
+              <p className="text-muted-foreground">Expected</p><pre className="whitespace-pre-wrap rounded bg-muted p-1.5">{s.expected_output}</pre>
+              {r && <><p className="text-muted-foreground">Your output</p><pre className="whitespace-pre-wrap rounded bg-muted p-1.5">{r.stdout || r.stderr || "(no output)"}</pre></>}
+            </div>
+          );
+        })}</div>
+      )}
+      {runError && <p className="text-sm text-destructive">{runError}</p>}
+      <p className="text-xs text-muted-foreground">Hidden test cases are checked after you submit.</p>
+    </div>
+  );
+}
+
+function VoiceAnswer({ q, token, hasAudio }: { q: RunnerQuestion; token: string; hasAudio: boolean }) {
+  const limit = q.time_limit_seconds ?? 120;
+  const [phase, setPhase] = useState<"idle" | "recording" | "uploading" | "done" | "error">(hasAudio ? "done" : "idle");
+  const [elapsed, setElapsed] = useState(0);
+  const [msg, setMsg] = useState<string | null>(null);
+  const rec = useRef<MediaRecorder | null>(null);
+  const tick = useRef<ReturnType<typeof setInterval>>();
+
+  const stop = () => { clearInterval(tick.current); if (rec.current?.state === "recording") rec.current.stop(); };
+  useEffect(() => () => stop(), []);
+  const start = async () => {
+    setMsg(null);
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { setPhase("error"); setMsg("Microphone access was blocked. Allow the microphone and try again."); return; }
+    const chunks: Blob[] = [];
+    const r = new MediaRecorder(stream);
+    r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    r.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      setPhase("uploading");
+      try { await uploadRecording(token, q.id, new Blob(chunks, { type: r.mimeType || "audio/webm" })); setPhase("done"); }
+      catch (e) { setPhase("error"); setMsg((e as Error).message); }
+    };
+    rec.current = r; r.start(); setElapsed(0); setPhase("recording");
+    const began = Date.now();
+    tick.current = setInterval(() => { const s = Math.floor((Date.now() - began) / 1000); setElapsed(s); if (s >= limit) stop(); }, 250);
+  };
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">You have up to {formatClock(limit)} to answer. Recording stops automatically. Recordings cannot be played back.</p>
+      {phase === "recording" ? (
+        <div className="flex items-center gap-3"><span className="flex items-center gap-2 font-mono text-destructive"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />{formatClock(elapsed)} / {formatClock(limit)}</span>
+          <Button size="sm" variant="destructive" onClick={stop}><Square className="mr-2 h-4 w-4" />Stop</Button></div>
+      ) : phase === "uploading" ? <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />Saving recording…</p>
+        : <Button size="sm" variant={phase === "done" ? "outline" : "default"} onClick={() => { if (phase !== "done" || confirm("Record again? This replaces your saved answer.")) start(); }}>
+            <Mic className="mr-2 h-4 w-4" />{phase === "done" ? "Record again" : "Start recording"}</Button>}
+      {phase === "done" && <p className="flex items-center gap-1.5 text-sm text-primary"><CheckCircle2 className="h-4 w-4" />Recording saved</p>}
+      {msg && <p className="text-sm text-destructive">{msg}</p>}
+    </div>
+  );
+}
