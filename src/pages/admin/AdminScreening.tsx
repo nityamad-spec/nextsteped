@@ -1,0 +1,261 @@
+import { useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useToast } from "@/hooks/use-toast";
+import { ClipboardCheck, Plus, Upload, Download, KeyRound } from "lucide-react";
+import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoster";
+
+type CodeRow = { candidate_id: string; full_name: string; email: string; candidate_ref: string | null; access_code: string | null };
+
+function downloadCsv(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export default function AdminScreening() {
+  const [params, setParams] = useSearchParams();
+  const testId = params.get("test");
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [form, setForm] = useState({ title: "", description: "", duration: "60", rankType: "percentile", rankValue: "25", start: "", end: "" });
+  const [preview, setPreview] = useState<{ rows: RosterRow[]; errors: string[] } | null>(null);
+  const [freshCodes, setFreshCodes] = useState<CodeRow[] | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const tests = useQuery({
+    queryKey: ["screening-tests"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("screening_tests").select("id,title,status,duration_minutes,ranking_criteria,window_start,window_end,created_at").order("created_at", { ascending: false });
+      if (error) throw error; return data;
+    },
+  });
+  const current = tests.data?.find((t) => t.id === testId) ?? null;
+
+  const candidates = useQuery({
+    queryKey: ["screening-candidates", testId],
+    enabled: !!testId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("screening_candidates").select("id,full_name,email,candidate_ref,tags,status,access_code_last4,code_issued_at,code_used_at").eq("test_id", testId!).order("created_at", { ascending: true });
+      if (error) throw error; return data;
+    },
+  });
+
+  const createTest = useMutation({
+    mutationFn: async () => {
+      const n = Number(form.rankValue);
+      const { data, error } = await supabase.from("screening_tests").insert({
+        title: form.title.trim(), description: form.description.trim() || null,
+        duration_minutes: Number(form.duration),
+        window_start: form.start ? new Date(form.start).toISOString() : null,
+        window_end: form.end ? new Date(form.end).toISOString() : null,
+        ranking_criteria: form.rankType === "percentile" ? { type: "percentile", top_percent: n } : { type: "top_n", count: Math.round(n) },
+      }).select("id").single();
+      if (error) throw error; return data.id as string;
+    },
+    onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["screening-tests"] }); setCreateOpen(false); setParams({ test: id }); toast({ title: "Screening test created" }); },
+    onError: (e: Error) => toast({ title: "Could not create test", description: e.message, variant: "destructive" }),
+  });
+
+  const importRows = useMutation({
+    mutationFn: async (rows: RosterRow[]) => {
+      const { data, error } = await supabase.rpc("import_screening_candidates", { _test_id: testId!, _rows: rows as never });
+      if (error) throw error; return data as (CodeRow & { created: boolean })[];
+    },
+    onSuccess: (data) => {
+      setPreview(null); qc.invalidateQueries({ queryKey: ["screening-candidates", testId] });
+      const made = data.filter((r) => r.created);
+      setFreshCodes(made);
+      toast({ title: `Imported ${data.length} candidates`, description: `${made.length} new, ${data.length - made.length} updated.` });
+    },
+    onError: (e: Error) => toast({ title: "Import failed", description: e.message, variant: "destructive" }),
+  });
+
+  const regen = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const { data, error } = await supabase.rpc("regenerate_screening_codes", { _test_id: testId!, _candidate_ids: ids });
+      if (error) throw error; return data as CodeRow[];
+    },
+    onSuccess: (data) => { setSelected(new Set()); setFreshCodes(data); qc.invalidateQueries({ queryKey: ["screening-candidates", testId] }); },
+    onError: (e: Error) => toast({ title: "Could not issue codes", description: e.message, variant: "destructive" }),
+  });
+
+  const onFile = async (f: File | undefined) => {
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) return toast({ title: "File too large", description: "Use a file under 5 MB.", variant: "destructive" });
+    setPreview(parseRosterCsv(await f.text()));
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
+  const rankLabel = (rc: any) => rc?.type === "top_n" ? `Top ${rc.count}` : `Top ${rc?.top_percent}%`;
+  const list = candidates.data ?? [];
+  const allSelected = list.length > 0 && list.every((c) => selected.has(c.id));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold flex items-center gap-2"><ClipboardCheck className="h-6 w-6" /> Screening Tests</h1>
+          <p className="text-sm text-muted-foreground">Independent tests with pre-loaded candidate lists and one-time access codes.</p>
+        </div>
+        <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4 mr-1" /> New screening test</Button>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
+        <Card>
+          <CardHeader><CardTitle className="text-base">Tests</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {tests.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+            {tests.data?.length === 0 && <p className="text-sm text-muted-foreground">No screening tests yet.</p>}
+            {tests.data?.map((t) => (
+              <button key={t.id} onClick={() => { setParams({ test: t.id }); setSelected(new Set()); setFreshCodes(null); setPreview(null); }}
+                className={`w-full rounded-md border p-3 text-left transition-colors ${t.id === testId ? "border-primary bg-accent" : "hover:bg-muted"}`}>
+                <div className="font-medium">{t.title}</div>
+                <div className="mt-1 flex gap-2 text-xs text-muted-foreground">
+                  <Badge variant="outline" className="capitalize">{t.status}</Badge>
+                  <span>{t.duration_minutes} min · {rankLabel(t.ranking_criteria)}</span>
+                </div>
+              </button>
+            ))}
+          </CardContent>
+        </Card>
+
+        {!current ? (
+          <Card><CardContent className="py-12 text-center text-muted-foreground">Select or create a screening test to manage its candidates.</CardContent></Card>
+        ) : (
+          <div className="space-y-4">
+            <Card>
+              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+                <div>
+                  <CardTitle>{current.title}</CardTitle>
+                  <CardDescription>
+                    {list.length} candidates · {current.duration_minutes} min · Qualifies {rankLabel(current.ranking_criteria)}
+                    {current.window_start && ` · Opens ${new Date(current.window_start).toLocaleString()}`}
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+                  <Button variant="outline" onClick={() => downloadCsv("screening-roster-template.csv", "name,email,candidate_id,tags\nAsha Rao,asha@example.com,APP-001,College A;CSE\n")}>
+                    <Download className="h-4 w-4 mr-1" /> Template
+                  </Button>
+                  <Button onClick={() => fileRef.current?.click()}><Upload className="h-4 w-4 mr-1" /> Upload roster CSV</Button>
+                </div>
+              </CardHeader>
+            </Card>
+
+            {freshCodes && freshCodes.length > 0 && (
+              <Alert>
+                <KeyRound className="h-4 w-4" />
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{freshCodes.length} access codes were just issued. Download them now — they can't be shown again.</span>
+                  <Button size="sm" onClick={() => downloadCsv(`${current.title.replace(/\W+/g, "-")}-access-codes.csv`, codesToCsv(freshCodes))}>
+                    <Download className="h-4 w-4 mr-1" /> Download codes
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                <CardTitle className="text-base">Candidates</CardTitle>
+                <Button size="sm" variant="outline" disabled={selected.size === 0 || regen.isPending} onClick={() => regen.mutate([...selected])}>
+                  <KeyRound className="h-4 w-4 mr-1" /> Issue new codes ({selected.size})
+                </Button>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-8"><Checkbox checked={allSelected} onCheckedChange={(v) => setSelected(v ? new Set(list.map((c) => c.id)) : new Set())} aria-label="Select all" /></TableHead>
+                      <TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Candidate ID</TableHead>
+                      <TableHead>Tags</TableHead><TableHead>Code</TableHead><TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {list.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">No candidates yet. Upload a roster CSV.</TableCell></TableRow>}
+                    {list.map((c) => (
+                      <TableRow key={c.id}>
+                        <TableCell><Checkbox checked={selected.has(c.id)} onCheckedChange={(v) => { const n = new Set(selected); v ? n.add(c.id) : n.delete(c.id); setSelected(n); }} aria-label={`Select ${c.full_name}`} /></TableCell>
+                        <TableCell className="font-medium">{c.full_name}</TableCell>
+                        <TableCell>{c.email}</TableCell>
+                        <TableCell>{c.candidate_ref ?? "—"}</TableCell>
+                        <TableCell className="space-x-1">{c.tags.map((t) => <Badge key={t} variant="secondary">{t}</Badge>)}</TableCell>
+                        <TableCell className="font-mono text-xs">{c.access_code_last4 ? `••••••${c.access_code_last4}` : "—"}</TableCell>
+                        <TableCell><Badge variant="outline" className="capitalize">{c.code_used_at ? "code used" : c.status.replace("_", " ")}</Badge></TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+      </div>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>New screening test</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div><Label htmlFor="st-title">Title</Label><Input id="st-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
+            <div><Label htmlFor="st-desc">Description</Label><Textarea id="st-desc" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label htmlFor="st-start">Opens</Label><Input id="st-start" type="datetime-local" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} /></div>
+              <div><Label htmlFor="st-end">Closes</Label><Input id="st-end" type="datetime-local" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} /></div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div><Label htmlFor="st-dur">Duration (min)</Label><Input id="st-dur" type="number" min={5} max={600} value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} /></div>
+              <div><Label>Qualify by</Label>
+                <Select value={form.rankType} onValueChange={(v) => setForm({ ...form, rankType: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="percentile">Top percent</SelectItem><SelectItem value="top_n">Top N</SelectItem></SelectContent>
+                </Select>
+              </div>
+              <div><Label htmlFor="st-rank">{form.rankType === "percentile" ? "Percent" : "Count"}</Label><Input id="st-rank" type="number" min={1} max={form.rankType === "percentile" ? 100 : undefined} value={form.rankValue} onChange={(e) => setForm({ ...form, rankValue: e.target.value })} /></div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button disabled={!form.title.trim() || createTest.isPending} onClick={() => createTest.mutate()}>Create</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Review roster</DialogTitle></DialogHeader>
+          {preview && (
+            <div className="space-y-3 text-sm">
+              <p>{preview.rows.length} valid candidates ready to import. Existing emails will be updated and keep their current code.</p>
+              {preview.errors.length > 0 && (
+                <Alert variant="destructive"><AlertDescription>
+                  <p className="font-medium">{preview.errors.length} rows will be skipped:</p>
+                  <ul className="mt-1 max-h-40 list-disc overflow-y-auto pl-5">{preview.errors.slice(0, 50).map((e) => <li key={e}>{e}</li>)}</ul>
+                </AlertDescription></Alert>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPreview(null)}>Cancel</Button>
+            <Button disabled={!preview?.rows.length || importRows.isPending} onClick={() => preview && importRows.mutate(preview.rows)}>
+              {importRows.isPending ? "Importing…" : `Import ${preview?.rows.length ?? 0}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

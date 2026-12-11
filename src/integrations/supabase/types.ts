@@ -4396,6 +4396,109 @@ export type Database = {
           },
         ]
       }
+      screening_candidates: {
+        Row: {
+          access_code_hash: string | null
+          access_code_last4: string | null
+          candidate_ref: string | null
+          code_issued_at: string | null
+          code_used_at: string | null
+          created_at: string
+          email: string
+          full_name: string
+          id: string
+          status: string
+          tags: string[]
+          test_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_code_hash?: string | null
+          access_code_last4?: string | null
+          candidate_ref?: string | null
+          code_issued_at?: string | null
+          code_used_at?: string | null
+          created_at?: string
+          email: string
+          full_name: string
+          id?: string
+          status?: string
+          tags?: string[]
+          test_id: string
+          updated_at?: string
+        }
+        Update: {
+          access_code_hash?: string | null
+          access_code_last4?: string | null
+          candidate_ref?: string | null
+          code_issued_at?: string | null
+          code_used_at?: string | null
+          created_at?: string
+          email?: string
+          full_name?: string
+          id?: string
+          status?: string
+          tags?: string[]
+          test_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_candidates_test_id_fkey"
+            columns: ["test_id"]
+            isOneToOne: false
+            referencedRelation: "screening_tests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      screening_tests: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          duration_minutes: number
+          id: string
+          instructions: string | null
+          ranking_criteria: NonNullable<Json>
+          status: string
+          title: string
+          updated_at: string
+          window_end: string | null
+          window_start: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          duration_minutes?: number
+          id?: string
+          instructions?: string | null
+          ranking_criteria?: NonNullable<Json>
+          status?: string
+          title: string
+          updated_at?: string
+          window_end?: string | null
+          window_start?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          duration_minutes?: number
+          id?: string
+          instructions?: string | null
+          ranking_criteria?: NonNullable<Json>
+          status?: string
+          title?: string
+          updated_at?: string
+          window_end?: string | null
+          window_start?: string | null
+        }
+        Relationships: []
+      }
       setup_progress_log: {
         Row: {
           action: string
@@ -5140,6 +5243,17 @@ export type Database = {
           page_start: number
         }[]
       }
+      import_screening_candidates: {
+        Args: { _rows: Json; _test_id: string }
+        Returns: {
+          access_code: string
+          candidate_id: string
+          candidate_ref: string
+          created: boolean
+          email: string
+          full_name: string
+        }[]
+      }
       is_active_enrollment: {
         Args: { _course_id: string; _student_id: string }
         Returns: boolean
@@ -5295,6 +5409,16 @@ export type Database = {
         }
         Returns: Json
       }
+      regenerate_screening_codes: {
+        Args: { _candidate_ids: string[]; _test_id: string }
+        Returns: {
+          access_code: string
+          candidate_id: string
+          candidate_ref: string
+          email: string
+          full_name: string
+        }[]
+      }
       route_path_diagnostic: {
         Args: { _attempt_id: string; _responses: Json }
         Returns: Json
@@ -5344,6 +5468,11 @@ export type Database = {
             }
             Returns: undefined
           }
+      screening_hash_code: {
+        Args: { _code: string; _test_id: string }
+        Returns: string
+      }
+      screening_new_code: { Args: Record<PropertyKey, never>; Returns: string }
       set_learning_path_diagnostic_access: {
         Args: {
           _diagnostic_id: string

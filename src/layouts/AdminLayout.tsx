@@ -1,5 +1,5 @@
 import { Outlet } from "react-router-dom";
-import { Shield, LayoutDashboard, BookOpen, GraduationCap, Users, Bug, GitBranch, Activity, Server } from "lucide-react";
+import { Shield, LayoutDashboard, BookOpen, GraduationCap, Users, Bug, GitBranch, Activity, Server, ClipboardCheck } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -21,6 +21,7 @@ const navItems = [
   { title: "Project Environments", url: "/admin/project-environments", icon: Server },
   { title: "Students", url: "/admin/students", icon: GraduationCap },
   { title: "Teachers", url: "/admin/teachers", icon: Users },
+  { title: "Screening Tests", url: "/admin/screening", icon: ClipboardCheck },
   { title: "Setup Debug", url: "/admin/setup-debug", icon: Bug },
   { title: "Setup Trace", url: "/admin/setup-trace", icon: GitBranch },
   { title: "Diagnostic Runs", url: "/admin/diagnostic-runs", icon: Activity },

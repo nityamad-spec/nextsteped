@@ -61,6 +61,7 @@ import AdminCourses from "./pages/admin/AdminCourses";
 import ProjectEnvironments from "./pages/admin/ProjectEnvironments";
 import AdminStudents from "./pages/admin/AdminStudents";
 import AdminTeachers from "./pages/admin/AdminTeachers";
+import AdminScreening from "./pages/admin/AdminScreening";
 import AdminSetupDebug from "./pages/admin/AdminSetupDebug";
 import AdminSetupTrace from "./pages/admin/AdminSetupTrace";
 import AdminDiagnosticRuns from "./pages/admin/AdminDiagnosticRuns";
@@ -407,6 +408,7 @@ const App = () => (
                 <Route path="project-environments" element={<ProjectEnvironments />} />
                 <Route path="students" element={<AdminStudents />} />
                 <Route path="teachers" element={<AdminTeachers />} />
+                <Route path="screening" element={<AdminScreening />} />
                 <Route path="setup-debug" element={<AdminSetupDebug />} />
                 <Route path="setup-trace" element={<AdminSetupTrace />} />
                 <Route path="diagnostic-runs" element={<AdminDiagnosticRuns />} />
