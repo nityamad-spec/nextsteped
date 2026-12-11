@@ -1,5 +1,8 @@
 # Roadmap
 
+- [ ] Screening parallel question sets: test-wide sets, optional cloning, strict equal per-section counts, random attempt assignment, set-scoped grading and results/export.
+- [ ] Verify set management, publishing parity, random assignment and set-isolated scoring with focused tests and isolated end-to-end fixtures; leave existing screening submissions unchanged.
+
 - [x] Add live invitation percentages and two-stage recording/candidate deletion progress bars; nine focused tests and signed-in narrow-screen simulated workflows pass with no runtime errors, emails, or live deletions.
 
 - [x] Delete all screening candidate recordings from private storage before deleting selected candidates and their cascaded submissions; shared single/bulk flow, 11 focused tests, real signed-in storage-then-record deletion and readback passed with isolated temporary data only.
