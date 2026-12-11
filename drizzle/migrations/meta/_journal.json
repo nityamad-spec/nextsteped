@@ -547,6 +547,13 @@
       "when": 1797009317202,
       "tag": "0077_screening_admission_compatibility",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797009792703,
+      "tag": "0078_verify_screening_ranking",
+      "breakpoints": true
     }
   ]
 }

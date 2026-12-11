@@ -1,7 +1,8 @@
 # Roadmap
 
-- [ ] Screening Phase 4: admin-triggered resumable objective/Judge0/voice evaluation, shared behavioral rubric, SQL ranking, audited score overrides, results/export, and repeat-safe batch course/pathway admission.
-- [ ] Verify Phase 4 scoring, ranking/ties, permissions and admission with isolated fixtures, plus signed-in results review on desktop/mobile.
+- [x] Screening Phase 4: admin-triggered resumable objective/Judge0/voice evaluation, shared behavioral rubric, SQL ranking, audited score overrides, results/export, and repeat-safe batch course/pathway admission.
+- [x] Phase 4: 46 focused tests and rollback-only ranking/cutoff/permission regressions pass; live isolated candidate submissions, sample/private Judge0 grading, synthetic voice upload/transcription/scoring/playback, overrides, tied ranks, pathway admission UI, course roster handoff, repeat safety and CSV readback pass. Desktop/mobile have no page overflow; preview build clean. Created fixtures and synthetic audio removed.
+- [ ] Phase 4 peak-concurrency grading and live Bolna Create/Sync — not exercised; requires load/provider allowance and a disposable agent. Existing-student direct course enrollment remains unverified; new-candidate roster handoff passed.
 
 - [x] Screening Phase 3: /screening portal with email + code sign-in, full-screen two-warning lock, strict server-timed sections, choice of six coding languages with sample tests, voice recording to private storage without playback, and admin Allow retake for a fresh restart.
 - [ ] Verify sample-test runs and a voice upload in a real candidate session — not exercised to avoid using code-runner quota and microphone access.
