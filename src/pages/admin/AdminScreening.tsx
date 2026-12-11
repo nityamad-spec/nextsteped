@@ -157,7 +157,7 @@ export default function AdminScreening() {
         <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4 mr-1" /> New screening test</Button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
         <Card>
           <CardHeader><CardTitle className="text-base">Tests</CardTitle></CardHeader>
           <CardContent className="space-y-2">
@@ -179,7 +179,7 @@ export default function AdminScreening() {
         {!current ? (
           <Card><CardContent className="py-12 text-center text-muted-foreground">Select or create a screening test to manage its candidates.</CardContent></Card>
         ) : (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <Card>
               <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
                 <div>
@@ -199,7 +199,7 @@ export default function AdminScreening() {
               </CardHeader>
             </Card>
 
-            <Tabs defaultValue="authoring" className="space-y-4">
+            <Tabs defaultValue="authoring" className="min-w-0 space-y-4">
               <TabsList className="grid w-full grid-cols-3 sm:w-auto">
                 <TabsTrigger value="authoring">Authoring</TabsTrigger>
                 <TabsTrigger value="candidates">Candidates ({list.length})</TabsTrigger>

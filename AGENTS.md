@@ -50,5 +50,5 @@
 - See student/AGENTS.md.
 - Diagnostic question sets (0055): set_id on questions/voice/attempts; start picks a random set once; saves without `sets` become Set 1.
 - Bolna: gated sync; one agent picks one behavioral set per interview.
-- Screening (0070–0074): independent admin-only tests; code RPCs, masked codes, draft-only section/question authoring and validated publishing.
-- Screening runner (0075): candidates use screening-runner with hashed tokens; server owns deadlines/locks; retake archives.
+- Screening: isolated admin drafts, hashed sessions, server timers/locks, archived retakes, resumable grading and shared voice rubric.
+- SQL ranks completed screenings; overrides and repeat-safe admission audit originals and preserve gates; no accounts or emails.
