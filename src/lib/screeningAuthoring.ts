@@ -60,7 +60,7 @@ export const QUESTION_FORMAT_LABELS: Record<ScreeningQuestionFormat, string> = {
 export const DEFAULT_VOICE_RUBRIC = "Assess Delivery (20%), Language (20%), Structure (25%), and Substance (35%) using the standard 1–4 rubric.";
 
 export function blankQuestion(kind: ScreeningSectionKind): ScreeningQuestionDraft {
-  const format = kind === "aptitude" ? "mcq" : kind;
+  const format: ScreeningQuestionFormat = kind === "aptitude" ? "mcq" : kind;
   return {
     prompt: "",
     format,
