@@ -13,8 +13,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy } from "lucide-react";
+import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pencil, Trash2 } from "lucide-react";
 import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoster";
 
 type CodeRow = { candidate_id: string; full_name: string; email: string; candidate_ref: string | null; access_code: string | null };
@@ -37,6 +38,8 @@ export default function AdminScreening() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<{ id: string; full_name: string; email: string; candidate_ref: string; tags: string; status: string } | null>(null);
+  const [toDelete, setToDelete] = useState<{ ids: string[]; label: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const tests = useQuery({
@@ -94,6 +97,31 @@ export default function AdminScreening() {
     },
     onSuccess: (data) => { setSelected(new Set()); setFreshCodes(data); qc.invalidateQueries({ queryKey: ["screening-candidates", testId] }); },
     onError: (e: Error) => toast({ title: "Could not issue codes", description: e.message, variant: "destructive" }),
+  });
+
+  const saveEdit = useMutation({
+    mutationFn: async () => {
+      const e = editing!;
+      const email = e.email.trim();
+      if (!e.full_name.trim()) throw new Error("Name is required.");
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Enter a valid email.");
+      const { error } = await supabase.from("screening_candidates").update({
+        full_name: e.full_name.trim(), email, candidate_ref: e.candidate_ref.trim() || null,
+        tags: e.tags.split(/[;,]/).map((t) => t.trim()).filter(Boolean), status: e.status,
+      }).eq("id", e.id);
+      if (error) throw new Error(error.code === "23505" ? "Another candidate in this test already has that email or candidate ID." : error.message);
+    },
+    onSuccess: () => { setEditing(null); qc.invalidateQueries({ queryKey: ["screening-candidates", testId] }); toast({ title: "Candidate updated" }); },
+    onError: (e: Error) => toast({ title: "Could not save", description: e.message, variant: "destructive" }),
+  });
+
+  const removeCandidates = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const { error } = await supabase.from("screening_candidates").delete().in("id", ids);
+      if (error) throw error; return ids.length;
+    },
+    onSuccess: (n) => { setToDelete(null); setSelected(new Set()); qc.invalidateQueries({ queryKey: ["screening-candidates", testId] }); toast({ title: `Removed ${n} candidate${n === 1 ? "" : "s"}` }); },
+    onError: (e: Error) => toast({ title: "Could not delete", description: e.message, variant: "destructive" }),
   });
 
   const onFile = async (f: File | undefined) => {
@@ -174,12 +202,15 @@ export default function AdminScreening() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0">
                 <CardTitle className="text-base">Candidates</CardTitle>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                 <Button size="sm" variant="outline" onClick={() => { setShowAll(!showAll); setRevealed(new Set()); }}>
                   {showAll ? <EyeOff className="h-4 w-4 mr-1" /> : <Eye className="h-4 w-4 mr-1" />} {showAll ? "Hide all" : "Show all"}
                 </Button>
                 <Button size="sm" variant="outline" disabled={selected.size === 0 || regen.isPending} onClick={() => regen.mutate([...selected])}>
                   <KeyRound className="h-4 w-4 mr-1" /> Issue new codes ({selected.size})
+                </Button>
+                <Button size="sm" variant="outline" className="text-destructive" disabled={selected.size === 0} onClick={() => setToDelete({ ids: [...selected], label: `${selected.size} selected candidate${selected.size === 1 ? "" : "s"}` })}>
+                  <Trash2 className="h-4 w-4 mr-1" /> Delete selected ({selected.size})
                 </Button>
                 </div>
               </CardHeader>
@@ -189,11 +220,11 @@ export default function AdminScreening() {
                     <TableRow>
                       <TableHead className="w-8"><Checkbox checked={allSelected} onCheckedChange={(v) => setSelected(v ? new Set(list.map((c) => c.id)) : new Set())} aria-label="Select all" /></TableHead>
                       <TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Candidate ID</TableHead>
-                      <TableHead>Tags</TableHead><TableHead>Code</TableHead><TableHead>Status</TableHead>
+                      <TableHead>Tags</TableHead><TableHead>Code</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {list.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">No candidates yet. Upload a roster CSV.</TableCell></TableRow>}
+                    {list.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">No candidates yet. Upload a roster CSV.</TableCell></TableRow>}
                     {list.map((c) => (
                       <TableRow key={c.id}>
                         <TableCell><Checkbox checked={selected.has(c.id)} onCheckedChange={(v) => { const n = new Set(selected); v ? n.add(c.id) : n.delete(c.id); setSelected(n); }} aria-label={`Select ${c.full_name}`} /></TableCell>
@@ -215,6 +246,10 @@ export default function AdminScreening() {
                           ) : c.access_code_last4 ? <span title="Issued before codes were stored; issue a new code to view it">••••••{c.access_code_last4}</span> : "—"}
                         </TableCell>
                         <TableCell><Badge variant="outline" className="capitalize">{c.code_used_at ? "code used" : c.status.replace("_", " ")}</Badge></TableCell>
+                        <TableCell className="text-right whitespace-nowrap">
+                          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${c.full_name}`} onClick={() => setEditing({ id: c.id, full_name: c.full_name, email: c.email, candidate_ref: c.candidate_ref ?? "", tags: c.tags.join("; "), status: c.status })}><Pencil className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" aria-label={`Delete ${c.full_name}`} onClick={() => setToDelete({ ids: [c.id], label: c.full_name })}><Trash2 className="h-4 w-4" /></Button>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -275,6 +310,43 @@ export default function AdminScreening() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit candidate</DialogTitle></DialogHeader>
+          {editing && (
+            <div className="space-y-3">
+              <div><Label htmlFor="ec-name">Full name</Label><Input id="ec-name" value={editing.full_name} onChange={(e) => setEditing({ ...editing, full_name: e.target.value })} /></div>
+              <div><Label htmlFor="ec-email">Email</Label><Input id="ec-email" type="email" value={editing.email} onChange={(e) => setEditing({ ...editing, email: e.target.value })} /></div>
+              <div><Label htmlFor="ec-ref">Candidate ID</Label><Input id="ec-ref" value={editing.candidate_ref} onChange={(e) => setEditing({ ...editing, candidate_ref: e.target.value })} /></div>
+              <div><Label htmlFor="ec-tags">Tags (separate with ;)</Label><Input id="ec-tags" value={editing.tags} onChange={(e) => setEditing({ ...editing, tags: e.target.value })} /></div>
+              <div><Label>Status</Label>
+                <Select value={editing.status} onValueChange={(v) => setEditing({ ...editing, status: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{["invited", "verified", "in_progress", "submitted", "voided", "withdrawn"].map((v) => <SelectItem key={v} value={v} className="capitalize">{v.replace("_", " ")}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <p className="text-xs text-muted-foreground">Access codes can't be edited here. Use "Issue new codes" to replace a code.</p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button disabled={saveEdit.isPending} onClick={() => saveEdit.mutate()}>{saveEdit.isPending ? "Saving…" : "Save"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete candidates?</AlertDialogTitle>
+            <AlertDialogDescription>This removes {toDelete?.label} from this test and their access code stops working. This can't be undone.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={removeCandidates.isPending} onClick={(e) => { e.preventDefault(); toDelete && removeCandidates.mutate(toDelete.ids); }}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
