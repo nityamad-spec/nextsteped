@@ -202,17 +202,17 @@ export default function AdminScreening() {
         <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4 mr-1" /> New screening test</Button>
       </div>
 
-      <div className="grid min-w-0 gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <Card>
           <CardHeader><CardTitle className="text-base">Tests</CardTitle></CardHeader>
           <CardContent className="space-y-2">
             {tests.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
             {tests.data?.length === 0 && <p className="text-sm text-muted-foreground">No screening tests yet.</p>}
             {tests.data?.map((t) => (
-              <button key={t.id} onClick={() => { setParams({ test: t.id }); setSelected(new Set()); setFreshCodes(null); setPreview(null); }}
+              <button key={t.id} title={t.title} onClick={() => { setParams({ test: t.id }); setSelected(new Set()); setFreshCodes(null); setPreview(null); }}
                 className={`w-full rounded-md border p-3 text-left transition-colors ${t.id === testId ? "border-primary bg-accent" : "hover:bg-muted"}`}>
-                <div className="font-medium">{t.title}</div>
-                <div className="mt-1 flex gap-2 text-xs text-muted-foreground">
+                <div className="font-medium truncate">{t.title}</div>
+                <div className="mt-1 flex flex-wrap gap-1 text-[11px] text-muted-foreground">
                   <Badge variant="outline" className="capitalize">{t.status}</Badge>
                   <span>{t.duration_minutes} min · {rankLabel(t.ranking_criteria)}</span>
                 </div>
