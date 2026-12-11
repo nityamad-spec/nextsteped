@@ -19,6 +19,7 @@ import { useToast } from "@/hooks/use-toast";
 import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pencil, Trash2, RotateCcw } from "lucide-react";
 import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoster";
 import ScreeningAuthoring from "@/components/admin/screening/ScreeningAuthoring";
+import ScreeningResults from "@/components/admin/screening/ScreeningResults";
 
 type CodeRow = { candidate_id: string; full_name: string; email: string; candidate_ref: string | null; access_code: string | null };
 
@@ -199,12 +200,16 @@ export default function AdminScreening() {
             </Card>
 
             <Tabs defaultValue="authoring" className="space-y-4">
-              <TabsList className="grid w-full grid-cols-2 sm:w-auto">
+              <TabsList className="grid w-full grid-cols-3 sm:w-auto">
                 <TabsTrigger value="authoring">Authoring</TabsTrigger>
                 <TabsTrigger value="candidates">Candidates ({list.length})</TabsTrigger>
+                <TabsTrigger value="results">Results</TabsTrigger>
               </TabsList>
               <TabsContent value="authoring">
                 <ScreeningAuthoring test={current} onTestChanged={() => qc.invalidateQueries({ queryKey: ["screening-tests"] })} />
+              </TabsContent>
+              <TabsContent value="results">
+                <ScreeningResults key={current.id} testId={current.id} />
               </TabsContent>
               <TabsContent value="candidates" className="space-y-4">
 

@@ -2,6 +2,7 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
 import { buildBolnaSystemPrompt } from '../_shared/bolna-question-sets.ts';
+import { bolnaAgentPayload } from '../_shared/bolna-agent.ts';
 
 const BASE = 'https://api.bolna.ai';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -21,23 +22,7 @@ const Body = z.object({
 type Input = z.infer<typeof Body>;
 
 function payload(d: Input) {
-  return {
-    agent_config: {
-      agent_name: d.agentName, agent_welcome_message: d.welcomeMessage, agent_type: 'other',
-      tasks: [{
-        task_type: 'conversation',
-        task_config: { hangup_after_silence: 15, call_terminate: 1800, incremental_delay: 400, number_of_words_for_interruption: 2, check_if_user_online: true },
-        tools_config: {
-          input: { provider: 'twilio', format: 'wav' }, output: { provider: 'twilio', format: 'wav' },
-          llm_agent: { agent_type: 'simple_llm_agent', agent_flow_type: 'streaming', llm_config: { provider: 'openai', family: 'openai', model: 'gpt-4o-mini', max_tokens: 150, temperature: 0.2 } },
-          synthesizer: { provider: 'elevenlabs', provider_config: { voice: 'George', voice_id: 'JBFqnCBsd6RMkjVDRZzb', model: 'eleven_turbo_v2_5' }, stream: true, buffer_size: 200, audio_format: 'wav' },
-          transcriber: { provider: 'deepgram', model: 'nova-3', language: 'en', stream: true, sampling_rate: 16000, encoding: 'linear16', endpointing: 250 },
-        },
-        toolchain: { execution: 'parallel', pipelines: [['transcriber', 'llm', 'synthesizer']] },
-      }],
-    },
-    agent_prompts: { task_1: { system_prompt: buildBolnaSystemPrompt(d) } },
-  };
+  return bolnaAgentPayload(d);
 }
 
 Deno.serve(async (req) => {

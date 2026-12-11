@@ -24,6 +24,12 @@ const validMcq = () => ({
 });
 
 describe("screening authoring validation", () => {
+  it("limits each voice section to a single recording", () => {
+    const question = { ...blankQuestion("voice"), id: "q1", prompt: "Describe a challenge." };
+    const section: ScreeningAuthoringSection = { ...validSection(), id: "s1", kind: "voice", questions: [question] };
+    expect(screeningPublishIssues([section])).toEqual([]);
+    expect(screeningPublishIssues([{ ...section, questions: [question, { ...question, id: "q2" }] }])).toContain("Core must have exactly one voice recording.");
+  });
   it("requires strict whole-minute section timers", () => {
     expect(validateSectionDraft({ ...validSection(), duration_minutes: 0 })).toContain("Section duration must be a whole number from 1 to 600 minutes.");
     expect(validateSectionDraft({ ...validSection(), duration_minutes: 30 })).toEqual([]);

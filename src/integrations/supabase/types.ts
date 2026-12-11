@@ -4396,6 +4396,64 @@ export type Database = {
           },
         ]
       }
+      screening_admissions: {
+        Row: {
+          admin_id: string
+          attempt_id: string
+          candidate_id: string
+          created_at: string
+          id: string
+          outcome: string
+          override_reason: string | null
+          score_snapshot: NonNullable<Json>
+          section: string | null
+          target_id: string
+          target_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          attempt_id: string
+          candidate_id: string
+          created_at?: string
+          id?: string
+          outcome: string
+          override_reason?: string | null
+          score_snapshot: NonNullable<Json>
+          section?: string | null
+          target_id: string
+          target_type: string
+        }
+        Update: {
+          admin_id?: string
+          attempt_id?: string
+          candidate_id?: string
+          created_at?: string
+          id?: string
+          outcome?: string
+          override_reason?: string | null
+          score_snapshot?: NonNullable<Json>
+          section?: string | null
+          target_id?: string
+          target_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_admissions_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "screening_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "screening_admissions_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: false
+            referencedRelation: "screening_candidates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       screening_answers: {
         Row: {
           answer_text: string | null
@@ -4620,6 +4678,70 @@ export type Database = {
           },
         ]
       }
+      screening_evaluations: {
+        Row: {
+          attempt_id: string
+          claim_id: string | null
+          claimed_at: string | null
+          error_message: string | null
+          evidence: NonNullable<Json>
+          feedback: string | null
+          id: string
+          question_id: string
+          score: number | null
+          status: string
+          transcript: string | null
+          updated_at: string
+          version: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          claim_id?: string | null
+          claimed_at?: string | null
+          error_message?: string | null
+          evidence?: NonNullable<Json>
+          feedback?: string | null
+          id?: string
+          question_id: string
+          score?: number | null
+          status?: string
+          transcript?: string | null
+          updated_at?: string
+          version?: string
+        }
+        Update: {
+          attempt_id?: string
+          claim_id?: string | null
+          claimed_at?: string | null
+          error_message?: string | null
+          evidence?: NonNullable<Json>
+          feedback?: string | null
+          id?: string
+          question_id?: string
+          score?: number | null
+          status?: string
+          transcript?: string | null
+          updated_at?: string
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_evaluations_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "screening_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "screening_evaluations_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "screening_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       screening_questions: {
         Row: {
           correct_answer: string | null
@@ -4680,6 +4802,48 @@ export type Database = {
           },
         ]
       }
+      screening_score_overrides: {
+        Row: {
+          admin_id: string
+          created_at: string
+          evaluation_id: string
+          id: string
+          previous_score: number
+          reason: string
+          rubric: Json | null
+          score: number
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          created_at?: string
+          evaluation_id: string
+          id?: string
+          previous_score: number
+          reason: string
+          rubric?: Json | null
+          score: number
+        }
+        Update: {
+          admin_id?: string
+          created_at?: string
+          evaluation_id?: string
+          id?: string
+          previous_score?: number
+          reason?: string
+          rubric?: Json | null
+          score?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_score_overrides_evaluation_id_fkey"
+            columns: ["evaluation_id"]
+            isOneToOne: false
+            referencedRelation: "screening_evaluations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       screening_section_attempts: {
         Row: {
           attempt_id: string
@@ -4725,6 +4889,7 @@ export type Database = {
       }
       screening_sections: {
         Row: {
+          bolna_config: NonNullable<Json>
           created_at: string
           duration_minutes: number
           id: string
@@ -4739,6 +4904,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bolna_config?: NonNullable<Json>
           created_at?: string
           duration_minutes: number
           id?: string
@@ -4752,6 +4918,7 @@ export type Database = {
           weight_percent: number
         }
         Update: {
+          bolna_config?: NonNullable<Json>
           created_at?: string
           duration_minutes?: number
           id?: string
@@ -5515,6 +5682,20 @@ export type Database = {
         }
         Returns: number
       }
+      admit_screening_candidates: {
+        Args: {
+          _candidate_ids: string[]
+          _override_reason?: string
+          _section?: string
+          _target_id: string
+          _target_type: string
+          _test_id: string
+        }
+        Returns: {
+          candidate_id: string
+          outcome: string
+        }[]
+      }
       allow_screening_retake: {
         Args: { _candidate_ids: string[] }
         Returns: number
@@ -5539,6 +5720,30 @@ export type Database = {
       can_student_start_round: {
         Args: { _diagnostic_id: string; _path_id: string; _student_id: string }
         Returns: boolean
+      }
+      claim_screening_evaluation: {
+        Args: { _attempt_id: string; _question_id: string; _retry?: boolean }
+        Returns: {
+          attempt_id: string
+          claim_id: string | null
+          claimed_at: string | null
+          error_message: string | null
+          evidence: NonNullable<Json>
+          feedback: string | null
+          id: string
+          question_id: string
+          score: number | null
+          status: string
+          transcript: string | null
+          updated_at: string
+          version: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "screening_evaluations"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       clear_academic_assessment_voids: {
         Args: { _course_id: string; _ids?: string[]; _student_ids?: string[] }
@@ -5730,6 +5935,15 @@ export type Database = {
         Args: { _answer: string; _format: string; _options: Json }
         Returns: string
       }
+      override_screening_score: {
+        Args: {
+          _evaluation_id: string
+          _reason: string
+          _rubric?: Json
+          _score: number
+        }
+        Returns: undefined
+      }
       path_academic_profile_required: {
         Args: { _path_id: string }
         Returns: boolean
@@ -5829,6 +6043,26 @@ export type Database = {
         Returns: string
       }
       screening_new_code: { Args: Record<PropertyKey, never>; Returns: string }
+      screening_results: {
+        Args: { _test_id: string }
+        Returns: {
+          attempt_id: string
+          attempt_number: number
+          candidate_id: string
+          candidate_ref: string
+          composite_score: number
+          email: string
+          evaluation_status: string
+          full_name: string
+          percentile: number
+          qualified: boolean
+          rank: number
+          section_scores: Json
+          sectional_pass: boolean
+          submitted_at: string
+          warning_count: number
+        }[]
+      }
       set_learning_path_diagnostic_access: {
         Args: {
           _diagnostic_id: string

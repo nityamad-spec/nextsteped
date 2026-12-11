@@ -142,6 +142,7 @@ export function screeningPublishIssues(sections: ScreeningAuthoringSection[]): s
   if (totalMinutes < 5 || totalMinutes > 600) issues.push("Combined section time must be between 5 and 600 minutes.");
   if (Math.abs(totalWeight - 100) > 0.001) issues.push(`Section weights total ${totalWeight}%; they must total exactly 100%.`);
   sections.forEach((section) => {
+    if (section.kind === "voice" && section.questions.length !== 1) issues.push(`${section.title} must have exactly one voice recording.`);
     if (section.questions.length === 0) issues.push(`${section.title} needs at least one question.`);
     section.questions.filter((question) => question.format === "coding").forEach((question, index) => {
       if (question.coding_tests.length === 0) issues.push(`${section.title}: coding question ${index + 1} needs a test case.`);

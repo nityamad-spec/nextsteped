@@ -1,5 +1,8 @@
 # Roadmap
 
+- [ ] Screening Phase 4: admin-triggered resumable objective/Judge0/voice evaluation, shared behavioral rubric, SQL ranking, audited score overrides, results/export, and repeat-safe batch course/pathway admission.
+- [ ] Verify Phase 4 scoring, ranking/ties, permissions and admission with isolated fixtures, plus signed-in results review on desktop/mobile.
+
 - [x] Screening Phase 3: /screening portal with email + code sign-in, full-screen two-warning lock, strict server-timed sections, choice of six coding languages with sample tests, voice recording to private storage without playback, and admin Allow retake for a fresh restart.
 - [ ] Verify sample-test runs and a voice upload in a real candidate session — not exercised to avoid using code-runner quota and microphone access.
 

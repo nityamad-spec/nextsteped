@@ -533,6 +533,13 @@
       "when": 1797006432757,
       "tag": "0075_screening_candidate_runner",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797008963362,
+      "tag": "0076_screening_evaluation_and_handoff",
+      "breakpoints": true
     }
   ]
 }
