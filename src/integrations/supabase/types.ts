@@ -4398,6 +4398,7 @@ export type Database = {
       }
       screening_candidates: {
         Row: {
+          access_code: string | null
           access_code_hash: string | null
           access_code_last4: string | null
           candidate_ref: string | null
@@ -4414,6 +4415,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          access_code?: string | null
           access_code_hash?: string | null
           access_code_last4?: string | null
           candidate_ref?: string | null
@@ -4429,6 +4431,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          access_code?: string | null
           access_code_hash?: string | null
           access_code_last4?: string | null
           candidate_ref?: string | null

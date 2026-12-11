@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
-import { ClipboardCheck, Plus, Upload, Download, KeyRound } from "lucide-react";
+import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy } from "lucide-react";
 import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoster";
 
 type CodeRow = { candidate_id: string; full_name: string; email: string; candidate_ref: string | null; access_code: string | null };
@@ -35,6 +35,8 @@ export default function AdminScreening() {
   const [preview, setPreview] = useState<{ rows: RosterRow[]; errors: string[] } | null>(null);
   const [freshCodes, setFreshCodes] = useState<CodeRow[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [showAll, setShowAll] = useState(false);
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const fileRef = useRef<HTMLInputElement>(null);
 
   const tests = useQuery({
@@ -50,7 +52,7 @@ export default function AdminScreening() {
     queryKey: ["screening-candidates", testId],
     enabled: !!testId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("screening_candidates").select("id,full_name,email,candidate_ref,tags,status,access_code_last4,code_issued_at,code_used_at").eq("test_id", testId!).order("created_at", { ascending: true });
+      const { data, error } = await supabase.from("screening_candidates").select("id,full_name,email,candidate_ref,tags,status,access_code,access_code_last4,code_issued_at,code_used_at").eq("test_id", testId!).order("created_at", { ascending: true });
       if (error) throw error; return data;
     },
   });
@@ -172,9 +174,14 @@ export default function AdminScreening() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0">
                 <CardTitle className="text-base">Candidates</CardTitle>
+                <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => { setShowAll(!showAll); setRevealed(new Set()); }}>
+                  {showAll ? <EyeOff className="h-4 w-4 mr-1" /> : <Eye className="h-4 w-4 mr-1" />} {showAll ? "Hide all" : "Show all"}
+                </Button>
                 <Button size="sm" variant="outline" disabled={selected.size === 0 || regen.isPending} onClick={() => regen.mutate([...selected])}>
                   <KeyRound className="h-4 w-4 mr-1" /> Issue new codes ({selected.size})
                 </Button>
+                </div>
               </CardHeader>
               <CardContent className="overflow-x-auto">
                 <Table>
@@ -194,7 +201,19 @@ export default function AdminScreening() {
                         <TableCell>{c.email}</TableCell>
                         <TableCell>{c.candidate_ref ?? "—"}</TableCell>
                         <TableCell className="space-x-1">{c.tags.map((t) => <Badge key={t} variant="secondary">{t}</Badge>)}</TableCell>
-                        <TableCell className="font-mono text-xs">{c.access_code_last4 ? `••••••${c.access_code_last4}` : "—"}</TableCell>
+                        <TableCell className="font-mono text-xs whitespace-nowrap">
+                          {c.access_code ? (
+                            <span className="inline-flex items-center gap-1">
+                              <span>{showAll || revealed.has(c.id) ? c.access_code : "••••••••••"}</span>
+                              <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={showAll || revealed.has(c.id) ? `Hide code for ${c.full_name}` : `Show code for ${c.full_name}`} onClick={() => { const n = new Set(revealed); n.has(c.id) ? n.delete(c.id) : n.add(c.id); setRevealed(n); }} disabled={showAll}>
+                                {showAll || revealed.has(c.id) ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                              </Button>
+                              <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Copy code for ${c.full_name}`} onClick={async () => { await navigator.clipboard.writeText(c.access_code!); toast({ title: "Code copied" }); }}>
+                                <Copy className="h-3.5 w-3.5" />
+                              </Button>
+                            </span>
+                          ) : c.access_code_last4 ? <span title="Issued before codes were stored; issue a new code to view it">••••••{c.access_code_last4}</span> : "—"}
+                        </TableCell>
                         <TableCell><Badge variant="outline" className="capitalize">{c.code_used_at ? "code used" : c.status.replace("_", " ")}</Badge></TableCell>
                       </TableRow>
                     ))}
