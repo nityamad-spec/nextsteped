@@ -53,6 +53,21 @@ describe("deleteScreeningCandidates", () => {
     expect(mock.remove.mock.invocationCallOrder[0]).toBeLessThan(mock.deleteIn.mock.invocationCallOrder[0]);
   });
 
+  it("reports recording and candidate record progress after each completed batch", async () => {
+    const updates: unknown[] = [];
+
+    await deleteScreeningCandidates(["candidate-1", "candidate-2"], {
+      onProgress: (progress) => updates.push(progress),
+    });
+
+    expect(updates).toEqual([
+      { phase: "recordings", done: 0, total: 2 },
+      { phase: "recordings", done: 2, total: 2 },
+      { phase: "records", done: 0, total: 2 },
+      { phase: "records", done: 2, total: 2 },
+    ]);
+  });
+
   it("continues when a referenced recording is already missing", async () => {
     mock.remove.mockResolvedValue({ error: { message: "Object not found", statusCode: "404" } });
 

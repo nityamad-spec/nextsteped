@@ -14,11 +14,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Progress } from "@/components/ui/progress";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pencil, Trash2, RotateCcw, Mail } from "lucide-react";
 import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoster";
-import { deleteScreeningCandidates } from "@/lib/screeningDeletion";
+import { deleteScreeningCandidates, type ScreeningDeletionProgress } from "@/lib/screeningDeletion";
 import { sendScreeningInvites, type ScreeningInviteCandidate } from "@/lib/screeningInvites";
 import ScreeningAuthoring from "@/components/admin/screening/ScreeningAuthoring";
 import ScreeningResults from "@/components/admin/screening/ScreeningResults";
@@ -47,6 +48,7 @@ export default function AdminScreening() {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ id: string; full_name: string; email: string; candidate_ref: string; tags: string; status: string } | null>(null);
   const [toDelete, setToDelete] = useState<{ ids: string[]; label: string } | null>(null);
+  const [deleteProgress, setDeleteProgress] = useState<ScreeningDeletionProgress | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const tests = useQuery({
@@ -157,7 +159,10 @@ export default function AdminScreening() {
   });
 
   const removeCandidates = useMutation({
-    mutationFn: deleteScreeningCandidates,
+    mutationFn: (ids: string[]) => {
+      setDeleteProgress({ phase: "recordings", done: 0, total: 0 });
+      return deleteScreeningCandidates(ids, { onProgress: setDeleteProgress });
+    },
     onSuccess: (n) => {
       setToDelete(null);
       setSelected(new Set());
@@ -165,6 +170,7 @@ export default function AdminScreening() {
       toast({ title: `Removed ${n} candidate${n === 1 ? "" : "s"}`, description: "Their submissions and any voice recordings were permanently deleted." });
     },
     onError: (e: Error) => toast({ title: "Could not delete", description: e.message, variant: "destructive" }),
+    onSettled: () => setDeleteProgress(null),
   });
 
   const onFile = async (f: File | undefined) => {
@@ -179,6 +185,12 @@ export default function AdminScreening() {
   const list = candidates.data ?? [];
   const uninvitedCount = list.filter((c) => !c.invited_at).length;
   const allSelected = list.length > 0 && list.every((c) => selected.has(c.id));
+  const invitePercent = inviteProgress
+    ? inviteProgress.total === 0 ? 100 : Math.min(100, Math.round((inviteProgress.done / inviteProgress.total) * 100))
+    : 0;
+  const deletePercent = deleteProgress?.total
+    ? Math.min(100, Math.round((deleteProgress.done / deleteProgress.total) * 100))
+    : 0;
 
   return (
     <div className="space-y-6">
@@ -261,7 +273,16 @@ export default function AdminScreening() {
             {inviteProgress && (
               <Alert>
                 <Mail className="h-4 w-4" />
-                <AlertDescription>Queueing invitations: {inviteProgress.done} / {inviteProgress.total} processed. Keep this page open.</AlertDescription>
+                <AlertDescription className="space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-medium">Queueing invitations</span>
+                    <Badge variant="secondary">{invitePercent}%</Badge>
+                  </div>
+                  <Progress className="h-2" value={invitePercent} aria-label="Invitation progress" />
+                  <p className="text-xs text-muted-foreground">
+                    {inviteProgress.total === 0 ? "No eligible candidates to process." : `${inviteProgress.done} / ${inviteProgress.total} processed.`} Keep this page open.
+                  </p>
+                </AlertDescription>
               </Alert>
             )}
 
@@ -418,12 +439,29 @@ export default function AdminScreening() {
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
+      <AlertDialog open={!!toDelete} onOpenChange={(o) => { if (!o && !removeCandidates.isPending) setToDelete(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete candidates?</AlertDialogTitle>
             <AlertDialogDescription>This permanently removes {toDelete?.label}, their access codes, test submissions, and voice recordings. This can't be undone.</AlertDialogDescription>
           </AlertDialogHeader>
+          {deleteProgress && (
+            <div className="space-y-3 rounded-md border p-3" aria-live="polite">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-medium">
+                  {deleteProgress.phase === "recordings" ? "Step 1 of 2: Remove voice recordings" : "Step 2 of 2: Delete candidates and submissions"}
+                </p>
+                <Badge variant="secondary">{deletePercent}%</Badge>
+              </div>
+              <Progress className="h-2" value={deletePercent} aria-label="Deletion progress" />
+              <p className="text-xs text-muted-foreground">
+                {deleteProgress.phase === "recordings"
+                  ? deleteProgress.total === 0 ? "Checking for voice recordings…" : `${deleteProgress.done} / ${deleteProgress.total} recordings removed.`
+                  : `${deleteProgress.done} / ${deleteProgress.total} candidate records removed.`}
+              </p>
+              <p className="text-xs text-muted-foreground">Keep this window open until deletion is complete.</p>
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={removeCandidates.isPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={removeCandidates.isPending} onClick={(e) => { e.preventDefault(); toDelete && removeCandidates.mutate(toDelete.ids); }}>{removeCandidates.isPending ? "Deleting…" : "Delete"}</AlertDialogAction>

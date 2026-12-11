@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Add live invitation percentages and two-stage recording/candidate deletion progress bars; nine focused tests and signed-in narrow-screen simulated workflows pass with no runtime errors, emails, or live deletions.
+
 - [x] Delete all screening candidate recordings from private storage before deleting selected candidates and their cascaded submissions; shared single/bulk flow, 11 focused tests, real signed-in storage-then-record deletion and readback passed with isolated temporary data only.
 
 - [x] Add screening invitation emails with test details, schedule, candidate email and four-digit code; support optional post-import sends and manual selected/uninvited/resend actions.
