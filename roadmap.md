@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Screening voice sections: several interview questions per set, one Bolna interviewer per set holding all of them, live in-browser conversation with one reconnect, per-question scoring from the conversation transcript, recorded-answer fallback when no interviewer is synced. 34 focused tests and simulated candidate screens pass.
+- [ ] Verify a real Bolna conversation end to end (Create/Sync, live call, transcript retrieval, scoring) — needs a disposable draft test, a microphone and Bolna minutes; not exercised.
+
 - [x] Build and run isolated 25-candidate baseline and 200-candidate technical screening burst; 3,401 measured requests at 200 candidates, zero errors, 200 submitted and 1,000 correct persisted evaluations; p95 final submission 5.88s. Admin Results readback passed; temporary fixtures and mock functions removed; real Judge0/browser/soak capacity remains outside this simulated-provider benchmark.
 
 - [x] Screening parallel question sets: test-wide sets, optional cloning, strict equal per-section counts, random attempt assignment, set-scoped grading and results/export.

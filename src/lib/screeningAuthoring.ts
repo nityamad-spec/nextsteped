@@ -56,7 +56,7 @@ export const QUESTION_FORMAT_LABELS: Record<ScreeningQuestionFormat, string> = {
   true_false: "True / False",
   short_answer: "Short answer",
   coding: "Python coding",
-  voice: "Voice response",
+  voice: "Interview question",
 };
 
 export const DEFAULT_VOICE_RUBRIC = "Assess Delivery (20%), Language (20%), Structure (25%), and Substance (35%) using the standard 1–4 rubric.";
@@ -154,7 +154,6 @@ export function screeningPublishIssues(sections: ScreeningAuthoringSection[], se
     sets.forEach((set) => {
       const questions = section.questions.filter((question) => question.set_id === set.id);
       const suffix = sets.length === 1 ? "" : ` in ${set.label}`;
-      if (section.kind === "voice" && questions.length !== 1) issues.push(`${section.title} must have exactly one voice recording${suffix}.`);
       questions.filter((question) => question.format === "coding").forEach((question, index) => {
         if (question.coding_tests.length === 0) issues.push(`${section.title}: coding question ${index + 1}${suffix} needs a test case.`);
         if (!question.coding_tests.some((test) => !test.is_sample)) {

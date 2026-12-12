@@ -25,11 +25,11 @@ const validMcq = () => ({
 });
 
 describe("screening authoring validation", () => {
-  it("limits each voice section to a single recording", () => {
+  it("lets a voice section hold several interview questions", () => {
     const question = { ...blankQuestion("voice"), set_id: "set_1", id: "q1", prompt: "Describe a challenge." };
     const section: ScreeningAuthoringSection = { ...validSection(), id: "s1", kind: "voice", questions: [question] };
     expect(screeningPublishIssues([section])).toEqual([]);
-    expect(screeningPublishIssues([{ ...section, questions: [question, { ...question, id: "q2" }] }])).toContain("Core must have exactly one voice recording.");
+    expect(screeningPublishIssues([{ ...section, questions: [question, { ...question, id: "q2" }, { ...question, id: "q3" }, { ...question, id: "q4" }] }])).toEqual([]);
   });
   it("requires strict whole-minute section timers", () => {
     expect(validateSectionDraft({ ...validSection(), duration_minutes: 0 })).toContain("Section duration must be a whole number from 1 to 600 minutes.");
@@ -98,13 +98,14 @@ describe("screening authoring validation", () => {
     expect(screeningPublishIssues([{ ...section, questions: [first, second, { ...second, id: "b2" }] }], sets)).toContain("Core has mismatched question counts: Form A 1, Form B 2.");
   });
 
-  it("requires every set to have its own voice recording", () => {
+  it("requires every set to have the same number of interview questions", () => {
     const first = { ...blankQuestion("voice"), id: "a1", set_id: "set_1", prompt: "Form A" };
     const section: ScreeningAuthoringSection = { ...validSection(), id: "s1", kind: "voice", questions: [first] };
-    expect(screeningPublishIssues([section], [{ id: "set_1", label: "Form A" }, { id: "set_2", label: "Form B" }])).toEqual(expect.arrayContaining([
-      "Core needs at least one question in every set.",
-      "Core must have exactly one voice recording in Form B.",
-    ]));
+    const sets = [{ id: "set_1", label: "Form A" }, { id: "set_2", label: "Form B" }];
+    expect(screeningPublishIssues([section], sets)).toContain("Core needs at least one question in every set.");
+    const formB = { ...first, id: "b1", set_id: "set_2", prompt: "Form B" };
+    expect(screeningPublishIssues([{ ...section, questions: [first, { ...first, id: "a2" }, formB] }], sets)).toContain("Core has mismatched question counts: Form A 2, Form B 1.");
+    expect(screeningPublishIssues([{ ...section, questions: [first, { ...first, id: "a2" }, formB, { ...formB, id: "b2" }] }], sets)).toEqual([]);
   });
 
   it("requires every section to contain a question before publishing", () => {

@@ -9,6 +9,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
 import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
 import { randomScreeningSetId } from '../_shared/screening-sets.ts';
+import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance } from '../_shared/screening-voice.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -35,6 +36,9 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('audio_saved'), token: z.string().length(64), question_id: z.string().uuid() }),
   z.object({ action: z.literal('violation'), token: z.string().length(64), kind: z.enum(['tab_hidden', 'window_blur', 'fullscreen_exit', 'page_hide']) }),
   z.object({ action: z.literal('finish_section'), token: z.string().length(64) }),
+  z.object({ action: z.literal('voice_call_start'), token: z.string().length(64) }),
+  z.object({ action: z.literal('voice_call_connected'), token: z.string().length(64), call_id: z.string().uuid() }),
+  z.object({ action: z.literal('voice_call_end'), token: z.string().length(64), call_id: z.string().uuid(), run_id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).nullable().optional() }),
 ]);
 
 type Attempt = { id: string; candidate_id: string; test_id: string; set_id: string; status: string; current_position: number; warning_count: number };
@@ -93,6 +97,15 @@ async function sanitizedQuestions(sectionId: string, setId: string) {
     samples: (samples ?? []).filter((s) => s.question_id === q.id).map((s) => ({ label: s.label, input: s.input, expected_output: s.expected_output })),
   }));
 }
+/** Live interview state for a voice section; null when no interviewer is synced for the candidate's set. */
+async function voiceState(a: Attempt, sectionId: string) {
+  const { data: config } = await db.from('screening_sections').select('bolna_config').eq('id', sectionId).single();
+  const agentId = voiceAgentId(config?.bolna_config, a.set_id);
+  if (!agentId) return null;
+  const { data: calls } = await db.from('screening_voice_calls').select('id,connected_at,ended_at').eq('attempt_id', a.id).eq('section_id', sectionId);
+  const rows = calls ?? [];
+  return { agentId, attempts: rows.length, connected: rows.filter((c) => c.connected_at).length, open: rows.filter((c) => !c.ended_at).map((c) => c.id) };
+}
 async function snapshot(a: Attempt) {
   const { section, sa, secs } = await current(a);
   const { data: test } = await db.from('screening_tests').select('title,instructions').eq('id', a.test_id).single();
@@ -101,9 +114,13 @@ async function snapshot(a: Attempt) {
   if (a.status !== 'active' || !section) return { ...base, section: null };
   if (!sa) return { ...base, section: { ...section, started: false } };
   const questions = await sanitizedQuestions(section.id, a.set_id);
+  const live = section.kind === 'voice' ? await voiceState(a, section.id) : null;
+  // In a live interview the interviewer asks the questions, so their text is not sent to the page.
+  const voice = live ? { mode: 'live', question_count: questions.length, calls_used: live.connected, max_calls: MAX_VOICE_CALLS,
+    can_start: voiceCallAllowance(live.connected, live.attempts, (Date.parse(sa.deadline) - Date.now()) / 1000).canStart } : undefined;
   const { data: answers } = await db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path').eq('attempt_id', a.id).in('question_id', questions.map((q) => q.id));
   return { ...base, server_now: new Date().toISOString(),
-    section: { ...section, started: true, deadline: sa.deadline, questions,
+    section: { ...section, started: true, deadline: sa.deadline, questions: live ? [] : questions, voice,
       answers: (answers ?? []).map((x) => ({ ...x, audio_path: undefined, has_audio: !!x.audio_path })) } };
 }
 /** The question must belong to the current, running section. */
@@ -187,6 +204,46 @@ Deno.serve(async (req) => {
       await db.from('screening_attempts').update({ warning_count: warnings, ...(locked ? { status: 'voided', voided_at: new Date().toISOString() } : {}) }).eq('id', a.id);
       if (locked) await db.from('screening_candidates').update({ status: 'voided' }).eq('id', a.candidate_id);
       a.warning_count = warnings; if (locked) a.status = 'voided';
+      return json(await snapshot(a));
+    }
+
+    if (b.action === 'voice_call_start') {
+      const { section, sa } = await current(a);
+      if (a.status !== 'active' || !section || section.kind !== 'voice' || !sa || sa.completed_at) return json({ error: 'This section is no longer open.' }, 409);
+      const live = await voiceState(a, section.id);
+      if (!live) return json({ error: 'A live interview is not available for this section.' }, 409);
+      const allowance = voiceCallAllowance(live.connected, live.attempts, (Date.parse(sa.deadline) - Date.now()) / 1000);
+      if (!allowance.canStart) return json({ error: allowance.reason === 'no_time_left' ? 'There is not enough time left to start the interview.' : 'You have no interview connections left.' }, 409);
+      const apiKey = Deno.env.get('BOLNA_API_KEY');
+      if (!apiKey) return json({ error: 'The interviewer is not available right now.' }, 503);
+      const mint = (path: string) => fetch(`https://api.bolna.ai/web-call/${path}`, { method: 'POST', signal: AbortSignal.timeout(20_000),
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ agent_id: live.agentId }) });
+      let r = await mint('session');
+      if (r.status === 404) { await r.body?.cancel(); r = await mint('freeswitch-session'); }
+      if (!r.ok) {
+        await r.body?.cancel();
+        console.error('screening-runner voice mint failed', r.status);
+        return json({ error: r.status === 429 || r.status === 503 ? 'All interview lines are busy. Try again in a moment.' : 'Could not connect to the interviewer. Try again.' }, 502);
+      }
+      const session = await r.json() as Record<string, unknown>;
+      const runId = [session.run_id, session.call_id, session.id].find((v) => typeof v === 'string' && v) as string | undefined;
+      const now = new Date().toISOString();
+      if (live.open.length) await db.from('screening_voice_calls').update({ ended_at: now, updated_at: now }).in('id', live.open);
+      const { data: row, error } = await db.from('screening_voice_calls').insert({ attempt_id: a.id, section_id: section.id, call_number: live.attempts + 1, bolna_agent_id: live.agentId, call_id: runId ?? null }).select('id').single();
+      if (error || !row) return json({ error: 'Could not start the interview. Try again.' }, 409);
+      return json({ session, call_id: row.id });
+    }
+
+    if (b.action === 'voice_call_connected') {
+      const now = new Date().toISOString();
+      await db.from('screening_voice_calls').update({ connected_at: now, updated_at: now }).eq('id', b.call_id).eq('attempt_id', a.id).is('connected_at', null).is('ended_at', null);
+      return json({ ok: true });
+    }
+
+    if (b.action === 'voice_call_end') {
+      const now = new Date().toISOString();
+      await db.from('screening_voice_calls').update({ ended_at: now, updated_at: now }).eq('id', b.call_id).eq('attempt_id', a.id).is('ended_at', null);
+      if (b.run_id) await db.from('screening_voice_calls').update({ call_id: b.run_id }).eq('id', b.call_id).eq('attempt_id', a.id).is('call_id', null);
       return json(await snapshot(a));
     }
 

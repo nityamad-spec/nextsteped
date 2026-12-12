@@ -306,8 +306,8 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
               </div>
             ))}
             {section.questions.length === 0 && <p className="rounded-md border border-dashed p-5 text-center text-sm text-muted-foreground">No questions in this section yet.</p>}
-            {editable && <Button variant="outline" size="sm" disabled={section.kind === "voice" && section.questions.length >= 1} onClick={() => setQuestionEditor({ section, question: null })}><Plus className="h-4 w-4 mr-1" /> Add question</Button>}
-            {section.kind === "voice" && <ScreeningBolnaConfig key={section.id} sectionId={section.id} title={section.title} config={sectionsQuery.data?.find(s => s.id === section.id)?.bolna_config} editable={editable} onSaved={refreshAuthoring} />}
+            {editable && <Button variant="outline" size="sm" onClick={() => setQuestionEditor({ section, question: null })}><Plus className="h-4 w-4 mr-1" /> Add question</Button>}
+            {section.kind === "voice" && <ScreeningBolnaConfig key={section.id} sectionId={section.id} title={section.title} config={sectionsQuery.data?.find(s => s.id === section.id)?.bolna_config} sets={sets} editable={editable} onSaved={refreshAuthoring} />}
           </CardContent>
         </Card>
       ))}

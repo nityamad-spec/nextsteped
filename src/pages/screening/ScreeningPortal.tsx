@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import MonacoCodeEditor from "@/components/code/MonacoCodeEditor";
+import LiveInterview from "@/components/screening/LiveInterview";
 import { useProctoring, fullscreenSupported, exitFullscreen, type ProctorViolation } from "@/hooks/useProctoring";
 import { displayOptions } from "@/lib/optionIds";
 import {
@@ -153,6 +154,14 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
 
   const total = snap.sections.length;
   const [confirmFinish, setConfirmFinish] = useState(false);
+  // Voice sections ask for the microphone before the section starts, so the browser's prompt never interrupts the proctored test.
+  const [mic, setMic] = useState<"unknown" | "ready" | "blocked">("unknown");
+  useEffect(() => { setMic("unknown"); }, [section.id]);
+  const checkMic = async () => {
+    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); setMic("ready"); }
+    catch { setMic("blocked"); }
+  };
+  const needsMic = section.kind === "voice" && mic !== "ready";
   if (!started) {
     return (
       <Shell>
@@ -166,8 +175,18 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
             {section.instructions && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{section.instructions}</p>}
             <Alert><AlertTriangle className="h-4 w-4" /><AlertTitle>Stay in the test</AlertTitle>
               <AlertDescription>The test runs in full screen. Leaving it, switching tabs or windows gives a warning; the second time locks your test. You cannot return to a section after finishing it.</AlertDescription></Alert>
+            {section.kind === "voice" && (
+              <div className="space-y-2 rounded-md border p-3 text-sm">
+                <p className="flex items-center gap-2 font-medium"><Mic className="h-4 w-4" />Microphone check</p>
+                <p className="text-muted-foreground">This section is spoken. Allow microphone access before you begin.</p>
+                {mic === "ready"
+                  ? <p className="flex items-center gap-1.5 text-primary"><CheckCircle2 className="h-4 w-4" />Microphone ready</p>
+                  : <Button size="sm" variant="outline" onClick={checkMic}>Allow microphone</Button>}
+                {mic === "blocked" && <p className="text-destructive" role="alert">Microphone access was blocked. Allow it in your browser's site settings, then try again.</p>}
+              </div>
+            )}
             {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button className="w-full" onClick={async () => { if (fullscreenSupported()) await enterFullscreen(); await run({ action: "start_section" }); }}>
+            <Button className="w-full" disabled={needsMic} onClick={async () => { if (fullscreenSupported()) await enterFullscreen(); await run({ action: "start_section" }); }}>
               <Maximize className="mr-2 h-4 w-4" />Begin section
             </Button>
           </CardContent>
@@ -187,6 +206,7 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
       )}
       <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 p-4">
         {error && <p className="text-sm text-destructive">{error}</p>}
+        {section.voice?.mode === "live" && <LiveInterview token={token} voice={section.voice} run={run} />}
         {(section.questions ?? []).map((q, i) => (
           <QuestionCard key={q.id} index={i + 1} q={q} token={token} seed={`${snap.attempt_id}:${q.id}`}
             answer={section.answers?.find((a) => a.question_id === q.id)} />
@@ -194,7 +214,7 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
         <div className="flex justify-end pb-8">
           <ConfirmDialog open={confirmFinish} onOpenChange={setConfirmFinish}
             title={section.position === total ? "Submit the test?" : "Finish this section?"}
-            description={section.position === total ? "You cannot change your answers afterwards." : "You cannot return to this section or change its answers afterwards."}
+            description={`${section.voice ? "This ends the interview. " : ""}${section.position === total ? "You cannot change your answers afterwards." : "You cannot return to this section or change its answers afterwards."}`}
             action={section.position === total ? "Submit test" : "Finish & continue"} onConfirm={() => setLeaving(true)} />
           <Button onClick={() => setConfirmFinish(true)} disabled={leaving}>
             {section.position === total ? "Submit test" : "Finish section"}

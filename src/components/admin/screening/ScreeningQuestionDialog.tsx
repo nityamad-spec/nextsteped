@@ -201,8 +201,9 @@ export default function ScreeningQuestionDialog({ open, onOpenChange, section, s
           {draft.format === "voice" && (
             <>
               <div className="space-y-2">
-                <Label htmlFor="screening-voice-time">Response time limit (seconds)</Label>
+                <Label htmlFor="screening-voice-time">Recorded answer time limit (seconds)</Label>
                 <Input id="screening-voice-time" type="number" min={15} max={300} step={1} value={draft.time_limit_seconds ?? ""} onChange={(event) => update("time_limit_seconds", event.target.value ? Number(event.target.value) : null)} />
+                <p className="text-xs text-muted-foreground">Used only when candidates record answers. In a live interview the section timer applies.</p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="screening-voice-rubric">Evaluation rubric guidance</Label>

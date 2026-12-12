@@ -1,12 +1,12 @@
 import { buildBolnaSystemPrompt, type BolnaQuestionSet } from './bolna-question-sets.ts';
-export type BolnaAgentInput = { agentName: string; roleTitle: string; welcomeMessage: string; agentPrompt: string; sets: BolnaQuestionSet[]; existingAgentId?: string | null };
+export type BolnaAgentInput = { agentName: string; roleTitle: string; welcomeMessage: string; agentPrompt: string; sets: BolnaQuestionSet[]; existingAgentId?: string | null; callTerminateSeconds?: number };
 export function bolnaAgentPayload(d: BolnaAgentInput) {
   return {
     agent_config: {
       agent_name: d.agentName, agent_welcome_message: d.welcomeMessage, agent_type: 'other',
       tasks: [{
         task_type: 'conversation',
-        task_config: { hangup_after_silence: 15, call_terminate: 1800, incremental_delay: 400, number_of_words_for_interruption: 2, check_if_user_online: true },
+        task_config: { hangup_after_silence: 15, call_terminate: Math.min(3600, Math.max(60, Math.round(d.callTerminateSeconds ?? 1800))), incremental_delay: 400, number_of_words_for_interruption: 2, check_if_user_online: true },
         tools_config: {
           input: { provider: 'twilio', format: 'wav' }, output: { provider: 'twilio', format: 'wav' },
           llm_agent: { agent_type: 'simple_llm_agent', agent_flow_type: 'streaming', llm_config: { provider: 'openai', family: 'openai', model: 'gpt-4o-mini', max_tokens: 150, temperature: 0.2 } },

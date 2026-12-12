@@ -5,6 +5,8 @@ const mock = vi.hoisted(() => ({
   attemptsIn: vi.fn(),
   answersIn: vi.fn(),
   answersNot: vi.fn(),
+  callsIn: vi.fn(),
+  callsNot: vi.fn(),
   deleteIn: vi.fn(),
   remove: vi.fn(),
   storageFrom: vi.fn(),
@@ -15,6 +17,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     from: vi.fn((table: string) => {
       if (table === "screening_attempts") return { select: () => ({ in: mock.attemptsIn }) };
       if (table === "screening_answers") return { select: () => ({ in: mock.answersIn }) };
+      if (table === "screening_voice_calls") return { select: () => ({ in: mock.callsIn }) };
       if (table === "screening_candidates") return { delete: () => ({ in: mock.deleteIn }) };
       throw new Error(`Unexpected table: ${table}`);
     }),
@@ -35,6 +38,8 @@ beforeEach(() => {
     ],
     error: null,
   });
+  mock.callsIn.mockReturnValue({ not: mock.callsNot });
+  mock.callsNot.mockResolvedValue({ data: [], error: null });
   mock.storageFrom.mockReturnValue({ remove: mock.remove });
   mock.remove.mockResolvedValue({ error: null });
   mock.deleteIn.mockResolvedValue({ error: null });
@@ -50,6 +55,15 @@ describe("deleteScreeningCandidates", () => {
     expect(mock.storageFrom).toHaveBeenCalledWith("screening-audio");
     expect(mock.remove).toHaveBeenCalledWith(["test/active/question.webm", "test/archived/question.webm"]);
     expect(mock.deleteIn).toHaveBeenCalledWith("id", ["candidate-1", "candidate-2"]);
+    expect(mock.remove.mock.invocationCallOrder[0]).toBeLessThan(mock.deleteIn.mock.invocationCallOrder[0]);
+  });
+
+  it("also removes saved live interview recordings", async () => {
+    mock.callsNot.mockResolvedValue({ data: [{ recording_path: "test/active/call-1.wav" }, { recording_path: null }], error: null });
+
+    await deleteScreeningCandidates(["candidate-1"]);
+    expect(mock.callsIn).toHaveBeenCalledWith("attempt_id", ["active-attempt", "archived-attempt"]);
+    expect(mock.remove).toHaveBeenCalledWith(["test/active/question.webm", "test/archived/question.webm", "test/active/call-1.wav"]);
     expect(mock.remove.mock.invocationCallOrder[0]).toBeLessThan(mock.deleteIn.mock.invocationCallOrder[0]);
   });
 

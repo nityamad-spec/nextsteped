@@ -5032,6 +5032,73 @@ export type Database = {
           },
         ]
       }
+      screening_voice_calls: {
+        Row: {
+          attempt_id: string
+          bolna_agent_id: string
+          bolna_status: string | null
+          call_id: string | null
+          call_number: number
+          connected_at: string | null
+          duration_seconds: number | null
+          ended_at: string | null
+          id: string
+          recording_path: string | null
+          section_id: string
+          started_at: string
+          transcript: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          bolna_agent_id: string
+          bolna_status?: string | null
+          call_id?: string | null
+          call_number: number
+          connected_at?: string | null
+          duration_seconds?: number | null
+          ended_at?: string | null
+          id?: string
+          recording_path?: string | null
+          section_id: string
+          started_at?: string
+          transcript?: string | null
+          updated_at?: string
+        }
+        Update: {
+          attempt_id?: string
+          bolna_agent_id?: string
+          bolna_status?: string | null
+          call_id?: string | null
+          call_number?: number
+          connected_at?: string | null
+          duration_seconds?: number | null
+          ended_at?: string | null
+          id?: string
+          recording_path?: string | null
+          section_id?: string
+          started_at?: string
+          transcript?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "screening_voice_calls_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "screening_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "screening_voice_calls_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "screening_sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       setup_progress_log: {
         Row: {
           action: string

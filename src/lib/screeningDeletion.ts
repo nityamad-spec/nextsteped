@@ -51,6 +51,15 @@ export async function deleteScreeningCandidates(
     }
   }
 
+  for (let i = 0; i < attemptIds.length; i += QUERY_BATCH_SIZE) {
+    const ids = attemptIds.slice(i, i + QUERY_BATCH_SIZE);
+    const { data, error } = await supabase.from("screening_voice_calls").select("recording_path").in("attempt_id", ids).not("recording_path", "is", null);
+    if (error) throw error;
+    for (const call of data ?? []) {
+      if (call.recording_path) audioPaths.add(call.recording_path);
+    }
+  }
+
   const paths = [...audioPaths];
   options.onProgress?.({ phase: "recordings", done: 0, total: paths.length });
   for (let i = 0; i < paths.length; i += STORAGE_BATCH_SIZE) {

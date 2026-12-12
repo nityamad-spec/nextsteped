@@ -18,7 +18,9 @@ export interface RunnerSnapshot {
   test: { title: string; instructions: string | null } | null;
   sections: { title: string; kind: string; position: number; duration_minutes: number }[];
   section: null | { id: string; title: string; kind: "aptitude" | "coding" | "voice"; position: number; duration_minutes: number; instructions: string | null;
-    started: boolean; deadline?: string; questions?: RunnerQuestion[]; answers?: RunnerAnswer[] };
+    started: boolean; deadline?: string; questions?: RunnerQuestion[]; answers?: RunnerAnswer[];
+    /** Present when the section is a live conversation with the interviewer instead of recorded answers. */
+    voice?: { mode: "live"; question_count: number; calls_used: number; max_calls: number; can_start: boolean } };
 }
 
 export class RunnerError extends Error { constructor(message: string, public status: number) { super(message); } }
