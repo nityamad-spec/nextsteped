@@ -1,0 +1,306 @@
+{
+  "startedAt": "2026-12-12T04:52:06.105Z",
+  "mode": "Real Cloud runner and database; temporary copied grader/sample functions with simulated Judge0; API workers, not browsers",
+  "reports": [
+    {
+      "candidates": 25,
+      "duration_ms": 34750.042278,
+      "submission_launch_spread_ms": 1.2568670000000566,
+      "metrics": {
+        "25:verify": {
+          "requests": 25,
+          "failures": 0,
+          "p50_ms": 2561.02,
+          "p95_ms": 2865.04,
+          "p99_ms": 2886.27,
+          "max_ms": 2886.27,
+          "statuses": {
+            "200": 25
+          }
+        },
+        "25:start_aptitude": {
+          "requests": 25,
+          "failures": 0,
+          "p50_ms": 1520.32,
+          "p95_ms": 1752.31,
+          "p99_ms": 1816.76,
+          "max_ms": 1816.76,
+          "statuses": {
+            "200": 25
+          }
+        },
+        "25:save_aptitude": {
+          "requests": 100,
+          "failures": 0,
+          "p50_ms": 745.56,
+          "p95_ms": 954.51,
+          "p99_ms": 1832.95,
+          "max_ms": 1991.46,
+          "statuses": {
+            "200": 100
+          }
+        },
+        "25:finish_aptitude": {
+          "requests": 25,
+          "failures": 0,
+          "p50_ms": 1261.1,
+          "p95_ms": 2434.86,
+          "p99_ms": 2666.55,
+          "max_ms": 2666.55,
+          "statuses": {
+            "200": 25
+          }
+        },
+        "25:start_coding": {
+          "requests": 25,
+          "failures": 0,
+          "p50_ms": 1491.61,
+          "p95_ms": 2087.14,
+          "p99_ms": 3215.82,
+          "max_ms": 3215.82,
+          "statuses": {
+            "200": 25
+          }
+        },
+        "25:save_code": {
+          "requests": 25,
+          "failures": 0,
+          "p50_ms": 790.47,
+          "p95_ms": 1059.19,
+          "p99_ms": 1162.28,
+          "max_ms": 1162.28,
+          "statuses": {
+            "200": 25
+          }
+        },
+        "25:mock_samples": {
+          "requests": 25,
+          "failures": 0,
+          "p50_ms": 3566.59,
+          "p95_ms": 4115.55,
+          "p99_ms": 4288.69,
+          "max_ms": 4288.69,
+          "statuses": {
+            "200": 25
+          }
+        },
+        "25:submit": {
+          "requests": 25,
+          "failures": 0,
+          "p50_ms": 1302.99,
+          "p95_ms": 1623.66,
+          "p99_ms": 1641.26,
+          "max_ms": 1641.26,
+          "statuses": {
+            "200": 25
+          }
+        },
+        "25:grade_mcq": {
+          "requests": 75,
+          "failures": 0,
+          "p50_ms": 1087.53,
+          "p95_ms": 3063.95,
+          "p99_ms": 3551.86,
+          "max_ms": 3551.86,
+          "statuses": {
+            "200": 75
+          }
+        },
+        "25:grade_short_answer": {
+          "requests": 25,
+          "failures": 0,
+          "p50_ms": 906.78,
+          "p95_ms": 1279.76,
+          "p99_ms": 1318.15,
+          "max_ms": 1318.15,
+          "statuses": {
+            "200": 25
+          }
+        },
+        "25:grade_coding": {
+          "requests": 50,
+          "failures": 0,
+          "p50_ms": 2605.93,
+          "p95_ms": 3654.2,
+          "p99_ms": 3730.09,
+          "max_ms": 3730.09,
+          "statuses": {
+            "200": 50
+          }
+        },
+        "25:rank": {
+          "requests": 1,
+          "failures": 0,
+          "p50_ms": 288.98,
+          "p95_ms": 288.98,
+          "p99_ms": 288.98,
+          "max_ms": 288.98,
+          "statuses": {
+            "200": 1
+          }
+        }
+      },
+      "errors": [],
+      "integrity": {
+        "attempts": 25,
+        "submitted": 25,
+        "answers": 125,
+        "evaluations": 125,
+        "completed_evaluations": 125,
+        "correct_composite_scores": 25,
+        "ranked": 25,
+        "warnings": 0
+      }
+    },
+    {
+      "candidates": 200,
+      "duration_ms": 82254.503101,
+      "submission_launch_spread_ms": 10.330308000004152,
+      "metrics": {
+        "200:verify": {
+          "requests": 200,
+          "failures": 0,
+          "p50_ms": 4099.21,
+          "p95_ms": 4288.27,
+          "p99_ms": 4362.88,
+          "max_ms": 4484.05,
+          "statuses": {
+            "200": 200
+          }
+        },
+        "200:start_aptitude": {
+          "requests": 200,
+          "failures": 0,
+          "p50_ms": 6597.26,
+          "p95_ms": 7086.7,
+          "p99_ms": 7219.94,
+          "max_ms": 7268.21,
+          "statuses": {
+            "200": 200
+          }
+        },
+        "200:save_aptitude": {
+          "requests": 800,
+          "failures": 0,
+          "p50_ms": 3072.95,
+          "p95_ms": 3656.49,
+          "p99_ms": 4802.36,
+          "max_ms": 5181.1,
+          "statuses": {
+            "200": 800
+          }
+        },
+        "200:finish_aptitude": {
+          "requests": 200,
+          "failures": 0,
+          "p50_ms": 4985.31,
+          "p95_ms": 5132.49,
+          "p99_ms": 5195.63,
+          "max_ms": 5213.51,
+          "statuses": {
+            "200": 200
+          }
+        },
+        "200:start_coding": {
+          "requests": 200,
+          "failures": 0,
+          "p50_ms": 5851.34,
+          "p95_ms": 6136.52,
+          "p99_ms": 6180.47,
+          "max_ms": 6186.75,
+          "statuses": {
+            "200": 200
+          }
+        },
+        "200:save_code": {
+          "requests": 200,
+          "failures": 0,
+          "p50_ms": 2885,
+          "p95_ms": 3059.34,
+          "p99_ms": 3162.8,
+          "max_ms": 3179.64,
+          "statuses": {
+            "200": 200
+          }
+        },
+        "200:mock_samples": {
+          "requests": 200,
+          "failures": 0,
+          "p50_ms": 4128.21,
+          "p95_ms": 4589.11,
+          "p99_ms": 4700.47,
+          "max_ms": 4796.91,
+          "statuses": {
+            "200": 200
+          }
+        },
+        "200:submit": {
+          "requests": 200,
+          "failures": 0,
+          "p50_ms": 5528.84,
+          "p95_ms": 5875.18,
+          "p99_ms": 5958.5,
+          "max_ms": 6064.01,
+          "statuses": {
+            "200": 200
+          }
+        },
+        "200:grade_mcq": {
+          "requests": 600,
+          "failures": 0,
+          "p50_ms": 4476.55,
+          "p95_ms": 6180.55,
+          "p99_ms": 7483.18,
+          "max_ms": 8362.1,
+          "statuses": {
+            "200": 600
+          }
+        },
+        "200:grade_short_answer": {
+          "requests": 200,
+          "failures": 0,
+          "p50_ms": 4080.41,
+          "p95_ms": 5246.39,
+          "p99_ms": 5614.59,
+          "max_ms": 5948.97,
+          "statuses": {
+            "200": 200
+          }
+        },
+        "200:grade_coding": {
+          "requests": 400,
+          "failures": 0,
+          "p50_ms": 4452.4,
+          "p95_ms": 6583.08,
+          "p99_ms": 7514.75,
+          "max_ms": 7792.27,
+          "statuses": {
+            "200": 400
+          }
+        },
+        "200:rank": {
+          "requests": 1,
+          "failures": 0,
+          "p50_ms": 371.06,
+          "p95_ms": 371.06,
+          "p99_ms": 371.06,
+          "max_ms": 371.06,
+          "statuses": {
+            "200": 1
+          }
+        }
+      },
+      "errors": [],
+      "integrity": {
+        "attempts": 200,
+        "submitted": 200,
+        "answers": 1000,
+        "evaluations": 1000,
+        "completed_evaluations": 1000,
+        "correct_composite_scores": 200,
+        "ranked": 200,
+        "warnings": 0
+      }
+    }
+  ]
+}

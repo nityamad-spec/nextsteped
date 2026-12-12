@@ -1,0 +1,1 @@
+- Keep screening pressure tests opt-in and fixture-ID-restricted, with simulated provider execution only in expiring temporary copies; this prevents benchmark modes from affecting real candidates or grading.

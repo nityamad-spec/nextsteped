@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Build and run isolated 25-candidate baseline and 200-candidate technical screening burst; 3,401 measured requests at 200 candidates, zero errors, 200 submitted and 1,000 correct persisted evaluations; p95 final submission 5.88s. Admin Results readback passed; temporary fixtures and mock functions removed; real Judge0/browser/soak capacity remains outside this simulated-provider benchmark.
+
 - [x] Screening parallel question sets: test-wide sets, optional cloning, strict equal per-section counts, random attempt assignment, set-scoped grading and results/export.
 - [x] Verify set management, publishing parity, random assignment and set-isolated scoring with focused tests and isolated end-to-end fixtures; 36 focused tests, clean typecheck/build, real eight-candidate assignment and narrow-screen rendering pass. Temporary fixtures and admin profile removed; existing screening submissions unchanged. Live Bolna sync not exercised.
 
