@@ -4,7 +4,7 @@ import { CheckCircle2, Loader2, Mic, MicOff, Phone, PhoneOff } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { callRunner, formatClock, type RunnerSnapshot } from "@/lib/screeningRunner";
+import { callRunner, type RunnerSnapshot } from "@/lib/screeningRunner";
 
 type Voice = NonNullable<NonNullable<RunnerSnapshot["section"]>["voice"]>;
 
@@ -22,7 +22,6 @@ export default function LiveInterview({ token, voice, run }: { token: string; vo
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const call = useRef<BolnaWebCall | null>(null);
   const rowId = useRef<string | null>(null);
@@ -52,13 +51,6 @@ export default function LiveInterview({ token, voice, run }: { token: string; vo
     };
   }, [close]);
 
-  useEffect(() => {
-    if (phase !== "active") return;
-    const began = Date.now();
-    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - began) / 1000)), 1000);
-    return () => clearInterval(timer);
-  }, [phase]);
-
   const start = async () => {
     setError(null);
     setPhase("connecting");
@@ -76,7 +68,6 @@ export default function LiveInterview({ token, voice, run }: { token: string; vo
       });
       call.current = next;
       next.on("call-start", () => {
-        setElapsed(0);
         setPhase("active");
         if (rowId.current) void callRunner({ action: "voice_call_connected", token, call_id: rowId.current }).catch(() => undefined);
       });
@@ -111,7 +102,6 @@ export default function LiveInterview({ token, voice, run }: { token: string; vo
             </span>
             <div>
               <p className="font-medium">{speaking ? "Interviewer is speaking" : muted ? "Your microphone is muted" : "Listening to you"}</p>
-              <p className="font-mono text-sm tabular-nums text-muted-foreground">{formatClock(elapsed)}</p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
               <Button variant="outline" onClick={toggleMute}>{muted ? <MicOff className="mr-2 h-4 w-4" /> : <Mic className="mr-2 h-4 w-4" />}{muted ? "Unmute" : "Mute"}</Button>

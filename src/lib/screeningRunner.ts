@@ -57,14 +57,20 @@ export async function uploadRecording(token: string, questionId: string, blob: B
 }
 
 /**
- * Decides which question a candidate is working on when a section shows several at once: the one they last
- * touched while it is still on screen, otherwise the visible one nearest the middle of the window.
+ * A section shows one question at a time, so the question on screen is the one being timed.
+ * Voice answers are never paced, so they are not timed.
  */
-export function activeQuestion(cards: { id: string; top: number; bottom: number }[], viewportHeight: number, lastTouched: string | null): string | null {
-  const visible = cards.filter((c) => c.bottom > 0 && c.top < viewportHeight);
-  if (!visible.length) return null;
-  if (lastTouched && visible.some((c) => c.id === lastTouched)) return lastTouched;
-  const middle = viewportHeight / 2;
-  const distance = (c: { top: number; bottom: number }) => (c.top <= middle && c.bottom >= middle ? 0 : Math.min(Math.abs(c.top - middle), Math.abs(c.bottom - middle)));
-  return visible.reduce((best, c) => (distance(c) < distance(best) ? c : best)).id;
+export function timedQuestionId(questions: Pick<RunnerQuestion, "id" | "format">[], index: number): string | null {
+  const q = questions[index];
+  return q && q.format !== "voice" ? q.id : null;
+}
+
+/** Whether a saved answer counts as answered in the question navigator; untouched starter code does not. */
+export function isAnswered(
+  question: Pick<RunnerQuestion, "starter_code">,
+  answer: Partial<Pick<RunnerAnswer, "selected_option_id" | "answer_text" | "code" | "language" | "has_audio">>,
+): boolean {
+  if (answer.has_audio || answer.selected_option_id || answer.answer_text?.trim()) return true;
+  if (answer.code?.trim()) return answer.code !== starterCode(question, answer.language ?? "python");
+  return false;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeQuestion, formatClock, secondsLeft, starterCode } from "./screeningRunner";
+import { formatClock, isAnswered, timedQuestionId, secondsLeft, starterCode } from "./screeningRunner";
 
 describe("screening runner timing", () => {
   it("uses the server clock offset for the countdown", () => {
@@ -19,15 +19,29 @@ describe("starter code by chosen language", () => {
 });
 
 describe("which question is being timed", () => {
-  const cards = [{ id: "q1", top: -300, bottom: -20 }, { id: "q2", top: 0, bottom: 200 }, { id: "q3", top: 220, bottom: 700 }, { id: "q4", top: 900, bottom: 1300 }];
-  it("times the question the candidate last touched while it is on screen", () => {
-    expect(activeQuestion(cards, 800, "q2")).toBe("q2");
+  const questions = [{ id: "q1", format: "mcq" as const }, { id: "q2", format: "coding" as const }, { id: "q3", format: "voice" as const }];
+  it("times only the question shown to the candidate", () => {
+    expect(timedQuestionId(questions, 0)).toBe("q1");
+    expect(timedQuestionId(questions, 1)).toBe("q2");
   });
-  it("falls back to the visible question nearest the middle once the touched one scrolls away", () => {
-    expect(activeQuestion(cards, 800, "q1")).toBe("q3");
-    expect(activeQuestion(cards, 800, null)).toBe("q3");
+  it("never times a voice answer or a missing question", () => {
+    expect(timedQuestionId(questions, 2)).toBeNull();
+    expect(timedQuestionId(questions, 5)).toBeNull();
+    expect(timedQuestionId([], 0)).toBeNull();
   });
-  it("times nothing when no question is on screen", () => {
-    expect(activeQuestion([{ id: "q1", top: 900, bottom: 1200 }], 800, "q1")).toBeNull();
+});
+
+describe("which questions count as answered", () => {
+  const q = { starter_code: "print(1)" };
+  it("counts a chosen option, typed text, changed code or a recording", () => {
+    expect(isAnswered(q, { selected_option_id: "opt_2" })).toBe(true);
+    expect(isAnswered(q, { answer_text: " 42 " })).toBe(true);
+    expect(isAnswered(q, { code: "print(2)", language: "python" })).toBe(true);
+    expect(isAnswered(q, { has_audio: true })).toBe(true);
+  });
+  it("does not count blanks or untouched starter code", () => {
+    expect(isAnswered(q, {})).toBe(false);
+    expect(isAnswered(q, { answer_text: "   " })).toBe(false);
+    expect(isAnswered(q, { code: "print(1)", language: "python" })).toBe(false);
   });
 });

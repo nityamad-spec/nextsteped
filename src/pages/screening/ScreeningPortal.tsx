@@ -14,7 +14,7 @@ import LiveInterview from "@/components/screening/LiveInterview";
 import { useProctoring, fullscreenSupported, exitFullscreen, type ProctorViolation } from "@/hooks/useProctoring";
 import { displayOptions } from "@/lib/optionIds";
 import {
-  activeQuestion, callRunner, formatClock, RunnerError, SCREENING_LANGUAGES, secondsLeft, starterCode, uploadRecording,
+  callRunner, formatClock, isAnswered, RunnerError, SCREENING_LANGUAGES, secondsLeft, starterCode, timedQuestionId, uploadRecording,
   type RunnerAnswer, type RunnerQuestion, type RunnerSnapshot, type ScreeningLanguage,
 } from "@/lib/screeningRunner";
 
@@ -132,7 +132,24 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
   const [leaving, setLeaving] = useState(false);
   useEffect(() => { setLeaving(false); }, [section.id, section.started]);
   const started = section.started;
-  const timers = useQuestionTimers(token, section, !started || !!warning || leaving);
+  // One question is shown at a time; the rest stay mounted but hidden so typed answers and editors are kept.
+  const questions = useMemo(() => section.questions ?? [], [section.questions]);
+  const [index, setIndex] = useState(0);
+  useEffect(() => { setIndex(0); }, [section.id]);
+  const shown = Math.min(index, Math.max(questions.length - 1, 0));
+  const [answered, setAnswered] = useState<Set<string>>(new Set());
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  useEffect(() => {
+    const s = sectionRef.current;
+    setAnswered(new Set((s.answers ?? []).filter((a) => { const q = s.questions?.find((x) => x.id === a.question_id); return !!q && isAnswered(q, a); }).map((a) => a.question_id)));
+  }, [section.id, section.started]);
+  const markAnswered = useCallback((id: string, done: boolean) => setAnswered((prev) => {
+    if (prev.has(id) === done) return prev;
+    const next = new Set(prev); if (done) next.add(id); else next.delete(id); return next;
+  }), []);
+  const timers = useQuestionTimers(token, section, timedQuestionId(questions, shown), !started || !!warning || leaving);
+  const goTo = (i: number) => { void timers.flush(); setIndex(i); window.scrollTo({ top: 0 }); };
   useEffect(() => {
     if (!leaving) return;
     void (async () => { await exitFullscreen(); await timers.flush(); await run({ action: "finish_section" }); setLeaving(false); })();
@@ -154,6 +171,7 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
   }, [left, section.id, run]);
 
   const total = snap.sections.length;
+  const unanswered = questions.filter((q) => !answered.has(q.id)).length;
   const [confirmFinish, setConfirmFinish] = useState(false);
   // Voice sections ask for the microphone before the section starts, so the browser's prompt never interrupts the proctored test.
   const [mic, setMic] = useState<"unknown" | "ready" | "blocked">("unknown");
@@ -208,18 +226,30 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
       <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 p-4">
         {error && <p className="text-sm text-destructive">{error}</p>}
         {section.voice?.mode === "live" && <LiveInterview token={token} voice={section.voice} run={run} />}
-        {(section.questions ?? []).map((q, i) => (
-          <QuestionCard key={q.id} index={i + 1} q={q} token={token} seed={`${snap.attempt_id}:${q.id}`} timers={timers}
-            answer={section.answers?.find((a) => a.question_id === q.id)} />
+        {questions.length > 1 && (
+          <nav aria-label="Questions" className="flex flex-wrap gap-2">
+            {questions.map((q, i) => (
+              <Button key={q.id} size="sm" className="h-8 w-8 p-0" variant={i === shown ? "default" : answered.has(q.id) ? "secondary" : "outline"}
+                aria-current={i === shown ? "step" : undefined} aria-label={`Question ${i + 1}${answered.has(q.id) ? ", answered" : ", not answered"}`}
+                onClick={() => goTo(i)}>{i + 1}</Button>
+            ))}
+          </nav>
+        )}
+        {questions.map((q, i) => (
+          <QuestionCard key={q.id} index={i + 1} total={questions.length} hidden={i !== shown} q={q} token={token} seed={`${snap.attempt_id}:${q.id}`} timers={timers}
+            onAnswered={markAnswered} answer={section.answers?.find((a) => a.question_id === q.id)} />
         ))}
-        <div className="flex justify-end pb-8">
+        <div className="flex items-center justify-between gap-3 pb-8">
+          {questions.length > 1 ? <Button variant="outline" disabled={shown === 0} onClick={() => goTo(shown - 1)}>Previous</Button> : <span />}
           <ConfirmDialog open={confirmFinish} onOpenChange={setConfirmFinish}
             title={section.position === total ? "Submit the test?" : "Finish this section?"}
-            description={`${section.voice ? "This ends the interview. " : ""}${section.position === total ? "You cannot change your answers afterwards." : "You cannot return to this section or change its answers afterwards."}`}
+            description={`${section.voice ? "This ends the interview. " : ""}${unanswered ? `${unanswered} question${unanswered === 1 ? " is" : "s are"} not answered. ` : ""}${section.position === total ? "You cannot change your answers afterwards." : "You cannot return to this section or change its answers afterwards."}`}
             action={section.position === total ? "Submit test" : "Finish & continue"} onConfirm={() => setLeaving(true)} />
-          <Button onClick={() => setConfirmFinish(true)} disabled={leaving}>
-            {section.position === total ? "Submit test" : "Finish section"}
-          </Button>
+          {shown < questions.length - 1
+            ? <Button onClick={() => goTo(shown + 1)}>Next</Button>
+            : <Button onClick={() => setConfirmFinish(true)} disabled={leaving}>
+                {section.position === total ? "Submit test" : "Finish section"}
+              </Button>}
         </div>
       </main>
       {warning && (
@@ -233,16 +263,18 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
   );
 }
 
-type QuestionTimers = { touch: (id: string) => void; take: (id: string) => number; flush: () => Promise<void> };
+type QuestionTimers = { take: (id: string) => number; flush: () => Promise<void> };
 
 /**
- * Counts the seconds a candidate actively works on each question (never while the tab is hidden, the window
+ * Silently counts the seconds the question on screen is worked on (never while the tab is hidden, the window
  * is unfocused or a warning is showing) so scoring can compare it with the question's expected time.
+ * Nothing here is shown to the candidate; the section countdown is their only timer.
  */
-function useQuestionTimers(token: string, section: NonNullable<RunnerSnapshot["section"]>, paused: boolean): QuestionTimers {
+function useQuestionTimers(token: string, section: NonNullable<RunnerSnapshot["section"]>, currentId: string | null, paused: boolean): QuestionTimers {
   const seconds = useRef(new Map<string, number>());
   const dirty = useRef(new Set<string>());
-  const touched = useRef<string | null>(null);
+  const current = useRef(currentId);
+  current.current = currentId;
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const answers = useRef(section.answers);
@@ -250,7 +282,7 @@ function useQuestionTimers(token: string, section: NonNullable<RunnerSnapshot["s
   // Resuming a section continues from the time already saved for each question.
   useEffect(() => {
     seconds.current = new Map((answers.current ?? []).flatMap((a) => (a.time_spent_seconds != null ? [[a.question_id, a.time_spent_seconds] as [string, number]] : [])));
-    dirty.current = new Set(); touched.current = null;
+    dirty.current = new Set();
   }, [section.id, section.started]);
   const flush = useCallback(async () => {
     const ids = [...dirty.current];
@@ -262,11 +294,7 @@ function useQuestionTimers(token: string, section: NonNullable<RunnerSnapshot["s
   useEffect(() => {
     const tick = setInterval(() => {
       if (pausedRef.current || document.hidden || !document.hasFocus()) return;
-      const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-timed-question]")).map((el) => {
-        const r = el.getBoundingClientRect();
-        return { id: el.dataset.timedQuestion!, top: r.top, bottom: r.bottom };
-      });
-      const id = activeQuestion(cards, window.innerHeight, touched.current);
+      const id = current.current;
       if (!id) return;
       seconds.current.set(id, (seconds.current.get(id) ?? 0) + 1);
       dirty.current.add(id);
@@ -275,7 +303,6 @@ function useQuestionTimers(token: string, section: NonNullable<RunnerSnapshot["s
     return () => { clearInterval(tick); clearInterval(sync); };
   }, [flush]);
   return useMemo(() => ({
-    touch: (id: string) => { touched.current = id; },
     take: (id: string) => { dirty.current.delete(id); return seconds.current.get(id) ?? 0; },
     flush,
   }), [flush]);
@@ -299,18 +326,18 @@ const SaveNote = ({ state }: { state: string }) => (
   <span className="text-xs text-muted-foreground" aria-live="polite">{state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? <span className="text-destructive">Not saved — check your connection</span> : ""}</span>
 );
 
-function QuestionCard({ q, index, token, seed, answer, timers }: { q: RunnerQuestion; index: number; token: string; seed: string; answer?: RunnerAnswer; timers: QuestionTimers }) {
-  const { state, save } = useSaver(token, q.id, timers);
-  const touch = () => timers.touch(q.id);
+function QuestionCard({ q, index, total, hidden, token, seed, answer, timers, onAnswered }: { q: RunnerQuestion; index: number; total: number; hidden: boolean; token: string; seed: string; answer?: RunnerAnswer; timers: QuestionTimers; onAnswered: (id: string, done: boolean) => void }) {
+  const { state, save: persist } = useSaver(token, q.id, timers);
+  const save = useCallback((fields: Record<string, unknown>, delay?: number) => { onAnswered(q.id, isAnswered(q, fields)); persist(fields, delay); }, [q, onAnswered, persist]);
   return (
-    <Card data-timed-question={q.format === "voice" ? undefined : q.id} onPointerDownCapture={touch} onFocusCapture={touch} onKeyDownCapture={touch}>
-      <CardHeader className="pb-3"><div className="flex items-start justify-between gap-3"><CardDescription>Question {index}</CardDescription><SaveNote state={state} /></div>
+    <Card hidden={hidden}>
+      <CardHeader className="pb-3"><div className="flex items-start justify-between gap-3"><CardDescription>Question {index} of {total}</CardDescription><SaveNote state={state} /></div>
         <p className="whitespace-pre-wrap font-medium">{q.prompt}</p></CardHeader>
       <CardContent>
         {(q.format === "mcq" || q.format === "true_false") && <ChoiceAnswer q={q} seed={seed} initial={answer?.selected_option_id ?? null} onChange={(id) => save({ selected_option_id: id })} />}
         {q.format === "short_answer" && <Textarea rows={4} defaultValue={answer?.answer_text ?? ""} onChange={(e) => save({ answer_text: e.target.value }, 800)} aria-label={`Answer to question ${index}`} />}
         {q.format === "coding" && <CodingAnswer q={q} token={token} initialCode={answer?.code ?? null} initialLang={answer?.language ?? null} save={save} />}
-        {q.format === "voice" && <VoiceAnswer q={q} token={token} hasAudio={!!answer?.has_audio} />}
+        {q.format === "voice" && <VoiceAnswer q={q} token={token} hasAudio={!!answer?.has_audio} onSaved={() => onAnswered(q.id, true)} />}
       </CardContent>
     </Card>
   );
@@ -381,11 +408,10 @@ function CodingAnswer({ q, token, initialCode, initialLang, save }: { q: RunnerQ
   );
 }
 
-function VoiceAnswer({ q, token, hasAudio }: { q: RunnerQuestion; token: string; hasAudio: boolean }) {
+function VoiceAnswer({ q, token, hasAudio, onSaved }: { q: RunnerQuestion; token: string; hasAudio: boolean; onSaved: () => void }) {
   const limit = q.time_limit_seconds ?? 120;
   const [phase, setPhase] = useState<"idle" | "recording" | "uploading" | "done" | "error">(hasAudio ? "done" : "idle");
   const [confirmRedo, setConfirmRedo] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const rec = useRef<MediaRecorder | null>(null);
   const tick = useRef<ReturnType<typeof setInterval>>();
@@ -403,12 +429,12 @@ function VoiceAnswer({ q, token, hasAudio }: { q: RunnerQuestion; token: string;
     r.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
       setPhase("uploading");
-      try { await uploadRecording(token, q.id, new Blob(chunks, { type: r.mimeType || "audio/webm" })); setPhase("done"); }
+      try { await uploadRecording(token, q.id, new Blob(chunks, { type: r.mimeType || "audio/webm" })); setPhase("done"); onSaved(); }
       catch (e) { setPhase("error"); setMsg((e as Error).message); }
     };
-    rec.current = r; r.start(); setElapsed(0); setPhase("recording");
+    rec.current = r; r.start(); setPhase("recording");
     const began = Date.now();
-    tick.current = setInterval(() => { const s = Math.floor((Date.now() - began) / 1000); setElapsed(s); if (s >= limit) stop(); }, 250);
+    tick.current = setInterval(() => { if ((Date.now() - began) / 1000 >= limit) stop(); }, 250);
   };
   return (
     <div className="space-y-3">
@@ -416,7 +442,7 @@ function VoiceAnswer({ q, token, hasAudio }: { q: RunnerQuestion; token: string;
         description="This replaces your saved answer." action="Record again" onConfirm={() => start()} />
       <p className="text-sm text-muted-foreground">You have up to {formatClock(limit)} to answer. Recording stops automatically. Recordings cannot be played back.</p>
       {phase === "recording" ? (
-        <div className="flex items-center gap-3"><span className="flex items-center gap-2 font-mono text-destructive"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />{formatClock(elapsed)} / {formatClock(limit)}</span>
+        <div className="flex items-center gap-3"><span className="flex items-center gap-2 font-mono text-destructive"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />Recording…</span>
           <Button size="sm" variant="destructive" onClick={stop}><Square className="mr-2 h-4 w-4" />Stop</Button></div>
       ) : phase === "uploading" ? <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />Saving recording…</p>
         : <Button size="sm" variant={phase === "done" ? "outline" : "default"} onClick={() => { if (phase === "done") setConfirmRedo(true); else start(); }}>
