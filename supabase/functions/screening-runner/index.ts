@@ -10,7 +10,8 @@ import { z } from 'npm:zod@3';
 import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
 import { randomScreeningSetId } from '../_shared/screening-sets.ts';
 import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance } from '../_shared/screening-voice.ts';
-import { screeningProgress } from '../_shared/screening-progress.ts';
+import { answeredQuestionIds, screeningProgress } from '../_shared/screening-progress.ts';
+import { MAX_ANSWER_CODE, MAX_ANSWER_TEXT, replayClock, SYNC_BATCH, violationIsNew } from '../_shared/screening-offline.ts';
 import { isOpenQuestion, nextQuestionPosition, openQuestion } from '../_shared/screening-forward.ts';
 import { attemptExpiry, breakDeadline, sectionCompletionTime, SCREENING_GRACE_MS } from '../_shared/screening-timing.ts';
 
@@ -27,7 +28,24 @@ async function sha256(s: string) {
 }
 const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32))).map((x) => x.toString(16).padStart(2, '0')).join('');
 
+const Token = z.string().length(64);
+const Seconds = z.number().int().min(0).max(86400).optional();
+const Kind = z.enum(['tab_hidden', 'window_blur', 'fullscreen_exit', 'page_hide']);
+/** One step the candidate's page recorded, possibly while it had no connection. */
+const SyncEvent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('start_section'), section_position: z.number().int().min(1).max(1000) }),
+  z.object({ type: z.literal('answer'), question_id: z.string().uuid(), time_spent_seconds: Seconds,
+    selected_option_id: z.string().regex(/^opt_\d+$/).nullable().optional(), answer_text: z.string().max(MAX_ANSWER_TEXT).nullable().optional(),
+    code: z.string().max(MAX_ANSWER_CODE).nullable().optional(), language: z.enum(LANGS).nullable().optional() }),
+  z.object({ type: z.literal('next'), question_id: z.string().uuid(), time_spent_seconds: Seconds }),
+  z.object({ type: z.literal('finish_section'), section_position: z.number().int().min(1).max(1000), question_id: z.string().uuid().optional(), time_spent_seconds: Seconds }),
+  z.object({ type: z.literal('violation'), kind: Kind, n: z.number().int().min(1).max(100).optional() }),
+]).and(z.object({ seq: z.number().int().min(1), at: z.string().datetime() }));
+type SyncEvent = z.infer<typeof SyncEvent>;
+
 const Body = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('sync'), token: Token, attempt_id: z.string().uuid().nullable().optional(), more: z.boolean().optional(), events: z.array(SyncEvent).max(SYNC_BATCH) }),
+  z.object({ action: z.literal('bundle'), token: Token }),
   z.object({ action: z.literal('verify'), email: z.string().trim().email().max(320), code: z.string().trim().min(4).max(40) }),
   z.object({ action: z.literal('state'), token: z.string().length(64) }),
   z.object({ action: z.literal('start_section'), token: z.string().length(64) }),
@@ -57,8 +75,7 @@ async function sections(testId: string) {
   const { data } = await db.from('screening_sections').select('id,title,kind,position,duration_minutes,instructions').eq('test_id', testId).order('position');
   return data ?? [];
 }
-async function submit(a: Attempt) {
-  const now = new Date().toISOString();
+async function submit(a: Attempt, now = new Date().toISOString()) {
   await db.from('screening_attempts').update({ status: 'submitted', submitted_at: now }).eq('id', a.id).eq('status', 'active');
   await db.from('screening_candidates').update({ status: 'submitted' }).eq('id', a.candidate_id);
   a.status = 'submitted';
@@ -68,7 +85,7 @@ async function advance(a: Attempt, secs: Awaited<ReturnType<typeof sections>>, c
   const cur = secs.find((s) => s.position === a.current_position);
   if (cur) await db.from('screening_section_attempts').update({ completed_at: completedAt }).eq('attempt_id', a.id).eq('section_id', cur.id).is('completed_at', null);
   const next = secs.find((s) => s.position > a.current_position);
-  if (!next) return submit(a);
+  if (!next) return submit(a, completedAt);
   await db.from('screening_attempts').update({ current_position: next.position }).eq('id', a.id);
   a.current_position = next.position;
 }
@@ -81,24 +98,24 @@ async function windowEnd(a: Attempt): Promise<string | null> {
   return data?.window_end ?? null;
 }
 /** Auto-advances through sections whose server deadline has passed, and submits attempts left waiting too long. */
-async function settle(a: Attempt) {
-  const secs = await sections(a.test_id);
+async function settle(a: Attempt, nowMs = Date.now(), known?: Awaited<ReturnType<typeof sections>>) {
+  const secs = known ?? await sections(a.test_id);
   for (let i = 0; i < secs.length && a.status === 'active'; i++) {
     const cur = secs.find((s) => s.position === a.current_position);
-    if (!cur) { await submit(a); break; }
+    if (!cur) { await submit(a, new Date(nowMs).toISOString()); break; }
     const { data: sa } = await db.from('screening_section_attempts').select('deadline,completed_at').eq('attempt_id', a.id).eq('section_id', cur.id).maybeSingle();
     if (!sa) {
       // Waiting to begin a section: an unattended attempt is submitted once the break or the test window runs out.
-      if (attemptExpiry({ sectionDeadline: null, lastCompletedAt: await lastCompletedAt(a), windowEnd: await windowEnd(a) }, Date.now())) await submit(a);
+      if (attemptExpiry({ sectionDeadline: null, lastCompletedAt: await lastCompletedAt(a), windowEnd: await windowEnd(a) }, nowMs)) await submit(a, new Date(nowMs).toISOString());
       break;
     }
-    if (!sa.completed_at && Date.parse(sa.deadline) + GRACE_MS > Date.now()) break;
-    await advance(a, secs, sa.completed_at ?? sectionCompletionTime(sa.deadline, Date.now()));
+    if (!sa.completed_at && Date.parse(sa.deadline) + GRACE_MS > nowMs) break;
+    await advance(a, secs, sa.completed_at ?? sectionCompletionTime(sa.deadline, nowMs));
   }
   return secs;
 }
-async function current(a: Attempt) {
-  const secs = await settle(a);
+async function current(a: Attempt, nowMs = Date.now(), known?: Awaited<ReturnType<typeof sections>>) {
+  const secs = await settle(a, nowMs, known);
   const section = secs.find((s) => s.position === a.current_position) ?? null;
   const { data: sa } = section ? await db.from('screening_section_attempts').select('started_at,deadline,completed_at,question_position').eq('attempt_id', a.id).eq('section_id', section.id).maybeSingle() : { data: null };
   return { secs, section, sa };
@@ -139,7 +156,9 @@ async function snapshot(a: Attempt) {
     db.from('screening_voice_calls').select('section_id').eq('attempt_id', a.id).not('connected_at', 'is', null).not('ended_at', 'is', null),
   ]);
   const progress = questionError || answerError || callError ? undefined
-    : screeningProgress(allQuestions ?? [], allAnswers ?? [], new Set((endedCalls ?? []).map((c) => c.section_id)), section?.id);
+    : { ...screeningProgress(allQuestions ?? [], allAnswers ?? [], new Set((endedCalls ?? []).map((c) => c.section_id)), section?.id),
+      // IDs only (no content), so the page can keep its progress bar right while it works without a connection.
+      answered_ids: answeredQuestionIds(allQuestions ?? [], allAnswers ?? [], new Set((endedCalls ?? []).map((c) => c.section_id))) };
   const base = { status: a.status, attempt_id: a.id, test: test, warnings: a.warning_count, allowed_warnings: ALLOWED_WARNINGS,
     progress, sections: secs.map((s) => ({ title: s.title, kind: s.kind, position: s.position, duration_minutes: s.duration_minutes })) };
   if (a.status !== 'active' || !section) return { ...base, section: null };
@@ -162,7 +181,7 @@ async function snapshot(a: Attempt) {
       answers: (answers ?? []).map((x) => ({ ...x, audio_path: undefined, has_audio: !!x.audio_path })) } };
 }
 /** Active time on one question can never exceed the time since its section started. */
-const sectionElapsed = (startedAt: string) => Math.max(0, Math.ceil((Date.now() - Date.parse(startedAt)) / 1000));
+const sectionElapsed = (startedAt: string, nowMs = Date.now()) => Math.max(0, Math.ceil((nowMs - Date.parse(startedAt)) / 1000));
 /** The question must belong to the current, running section. */
 async function questionInSection(a: Attempt, questionId: string) {
   const { section, sa } = await current(a);
@@ -173,6 +192,78 @@ async function questionInSection(a: Attempt, questionId: string) {
   // A question that was left (or not reached yet) can no longer be answered, run or recorded.
   const open = isOpenQuestion(await questionOrder(section.id, a.set_id), sa.question_position, q.id);
   return { ...q, open, elapsed: sectionElapsed(sa.started_at) };
+}
+
+/** Records one window-leaving violation; the second one locks the attempt. */
+async function recordViolation(a: Attempt, kind: string, at = new Date().toISOString()) {
+  if (a.status !== 'active') return;
+  await db.from('screening_violations').insert({ attempt_id: a.id, kind, created_at: at });
+  const warnings = a.warning_count + 1;
+  const locked = warnings > ALLOWED_WARNINGS;
+  await db.from('screening_attempts').update({ warning_count: warnings, ...(locked ? { status: 'voided', voided_at: at } : {}) }).eq('id', a.id);
+  if (locked) await db.from('screening_candidates').update({ status: 'voided' }).eq('id', a.candidate_id);
+  a.warning_count = warnings; if (locked) a.status = 'voided';
+}
+/**
+ * Replays steps the page recorded (possibly offline) in order, each at the time the device reported, never in the
+ * future and never before the previous step. Every rule still applies at that time: the section deadline, the break
+ * limit, the forward-only place and the two-strike lock. A step that does not fit is skipped, so resending is safe.
+ */
+async function replay(a: Attempt, events: SyncEvent[]) {
+  const realNow = Date.now();
+  const secs = await sections(a.test_id);
+  const cache = new Map<string, { id: string; format: string }[]>();
+  const sectionQuestions = async (sectionId: string) => {
+    if (!cache.has(sectionId)) {
+      const { data } = await db.from('screening_questions').select('id,format').eq('section_id', sectionId).eq('set_id', a.set_id).order('position').order('id');
+      cache.set(sectionId, data ?? []);
+    }
+    return cache.get(sectionId)!;
+  };
+  let clock = 0;
+  for (const e of [...events].sort((x, y) => x.seq - y.seq)) {
+    if (a.status !== 'active') break;
+    const t = replayClock(e.at, clock, realNow); clock = t;
+    const at = new Date(t).toISOString();
+    if (e.type === 'violation') { if (violationIsNew(a.warning_count, e.n)) await recordViolation(a, e.kind, at); continue; }
+    const { section, sa } = await current(a, t, secs);
+    if (a.status !== 'active' || !section) break;
+    // Spoken sections need a live connection and are never replayed.
+    if (section.kind === 'voice') continue;
+    if (e.type === 'start_section') {
+      if (!sa && section.position === e.section_position) {
+        await db.from('screening_section_attempts').insert({ attempt_id: a.id, section_id: section.id, started_at: at, deadline: new Date(t + section.duration_minutes * 60_000).toISOString() });
+      }
+      continue;
+    }
+    if (!sa || sa.completed_at || Date.parse(sa.deadline) + GRACE_MS < t) continue;
+    const qs = await sectionQuestions(section.id);
+    const ids = qs.map((q) => q.id);
+    const openId = openQuestion(ids, sa.question_position)?.id;
+    const elapsed = sectionElapsed(sa.started_at, t);
+    const stampTime = async (questionId?: string, seconds?: number) => {
+      if (!questionId || questionId !== openId || seconds === undefined) return;
+      await db.from('screening_answers').upsert({ attempt_id: a.id, question_id: questionId, time_spent_seconds: Math.min(seconds, elapsed) }, { onConflict: 'attempt_id,question_id' });
+    };
+    if (e.type === 'answer') {
+      // Forward-only: only the question open at that moment can be answered.
+      const q = qs.find((x) => x.id === e.question_id);
+      if (!q || q.id !== openId) continue;
+      const { error } = await db.from('screening_answers').upsert({ attempt_id: a.id, question_id: q.id, updated_at: at,
+        ...(e.time_spent_seconds === undefined ? {} : { time_spent_seconds: Math.min(e.time_spent_seconds, elapsed) }),
+        selected_option_id: ['mcq', 'true_false'].includes(q.format) ? e.selected_option_id ?? null : null,
+        answer_text: q.format === 'short_answer' ? e.answer_text ?? null : null,
+        code: q.format === 'coding' ? e.code ?? null : null, language: q.format === 'coding' ? e.language ?? null : null }, { onConflict: 'attempt_id,question_id' });
+      if (error) throw error;
+    } else if (e.type === 'next') {
+      await stampTime(e.question_id, e.time_spent_seconds);
+      const next = nextQuestionPosition(ids, sa.question_position, e.question_id);
+      if (next) await db.from('screening_section_attempts').update({ question_position: next }).eq('attempt_id', a.id).eq('section_id', section.id).eq('question_position', sa.question_position);
+    } else if (e.type === 'finish_section' && section.position === e.section_position) {
+      await stampTime(e.question_id, e.time_spent_seconds);
+      await advance(a, secs, sectionCompletionTime(sa.deadline, t));
+    }
+  }
 }
 
 Deno.serve(async (req) => {
@@ -229,6 +320,28 @@ Deno.serve(async (req) => {
 
     if (b.action === 'state') return json(await snapshot(a));
 
+    if (b.action === 'sync') {
+      // Steps kept from an earlier attempt on the same device (before a retake) are dropped, not applied.
+      const mine = !b.attempt_id || b.attempt_id === a.id;
+      if (mine && b.events.length) await replay(a, b.events);
+      const acked_seq = b.events.reduce((m, e) => Math.max(m, e.seq), 0);
+      // More steps are on their way: do not judge the attempt against the real clock until the last of them has arrived.
+      if (b.more) return json({ acked_seq, attempt_id: a.id });
+      return json({ ...(await snapshot(a)), acked_seq });
+    }
+
+    if (b.action === 'bundle') {
+      if (a.status !== 'active') return json({ error: 'This test is no longer open.' }, 409);
+      // Everything the page needs to keep going without a connection: every written section's questions for the
+      // candidate's own set, with no answer keys. Spoken sections send no questions; they need a live connection.
+      const out = [];
+      for (const s of await sections(a.test_id)) {
+        const qs = await sanitizedQuestions(s.id, a.set_id);
+        out.push({ ...s, question_ids: qs.map((q) => q.id), questions: s.kind === 'voice' ? [] : qs });
+      }
+      return json({ attempt_id: a.id, sections: out });
+    }
+
     if (b.action === 'start_section') {
       const { section, sa } = await current(a);
       if (a.status === 'active' && section && !sa) {
@@ -254,13 +367,7 @@ Deno.serve(async (req) => {
     }
 
     if (b.action === 'violation') {
-      if (a.status !== 'active') return json(await snapshot(a));
-      await db.from('screening_violations').insert({ attempt_id: a.id, kind: b.kind });
-      const warnings = a.warning_count + 1;
-      const locked = warnings > ALLOWED_WARNINGS;
-      await db.from('screening_attempts').update({ warning_count: warnings, ...(locked ? { status: 'voided', voided_at: new Date().toISOString() } : {}) }).eq('id', a.id);
-      if (locked) await db.from('screening_candidates').update({ status: 'voided' }).eq('id', a.candidate_id);
-      a.warning_count = warnings; if (locked) a.status = 'voided';
+      await recordViolation(a, b.kind);
       return json(await snapshot(a));
     }
 

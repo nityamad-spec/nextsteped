@@ -239,3 +239,4 @@
 - [ ] Live Bolna interview orchestration and persisted mock response/evaluation data — deferred to Phase 2 approval; Phase 1 stores Agent IDs only and captures downloadable audio in-session.
 
 - [x] Screening forward-only navigation: server-kept question place, no going back or viewing earlier questions, confirm before skipping a blank — 64 tests, live temporary-fixture server check and simulated candidate check passed; needs publishing
+- [x] Screening offline test-taking: whole written test preloaded, on-device step queue with in-order replay on reconnect, offline banner/hold screen, sample runs disabled offline — unit tests, live temporary-fixture replay and a real offline browser run passed; needs publishing

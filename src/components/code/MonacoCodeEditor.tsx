@@ -161,3 +161,18 @@ export default function MonacoCodeEditor({ value, onChange, language, readOnly, 
     />
   );
 }
+
+let editorPreloaded = false;
+/**
+ * Fetches the parts of the editor that normally load on first use (its background worker and the syntax
+ * colouring for each language) while there is a connection, so the editor still opens if the connection drops later.
+ */
+export function preloadEditor(languages: string[] = ["python", "cpp", "java", "javascript", "go", "rust"]) {
+  if (editorPreloaded) return;
+  editorPreloaded = true;
+  try {
+    const worker = new EditorWorker();
+    setTimeout(() => worker.terminate(), 5000);
+    for (const id of languages) monaco.editor.createModel("", id).dispose();
+  } catch { /* the editor loads these itself when it opens */ }
+}

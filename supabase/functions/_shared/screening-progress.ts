@@ -11,22 +11,28 @@ export interface ScreeningProgress {
   total: number; answered: number; active_answered: number;
 }
 
+/** IDs of the questions that count as answered; receives only the verified attempt's assigned set and its own evidence. */
+export function answeredQuestionIds(
+  questions: ScreeningProgressQuestion[], answers: ScreeningProgressAnswer[], endedInterviewSections: Set<string>,
+): string[] {
+  const byQuestion = new Map(answers.map((a) => [a.question_id, a]));
+  return questions.filter((q) => {
+    const a = byQuestion.get(q.id);
+    const starter = a?.language && a.language !== 'python' ? starterFor(a.language) : q.starter_code?.trim() ? q.starter_code : starterFor('python');
+    return endedInterviewSections.has(q.section_id) || !!(a && (
+      a.audio_path || a.selected_option_id || a.answer_text?.trim() || (a.code?.trim() && a.code !== starter)
+    ));
+  }).map((q) => q.id);
+}
+
 /** Receives only questions from the verified attempt's assigned set and its own evidence. */
 export function screeningProgress(
   questions: ScreeningProgressQuestion[], answers: ScreeningProgressAnswer[],
   endedInterviewSections: Set<string>, activeSectionId?: string,
 ): ScreeningProgress {
-  const byQuestion = new Map(answers.map((a) => [a.question_id, a]));
-  let answered = 0, active_answered = 0;
-  for (const q of questions) {
-    const a = byQuestion.get(q.id);
-    const starter = a?.language && a.language !== 'python' ? starterFor(a.language) : q.starter_code?.trim() ? q.starter_code : starterFor('python');
-    const done = endedInterviewSections.has(q.section_id) || !!(a && (
-      a.audio_path || a.selected_option_id || a.answer_text?.trim() || (a.code?.trim() && a.code !== starter)
-    ));
-    if (done) { answered++; if (q.section_id === activeSectionId) active_answered++; }
-  }
-  return { total: questions.length, answered, active_answered };
+  const done = new Set(answeredQuestionIds(questions, answers, endedInterviewSections));
+  const answered = questions.filter((q) => done.has(q.id));
+  return { total: questions.length, answered: answered.length, active_answered: answered.filter((q) => q.section_id === activeSectionId).length };
 }
 
 /** Replace the server's current-section count with the page's latest answer state. */

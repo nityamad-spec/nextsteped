@@ -14,7 +14,8 @@ export interface RunnerQuestion {
 }
 export interface RunnerAnswer { question_id: string; selected_option_id: string | null; answer_text: string | null; code: string | null; language: ScreeningLanguage | null; has_audio: boolean; time_spent_seconds?: number | null }
 export interface RunnerSnapshot {
-  progress?: { total: number; answered: number; active_answered: number };
+  /** `answered_ids` lists the answered questions by ID only, so the page can keep counting while it has no connection. */
+  progress?: { total: number; answered: number; active_answered: number; answered_ids?: string[] };
   status: "active" | "submitted" | "voided"; attempt_id: string; warnings: number; allowed_warnings: number; server_now?: string;
   test: { title: string; instructions: string | null } | null;
   sections: { title: string; kind: string; position: number; duration_minutes: number }[];
@@ -26,6 +27,13 @@ export interface RunnerSnapshot {
     questions?: RunnerQuestion[]; answers?: RunnerAnswer[]; question_number?: number; question_count?: number;
     /** Present when the section is a live conversation with the interviewer instead of recorded answers. */
     voice?: { mode: "live"; question_count: number; calls_used: number; max_calls: number; can_start: boolean } };
+}
+
+/** Sent once when the test opens: every written section's questions, so the test keeps working without a connection. */
+export interface RunnerBundle {
+  attempt_id: string;
+  sections: { id: string; title: string; kind: "aptitude" | "coding" | "voice"; position: number; duration_minutes: number; instructions: string | null;
+    question_ids: string[]; questions: RunnerQuestion[] }[];
 }
 
 export { displayedScreeningProgress } from '../../supabase/functions/_shared/screening-progress';
