@@ -13,7 +13,7 @@ export function assertNextWave(previous) {
 }
 export function plannedReservations(allocation=DEFAULT_ALLOCATION) { return 8 + 4 * 3 * (allocation.normal+allocation.retake+allocation.offline); }
 export function validateLimits(config, {full = true} = {}) {
-  for (const k of ['judge0Concurrency','judge0RequestsPerMinute','maxExecutions']) if (!Number.isInteger(config[k]) || config[k] <= 0) throw new Error(`Confirmed ${k} is required; no provider limits are assumed.`);
+  for (const k of (!full && config.serialCanary === true ? ['maxExecutions'] : ['judge0Concurrency','judge0RequestsPerMinute','maxExecutions'])) if (!Number.isInteger(config[k]) || config[k] <= 0) throw new Error(`Confirmed ${k} is required; no provider limits are assumed.`);
   if (config.maxExecutions > RUN_EXECUTION_CAP) throw new Error('The owner-approved hard cap is 2000 executions; configuration cannot raise it.');
   if (config.maxExecutions < 8) throw new Error('The two-candidate canary needs a budget of at least eight execution reservations.');
   if (full && config.maxExecutions < plannedReservations(config.allocation??DEFAULT_ALLOCATION)) throw new Error('The default complete workload exceeds the approved execution cap; choose a reduced workload before running.');
@@ -81,4 +81,10 @@ export async function durableStep(state,key,work,flush) {
   if(state.steps[key]?.started)throw new Error(`Uncertain operation ${key}; inspect and reconcile before resuming. No write is blindly retried.`);
   state.steps[key]={started:true};await flush();
   const value=await work();state.steps[key]={done:true,value};await flush();return value;
+}
+
+/** Same 16-byte lowercase-hex page identity accepted by the production screening runner. */
+export function screeningPageId(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 16) throw new Error("A page identity requires exactly 16 bytes.");
+  return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
 }

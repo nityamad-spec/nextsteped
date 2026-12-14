@@ -21,6 +21,10 @@ Provider polling: the production helper submits one job and polls up to 20 times
 - Confirm `judge0Concurrency`, `judge0RequestsPerMinute` and an assessment-free window. Supply these in the `/tmp` manifest `config`; no real account limits are defaulted. `maxExecutions` defaults to the owner's 2,000 cap and cannot be raised through configuration. Full load additionally requires `limitsConfirmed` and `safeWindowConfirmed`.
 - Preflight checks admin identity, free disk, non-fixture active screenings and the existing Judge0 handshake. It does not infer academic activity or provider allowance from connectivity. The operator confirms no real academic assessment/class activity. **Rate/concurrency allowance is still unconfirmed; no live execution yet.**
 
+## Small sequential canary without confirmed capacity
+
+With explicit owner approval, set `config.serialCanary=true` and run only `canary`. This processes the two candidates and their grading one at a time, with conservative provider dispatch of one possible execution per minute and at most eight execution reservations. These are test safety choices, not confirmed account limits. No full-load gate is relaxed; `run` still needs actual provider limits and an assessment-free window.
+
 ## Commands
 
 Use a unique run ID, for example `screening-20261215-a`. All files go to `/tmp/screening-load/<run-id>/` with restrictive permissions.

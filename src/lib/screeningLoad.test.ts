@@ -13,7 +13,7 @@ describe('screening pressure test measurements',()=>{
  });
 });
 
-import { allocationRows, DEFAULT_ALLOCATION, plannedReservations, schedule, assertNextWave, validateLimits, seeded, delayFor, batches, scenarioExpectation, integritySummary, ProviderGate, Checkpoints, durableStep } from '../../scripts/screening-load/workflow.mjs';
+import { screeningPageId, allocationRows, DEFAULT_ALLOCATION, plannedReservations, schedule, assertNextWave, validateLimits, seeded, delayFor, batches, scenarioExpectation, integritySummary, ProviderGate, Checkpoints, durableStep } from '../../scripts/screening-load/workflow.mjs';
 import { reportData, markdownReport } from '../../scripts/screening-load/report.mjs';
 const limits = {seed:2004, allocation:DEFAULT_ALLOCATION, judge0Concurrency:2, judge0RequestsPerMinute:1200, maxExecutions:2000, limitsConfirmed:true, safeWindowConfirmed:true, pricePerSubmission:0.0017};
 describe('four-wave real-provider pipeline rules',()=>{
@@ -34,6 +34,8 @@ describe('four-wave real-provider pipeline rules',()=>{
   expect(()=>validateLimits({...limits,safeWindowConfirmed:false})).toThrow();expect(()=>validateLimits({...limits,limitsConfirmed:false})).toThrow();expect(()=>validateLimits({...limits,maxExecutions:7},{full:false})).toThrow();expect(()=>validateLimits({...limits,maxExecutions:2001})).toThrow(/hard cap/);expect(()=>validateLimits(limits)).not.toThrow();
  });
  it('blocks the complete workload before spending when the approved cap is too small',()=>{expect(plannedReservations()).toBe(1808);expect(()=>validateLimits({...limits,maxExecutions:1807})).toThrow(/exceeds/);expect(()=>validateLimits({...limits,maxExecutions:2000})).not.toThrow();expect(()=>validateLimits({...limits,maxExecutions:2000},{full:false})).not.toThrow();});
+ it('allows only an explicitly approved serial canary without claiming provider limits',()=>{const c={...limits,serialCanary:true,judge0Concurrency:null,judge0RequestsPerMinute:null,limitsConfirmed:false};expect(()=>validateLimits(c,{full:false})).not.toThrow();expect(()=>validateLimits(c,{full:true})).toThrow();expect(()=>validateLimits({...c,serialCanary:false},{full:false})).toThrow();});
+ it('creates the exact 32-character lowercase-hex page identity required by the server',()=>{expect(screeningPageId(Uint8Array.from({length:16},(_,i)=>i))).toBe('000102030405060708090a0b0c0d0e0f');expect(()=>screeningPageId(new Uint8Array(15))).toThrow(/16 bytes/);});
  it('uses reproducible varied think times and no delays in burst mode',()=>{
   const a=seeded(123),b=seeded(123);expect(Array.from({length:5},()=>delayFor(a,'coding','realistic'))).toEqual(Array.from({length:5},()=>delayFor(b,'coding','realistic')));expect(delayFor(seeded(1),'coding','burst')).toBe(0);expect(delayFor(seeded(2),'coding','realistic')).toBeGreaterThanOrEqual(30000);
  });

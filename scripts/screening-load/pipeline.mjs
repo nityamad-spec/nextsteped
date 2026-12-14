@@ -3,7 +3,7 @@ import {readFile,writeFile,mkdir,rename,statfs,chmod,readdir} from 'node:fs/prom
 import {join} from 'node:path';
 import {homedir} from 'node:os';
 import {randomUUID,randomBytes} from 'node:crypto';
-import {allocationRows,DEFAULT_ALLOCATION,schedule,assertNextWave,validateLimits,seeded,delayFor,batches,ProviderGate,Checkpoints,durableStep,integritySummary} from './workflow.mjs';
+import {screeningPageId,allocationRows,DEFAULT_ALLOCATION,schedule,assertNextWave,validateLimits,seeded,delayFor,batches,ProviderGate,Checkpoints,durableStep,integritySummary} from './workflow.mjs';
 import {reportData,markdownReport} from './report.mjs';
 import {screeningQuestionScore,screeningQuestionWeight} from '../../supabase/functions/_shared/screening-scoring.ts';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -34,7 +34,9 @@ if(!base||!key)throw new Error('Existing publishable Cloud configuration is requ
 const sessionPath=process.env.SCREENING_ADMIN_SESSION_FILE??join(homedir(),'.cache/lovable-auth/session.json');
 let token;try{token=JSON.parse(await readFile(sessionPath,'utf8')).access_token;}catch{throw new Error('A disposable signed-in app administrator session is required. No fixture or provider request made.');}
 if(!token)throw new Error('Missing administrator access token.');
-const gate=new ProviderGate({concurrency:m.config.judge0Concurrency??1,requestsPerMinute:m.config.judge0RequestsPerMinute??21});
+const serialCanary=command==='canary'&&m.config.serialCanary===true;
+// This is deliberately conservative canary dispatch, not a claim about provider account capacity.
+const gate=new ProviderGate({concurrency:serialCanary?1:m.config.judge0Concurrency??1,requestsPerMinute:serialCanary?21:m.config.judge0RequestsPerMinute??21});
 let stopped=false;
 const context=(w,c,operation)=>({pass:w?.pass??'preflight',wave:w?.wave??0,scenario:c?.scenario??'admin',operation});
 async function http(path,body,{admin=true,method='POST',ctx=context(null,null,'preflight')}={}){
@@ -85,7 +87,7 @@ async function setup(w){
  const scenarios=w.pass==='canary'?['normal','normal']:allocationRows(m.config.allocation);
  const rows=scenarios.map((scenario,i)=>({full_name:`Synthetic ${i+1}`,email:`load-${w.id}-${i+1}@example.invalid`,candidate_ref:`load-${i+1}`}));
  await scope(w);const imported=await rpc('import_screening_candidates',{_test_id:w.id,_rows:rows},context(w,null,'fixture_import'));
- w.candidates=rows.map((r,i)=>{const c=imported.find(c=>c.email===r.email);if(!c?.candidate_id||!c.access_code)throw new Error('Incomplete candidate import');return {...c,label:`candidate-${i+1}`,index:i,scenario:scenarios[i],device:randomBytes(32).toString('hex'),pageId:randomUUID(),steps:{},expectedAnswers:{},times:{},seq:0};});await flush();
+ w.candidates=rows.map((r,i)=>{const c=imported.find(c=>c.email===r.email);if(!c?.candidate_id||!c.access_code)throw new Error('Incomplete candidate import');return {...c,label:`candidate-${i+1}`,index:i,scenario:scenarios[i],device:randomBytes(32).toString('hex'),pageId:screeningPageId(randomBytes(16)),steps:{},expectedAnswers:{},times:{},seq:0};});await flush();
  await scope(w);await rpc('publish_screening_test',{_test_id:w.id},context(w,null,'fixture_publish'));w.status='ready';await flush();
 }
 async function step(w,c,key,work){if(!w.candidates.some(row=>row===c)||!scoped.has(w.id))throw new Error('Candidate must belong to a verified fixture.');return durableStep(c,key,work,flush);}
@@ -100,7 +102,7 @@ async function signIn(w,c,signin){
 }
 async function provider(w,c,op,jobs,work){
  if(stopped)throw new Error('Provider safety stop');
- if((m.reservedExecutions??0)+jobs>m.config.maxExecutions){stopped=true;gate.stop();throw new Error('Approved execution budget exhausted; no further provider calls.');}
+ if((m.reservedExecutions??0)+jobs>(serialCanary?Math.min(8,m.config.maxExecutions):m.config.maxExecutions)){stopped=true;gate.stop();throw new Error('Approved execution budget exhausted; no further provider calls.');}
  m.reservedExecutions+=jobs;await flush();
  // One worker slot per possible execution, even when the grader processes two cases in one call.
  // The grader executes cases serially, so hold one active call slot and reserve calendar spacing for both possible jobs.
@@ -130,7 +132,7 @@ async function perform(w,c,barrier,signin){
       if(c.scenario==='second_device'){const r=await step(w,c,'second_device',()=>call(w,c,{action:'verify',email:c.email,code:c.access_code,hall_code:w.hall,device:randomBytes(32).toString('hex')},'second_device'));if(r.status!=='submitted'||r.closed_reason!=='other_device')throw new Error('Second-device submission failed');c.complete=true;await flush();return;}
       if(c.scenario==='closed_window'){await step(w,c,'leave',()=>call(w,c,{action:'leave',token:c.token,page_id:c.pageId},'leave'));await wait(55000);const r=await call(w,c,{action:'state',token:c.token},'closed_window_state');if(r.status!=='submitted'||r.closed_reason!=='left_window')throw new Error('Closed window did not auto-submit');c.complete=true;await flush();return;}
       if(c.scenario==='retake'&&!c.retaken){for(let n=1;n<=2;n++){const r=await event(w,c,{type:'violation',kind:n===1?'window_blur':'window_resize',n},'violation');if(n===2&&r.status!=='voided')throw new Error('Second strike did not lock test');}
-        await step(w,c,'allow_retake',()=>rpc('allow_screening_retake',{_candidate_ids:[c.candidate_id]},context(w,c,'allow_retake')));c.retaken=true;c.steps={};c.events={};c.seq=0;c.expectedAnswers={};c.times={};c.token=null;c.pageId=randomUUID();await flush();return perform(w,c,barrier);}
+        await step(w,c,'allow_retake',()=>rpc('allow_screening_retake',{_candidate_ids:[c.candidate_id]},context(w,c,'allow_retake')));c.retaken=true;c.steps={};c.events={};c.seq=0;c.expectedAnswers={};c.times={};c.token=null;c.pageId=screeningPageId(randomBytes(16));await flush();return perform(w,c,barrier);}
       if(q.format==='coding'&&w.pass==='canary') {const r=await step(w,c,'sample',()=>provider(w,c,'sample',1,()=>call(w,c,{action:'run_samples',token:c.token,question_id:q.id,...answer},'sample')));const expected=answer.code==='print(42)'?'passed':'wrong_answer';if(r.results?.[0]?.verdict!==expected)throw new Error('Real Judge0 sample verdict mismatch');}
       if(q.id!==s.questions.at(-1).id)await event(w,c,{type:'next',question_id:q.id,time_spent_seconds:c.times[q.id]},'next_question');
     }
@@ -166,9 +168,10 @@ async function inspect(w){const data=await readWave(w);
 async function wave(w){await scope(w);if(w.status==='completed')return;w.status='running';w.startedAt??=new Date().toISOString();await flush();
  const barrier=w.pass==='burst'?finalBarrier(w.candidates.filter(c=>!['second_device','closed_window'].includes(c.scenario)&&!c.complete).length):null;
  const pending=w.candidates.filter(c=>!c.complete);const signin=w.pass==='burst'?{personal:finalBarrier(pending.filter(c=>!c.steps?.personal_signin?.done).length),hall:finalBarrier(pending.filter(c=>!c.steps?.hall_signin?.done).length)}:null;
- const starts=[];await Promise.all(w.candidates.map(async c=>{if(c.complete)return;starts.push(performance.now());try{await perform(w,c,barrier,signin);}catch(e){barrier?.abort();signin?.personal.abort();signin?.hall.abort();stopped=true;gate.stop();m.failures.push({pass:w.pass,wave:w.wave,label:c.label,message:e.message});}}));
+ const starts=[];const take=async c=>{if(c.complete)return;starts.push(performance.now());try{await perform(w,c,barrier,signin);}catch(e){barrier?.abort();signin?.personal.abort();signin?.hall.abort();stopped=true;gate.stop();m.failures.push({pass:w.pass,wave:w.wave,label:c.label,message:e.message});}};
+ if(serialCanary){for(const c of w.candidates){await take(c);if(stopped)break;}}else await Promise.all(w.candidates.map(take));
  w.bursts={worker_launch_spread_ms:starts.length?Math.max(...starts)-Math.min(...starts):0,signin_launch_spread_ms:(()=>{const r=m.measurements.filter(r=>r.pass===w.pass&&r.wave===w.wave&&r.operation==='personal_signin');return r.length?Math.max(...r.map(r=>r.started))-Math.min(...r.map(r=>r.started)):null;})(),hall_signin_launch_spread_ms:(()=>{const r=m.measurements.filter(r=>r.pass===w.pass&&r.wave===w.wave&&r.operation==='hall_signin');return r.length?Math.max(...r.map(r=>r.started))-Math.min(...r.map(r=>r.started)):null;})(),submission_launch_spread_ms:(()=>{const r=m.measurements.filter(r=>r.pass===w.pass&&r.wave===w.wave&&['submit','offline_reconnect'].includes(r.operation));return r.length?Math.max(...r.map(r=>r.started))-Math.min(...r.map(r=>r.started)):null;})(),submissionScope:'Normal/offline/retake completers only; early device/window closures are separate'};await flush();if(stopped)throw new Error('Candidate/provider failure stopped wave');
- await Promise.all(w.candidates.map(async c=>{try{await grade(w,c);}catch(e){stopped=true;gate.stop();m.failures.push({pass:w.pass,wave:w.wave,label:c.label,message:e.message});}}));if(stopped)throw new Error('Grading failure stopped wave');await inspect(w);
+ const evaluate=async c=>{try{await grade(w,c);}catch(e){stopped=true;gate.stop();m.failures.push({pass:w.pass,wave:w.wave,label:c.label,message:e.message});}};if(serialCanary){for(const c of w.candidates){await evaluate(c);if(stopped)break;}}else await Promise.all(w.candidates.map(evaluate));if(stopped)throw new Error('Grading failure stopped wave');await inspect(w);
  if(w.pass==='canary'){
   const c=w.candidates[0],q=w.questions.find(q=>q.format==='coding');await http('/functions/v1/grade-screening-attempt',{action:'grade',attempt_id:c.attempt,question_id:q.id},{ctx:context(w,c,'completed_claim_repeat')});await inspect(w);
  }

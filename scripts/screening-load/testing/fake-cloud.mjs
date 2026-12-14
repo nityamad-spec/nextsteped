@@ -1,6 +1,6 @@
 /** Local-only transport fixture. Never deploy; refuses every host except mock-cloud.invalid. */
 import {readFileSync,writeFileSync} from 'node:fs';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,randomBytes} from 'node:crypto';
 import {screeningQuestionScore} from '../../../supabase/functions/_shared/screening-scoring.ts';
 const file=process.env.SCREENING_FAKE_CLOUD_FILE;
 if(!file)throw new Error('Local test state required');
@@ -17,6 +17,7 @@ function results(testId){return table('screening_attempts').filter(a=>a.test_id=
 globalThis.fetch=async(input,options={})=>{
  const url=new URL(input);if(url.hostname!=='mock-cloud.invalid')throw new Error('Local fixture refuses live destinations');
  const b=options.body?JSON.parse(options.body):undefined;const method=options.method??'GET';state.calls.push({path:url.pathname,action:b?.action,method});
+ if(url.pathname==='/functions/v1/screening-runner' && ['sync','leave'].includes(b?.action) && b.page_id && !/^[a-f0-9]{32}$/.test(b.page_id)){save();return new Response(JSON.stringify({error:'Invalid request',details:{page_id:['Invalid']}}),{status:400});}
  let out;
  if(url.pathname==='/auth/v1/user')out={id:'fake-admin'};
  else if(url.pathname.startsWith('/rest/v1/rpc/')){
@@ -36,7 +37,7 @@ globalThis.fetch=async(input,options={})=>{
  }else if(url.pathname==='/functions/v1/judge0-handshake')out={status:'connected'};
  else if(url.pathname==='/functions/v1/screening-runner'){
   if(b.action==='verify'){const c=table('screening_candidates').find(c=>c.email===b.email);const t=table('screening_tests').find(t=>t.id===c.test_id);
-   if(!b.hall_code)out={status:'hall_code_required'};else{const a={id:randomUUID(),candidate_id:c.id,test_id:t.id,status:'active',token:'a'.repeat(64)+c.id,warning_count:0};table('screening_attempts').push(a);out={token:a.token};}
+   if(!b.hall_code)out={status:'hall_code_required'};else{const a={id:randomUUID(),candidate_id:c.id,test_id:t.id,status:'active',token:randomBytes(32).toString('hex'),warning_count:0};table('screening_attempts').push(a);out={token:a.token};}
   }else{const a=candidateFor(b.token);if(!a)throw new Error('Unknown fake candidate token');
    if(b.action==='sync'){for(const e of b.events){if(e.type==='answer'){const answer={...e,id:randomUUID(),attempt_id:a.id};delete answer.type;table('screening_answers').push(answer);}else if(e.type==='finish_section'&&e.section_position===2)a.status='submitted';}out={...snapshot(a),acked_seq:b.events.at(-1)?.seq??0};}
    else if(b.action==='bundle')out={attempt_id:a.id,sections:table('screening_sections').filter(s=>s.test_id===a.test_id).sort((a,b)=>a.position-b.position).map(s=>({...s,questions:table('screening_questions').filter(q=>q.section_id===s.id).sort((a,b)=>a.position-b.position)}))};
