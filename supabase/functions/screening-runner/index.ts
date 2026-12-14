@@ -11,6 +11,7 @@ import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
 import { randomScreeningSetId } from '../_shared/screening-sets.ts';
 import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance } from '../_shared/screening-voice.ts';
 import { screeningProgress } from '../_shared/screening-progress.ts';
+import { isOpenQuestion, nextQuestionPosition, openQuestion } from '../_shared/screening-forward.ts';
 import { attemptExpiry, breakDeadline, sectionCompletionTime, SCREENING_GRACE_MS } from '../_shared/screening-timing.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -39,6 +40,7 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('audio_saved'), token: z.string().length(64), question_id: z.string().uuid() }),
   z.object({ action: z.literal('violation'), token: z.string().length(64), kind: z.enum(['tab_hidden', 'window_blur', 'fullscreen_exit', 'page_hide']) }),
   z.object({ action: z.literal('finish_section'), token: z.string().length(64) }),
+  z.object({ action: z.literal('next_question'), token: z.string().length(64), question_id: z.string().uuid() }),
   z.object({ action: z.literal('voice_call_start'), token: z.string().length(64) }),
   z.object({ action: z.literal('voice_call_connected'), token: z.string().length(64), call_id: z.string().uuid() }),
   z.object({ action: z.literal('voice_call_end'), token: z.string().length(64), call_id: z.string().uuid(), run_id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).nullable().optional() }),
@@ -98,11 +100,16 @@ async function settle(a: Attempt) {
 async function current(a: Attempt) {
   const secs = await settle(a);
   const section = secs.find((s) => s.position === a.current_position) ?? null;
-  const { data: sa } = section ? await db.from('screening_section_attempts').select('started_at,deadline,completed_at').eq('attempt_id', a.id).eq('section_id', section.id).maybeSingle() : { data: null };
+  const { data: sa } = section ? await db.from('screening_section_attempts').select('started_at,deadline,completed_at,question_position').eq('attempt_id', a.id).eq('section_id', section.id).maybeSingle() : { data: null };
   return { secs, section, sa };
 }
+/** The candidate's questions for a section in the order they are asked; the forward-only place indexes this list. */
+async function questionOrder(sectionId: string, setId: string): Promise<string[]> {
+  const { data } = await db.from('screening_questions').select('id').eq('section_id', sectionId).eq('set_id', setId).order('position').order('id');
+  return (data ?? []).map((q) => q.id);
+}
 async function sanitizedQuestions(sectionId: string, setId: string) {
-  const { data: qs } = await db.from('screening_questions').select('id,position,prompt,format,options,starter_code,time_limit_seconds').eq('section_id', sectionId).eq('set_id', setId).order('position');
+  const { data: qs } = await db.from('screening_questions').select('id,position,prompt,format,options,starter_code,time_limit_seconds').eq('section_id', sectionId).eq('set_id', setId).order('position').order('id');
   const ids = (qs ?? []).map((q) => q.id);
   const { data: samples } = ids.length ? await db.from('screening_coding_tests').select('question_id,label,input,expected_output,position').in('question_id', ids).eq('is_sample', true).order('position') : { data: [] };
   return (qs ?? []).map((q) => ({
@@ -140,14 +147,18 @@ async function snapshot(a: Attempt) {
     const done = await lastCompletedAt(a);
     return { ...base, server_now: new Date().toISOString(), section: { ...section, started: false, ...(done ? { break_deadline: breakDeadline(done) } : {}) } };
   }
-  const questions = await sanitizedQuestions(section.id, a.set_id);
+  const all = await sanitizedQuestions(section.id, a.set_id);
+  // Forward-only: the page receives the one open question, never an earlier or a later one.
+  const open = openQuestion(all.map((q) => q.id), sa.question_position);
+  const questions = all.filter((q) => q.id === open?.id);
   const live = section.kind === 'voice' ? await voiceState(a, section.id) : null;
   // In a live interview the interviewer asks the questions, so their text is not sent to the page.
-  const voice = live ? { mode: 'live', question_count: questions.length, calls_used: live.connected, max_calls: MAX_VOICE_CALLS,
+  const voice = live ? { mode: 'live', question_count: all.length, calls_used: live.connected, max_calls: MAX_VOICE_CALLS,
     can_start: voiceCallAllowance(live.connected, live.attempts, (Date.parse(sa.deadline) - Date.now()) / 1000).canStart } : undefined;
   const { data: answers } = await db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path,time_spent_seconds').eq('attempt_id', a.id).in('question_id', questions.map((q) => q.id));
   return { ...base, server_now: new Date().toISOString(),
     section: { ...section, started: true, deadline: sa.deadline, questions: live ? [] : questions, voice,
+      question_number: open?.number ?? 1, question_count: all.length,
       answers: (answers ?? []).map((x) => ({ ...x, audio_path: undefined, has_audio: !!x.audio_path })) } };
 }
 /** Active time on one question can never exceed the time since its section started. */
@@ -158,13 +169,17 @@ async function questionInSection(a: Attempt, questionId: string) {
   if (a.status !== 'active' || !section || !sa || sa.completed_at) return null;
   if (Date.parse(sa.deadline) + GRACE_MS < Date.now()) return null;
   const { data: q } = await db.from('screening_questions').select('id,format,section_id').eq('id', questionId).eq('section_id', section.id).eq('set_id', a.set_id).maybeSingle();
-  return q ? { ...q, elapsed: sectionElapsed(sa.started_at) } : null;
+  if (!q) return null;
+  // A question that was left (or not reached yet) can no longer be answered, run or recorded.
+  const open = isOpenQuestion(await questionOrder(section.id, a.set_id), sa.question_position, q.id);
+  return { ...q, open, elapsed: sectionElapsed(sa.started_at) };
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
-  const parsed = Body.safeParse(await req.json().catch(() => null));
+  const raw = await req.json().catch(() => null);
+  const parsed = Body.safeParse(raw);
   if (!parsed.success) return json({ error: 'Invalid request', details: parsed.error.flatten().fieldErrors }, 400);
   const b = parsed.data;
   try {
@@ -209,6 +224,9 @@ Deno.serve(async (req) => {
     const a = await loadAttempt(b.token);
     if (!a) return json({ error: 'Your session has ended. Sign in again.' }, 401);
 
+    // Pages loaded before forward-only navigation would show one question and then end the section; make them reload instead.
+    if ((raw as { v?: unknown })?.v !== 2) return json({ error: 'This page is out of date. Refresh the page to continue your test.' }, 409);
+
     if (b.action === 'state') return json(await snapshot(a));
 
     if (b.action === 'start_section') {
@@ -222,6 +240,16 @@ Deno.serve(async (req) => {
     if (b.action === 'finish_section') {
       const { section, sa, secs } = await current(a);
       if (a.status === 'active' && section && sa) await advance(a, secs);
+      return json(await snapshot(a));
+    }
+
+    if (b.action === 'next_question') {
+      const { section, sa } = await current(a);
+      if (a.status === 'active' && section && sa && !sa.completed_at && Date.parse(sa.deadline) + GRACE_MS > Date.now()) {
+        const next = nextQuestionPosition(await questionOrder(section.id, a.set_id), sa.question_position, b.question_id);
+        // Conditional on the place it was read at, so a repeated click or request can never skip a question.
+        if (next) await db.from('screening_section_attempts').update({ question_position: next }).eq('attempt_id', a.id).eq('section_id', section.id).eq('question_position', sa.question_position);
+      }
       return json(await snapshot(a));
     }
 
@@ -280,7 +308,9 @@ Deno.serve(async (req) => {
       const { section, sa } = await current(a);
       if (a.status !== 'active' || !section || !sa || sa.completed_at || Date.parse(sa.deadline) + GRACE_MS < Date.now()) return json({ error: 'This section is no longer open.' }, 409);
       const { data: qs } = await db.from('screening_questions').select('id').eq('section_id', section.id).eq('set_id', a.set_id).neq('format', 'voice');
-      const valid = new Set((qs ?? []).map((q) => q.id));
+      // Only the open question is being worked on, so only its time can change.
+      const openId = openQuestion(await questionOrder(section.id, a.set_id), sa.question_position)?.id;
+      const valid = new Set((qs ?? []).map((q) => q.id).filter((id) => id === openId));
       const elapsed = sectionElapsed(sa.started_at);
       const rows = [...new Map(b.times.filter((t) => valid.has(t.question_id)).map((t) => [t.question_id, t])).values()]
         .map((t) => ({ attempt_id: a.id, question_id: t.question_id, time_spent_seconds: Math.min(t.seconds, elapsed) }));
@@ -293,6 +323,7 @@ Deno.serve(async (req) => {
 
     const q = await questionInSection(a, b.question_id);
     if (!q) return json({ error: 'This section is no longer open.' }, 409);
+    if (!q.open) return json({ error: 'This question is closed. You cannot return to an earlier question.' }, 409);
 
     if (b.action === 'save_answer') {
       const row = { attempt_id: a.id, question_id: q.id, updated_at: new Date().toISOString(),

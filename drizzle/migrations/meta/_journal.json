@@ -624,6 +624,13 @@
       "when": 1797271782197,
       "tag": "0088_screening_force_submit",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797275578312,
+      "tag": "0089_screening_forward_only_questions",
+      "breakpoints": true
     }
   ]
 }

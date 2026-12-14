@@ -237,3 +237,5 @@
 - [x] Apply the approved communication test question ID correction and rerun all focused checks.
 - [ ] Phase 1 live professor/student save and document upload read-back — blocked by available session being an admin and read-only live verification; preview-only workflows pass.
 - [ ] Live Bolna interview orchestration and persisted mock response/evaluation data — deferred to Phase 2 approval; Phase 1 stores Agent IDs only and captures downloadable audio in-session.
+
+- [x] Screening forward-only navigation: server-kept question place, no going back or viewing earlier questions, confirm before skipping a blank — 64 tests, live temporary-fixture server check and simulated candidate check passed; needs publishing

@@ -21,12 +21,15 @@ export interface RunnerSnapshot {
   section: null | { id: string; title: string; kind: "aptitude" | "coding" | "voice"; position: number; duration_minutes: number; instructions: string | null;
     started: boolean; deadline?: string;
     /** Between sections: when the wait to begin this section runs out and the test is submitted as it stands. */
-    break_deadline?: string; questions?: RunnerQuestion[]; answers?: RunnerAnswer[];
+    break_deadline?: string;
+    /** Forward-only: `questions` and `answers` hold just the one open question; these give its place in the section. */
+    questions?: RunnerQuestion[]; answers?: RunnerAnswer[]; question_number?: number; question_count?: number;
     /** Present when the section is a live conversation with the interviewer instead of recorded answers. */
     voice?: { mode: "live"; question_count: number; calls_used: number; max_calls: number; can_start: boolean } };
 }
 
 export { displayedScreeningProgress } from '../../supabase/functions/_shared/screening-progress';
+export { sectionAnswered } from '../../supabase/functions/_shared/screening-forward';
 export { attemptExpiry, breakDeadline, SCREENING_BREAK_SECONDS, SCREENING_GRACE_MS } from '../../supabase/functions/_shared/screening-timing';
 
 export class RunnerError extends Error { constructor(message: string, public status: number) { super(message); } }
@@ -36,7 +39,7 @@ export async function callRunner<T = RunnerSnapshot>(body: Record<string, unknow
   const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/screening-runner`, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
-    body: JSON.stringify(body), keepalive: opts.keepalive,
+    body: JSON.stringify({ ...body, v: 2 }), keepalive: opts.keepalive,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new RunnerError(data?.error ?? "Something went wrong. Try again.", res.status);

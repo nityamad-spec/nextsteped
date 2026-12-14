@@ -4883,6 +4883,7 @@ export type Database = {
           completed_at: string | null
           deadline: string
           id: string
+          question_position: number
           section_id: string
           started_at: string
         }
@@ -4892,6 +4893,7 @@ export type Database = {
           completed_at?: string | null
           deadline: string
           id?: string
+          question_position?: number
           section_id: string
           started_at?: string
         }
@@ -4900,6 +4902,7 @@ export type Database = {
           completed_at?: string | null
           deadline?: string
           id?: string
+          question_position?: number
           section_id?: string
           started_at?: string
         }
