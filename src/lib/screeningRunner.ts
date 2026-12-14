@@ -14,6 +14,7 @@ export interface RunnerQuestion {
 }
 export interface RunnerAnswer { question_id: string; selected_option_id: string | null; answer_text: string | null; code: string | null; language: ScreeningLanguage | null; has_audio: boolean; time_spent_seconds?: number | null }
 export interface RunnerSnapshot {
+  progress?: { total: number; answered: number; active_answered: number };
   status: "active" | "submitted" | "voided"; attempt_id: string; warnings: number; allowed_warnings: number; server_now?: string;
   test: { title: string; instructions: string | null } | null;
   sections: { title: string; kind: string; position: number; duration_minutes: number }[];
@@ -22,6 +23,8 @@ export interface RunnerSnapshot {
     /** Present when the section is a live conversation with the interviewer instead of recorded answers. */
     voice?: { mode: "live"; question_count: number; calls_used: number; max_calls: number; can_start: boolean } };
 }
+
+export { displayedScreeningProgress } from '../../supabase/functions/_shared/screening-progress';
 
 export class RunnerError extends Error { constructor(message: string, public status: number) { super(message); } }
 

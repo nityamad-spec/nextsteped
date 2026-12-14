@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, Loader2, Lock, Maximize, Mic, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,7 +15,7 @@ import LiveInterview from "@/components/screening/LiveInterview";
 import { useProctoring, fullscreenSupported, exitFullscreen, type ProctorViolation } from "@/hooks/useProctoring";
 import { displayOptions } from "@/lib/optionIds";
 import {
-  callRunner, formatClock, isAnswered, RunnerError, SCREENING_LANGUAGES, secondsLeft, starterCode, timedQuestionId, uploadRecording,
+  callRunner, displayedScreeningProgress, formatClock, isAnswered, RunnerError, SCREENING_LANGUAGES, secondsLeft, starterCode, timedQuestionId, uploadRecording,
   type RunnerAnswer, type RunnerQuestion, type RunnerSnapshot, type ScreeningLanguage,
 } from "@/lib/screeningRunner";
 
@@ -181,11 +182,14 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
     catch { setMic("blocked"); }
   };
   const needsMic = section.kind === "voice" && mic !== "ready";
+  const progress = snap.progress ? displayedScreeningProgress(snap.progress,
+    started && !section.voice ? answered.size : undefined) : null;
   if (!started) {
     return (
       <Shell>
         <Card>
           <CardHeader>
+            {progress && <TestProgress progress={progress} />}
             <CardDescription>{snap.test?.title} · Section {section.position} of {total}</CardDescription>
             <CardTitle>{section.title}</CardTitle>
           </CardHeader>
@@ -216,9 +220,12 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
 
   return (
     <div className="min-h-screen bg-background flex flex-col overflow-auto">
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-background px-4 py-3">
+      <header className="sticky top-0 z-10 space-y-3 border-b bg-background px-4 py-3">
+        {progress && <TestProgress progress={progress} />}
+        <div className="flex items-center justify-between gap-3">
         <div className="min-w-0"><p className="truncate text-xs text-muted-foreground">Section {section.position} of {total}</p><h1 className="truncate font-semibold">{section.title}</h1></div>
         <div className={`flex items-center gap-1.5 font-mono text-lg tabular-nums ${left !== null && left < 60 ? "text-destructive" : ""}`}><Clock className="h-4 w-4" />{left === null ? "--:--" : formatClock(left)}</div>
+        </div>
       </header>
       {!isFullscreen && fullscreenSupported() && (
         <div className="bg-destructive/10 px-4 py-2 text-sm flex items-center justify-between gap-2"><span>Return to full screen to continue.</span><Button size="sm" variant="outline" onClick={() => enterFullscreen()}>Full screen</Button></div>
@@ -261,6 +268,17 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
       )}
     </div>
   );
+}
+
+function TestProgress({ progress }: { progress: { total: number; answered: number; percent: number } }) {
+  return <div className="space-y-1.5">
+    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <span>Total test progress · {progress.answered} of {progress.total} questions answered</span>
+      <span className="shrink-0 font-medium tabular-nums text-foreground">{progress.percent}%</span>
+    </div>
+    <Progress aria-label="Total test progress" aria-valuenow={progress.percent}
+      aria-valuetext={`${progress.answered} of ${progress.total} questions answered`} value={progress.percent} className="h-1.5" />
+  </div>;
 }
 
 type QuestionTimers = { take: (id: string) => number; flush: () => Promise<void> };

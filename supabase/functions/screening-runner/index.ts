@@ -10,6 +10,7 @@ import { z } from 'npm:zod@3';
 import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
 import { randomScreeningSetId } from '../_shared/screening-sets.ts';
 import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance } from '../_shared/screening-voice.ts';
+import { screeningProgress } from '../_shared/screening-progress.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -110,8 +111,16 @@ async function voiceState(a: Attempt, sectionId: string) {
 async function snapshot(a: Attempt) {
   const { section, sa, secs } = await current(a);
   const { data: test } = await db.from('screening_tests').select('title,instructions').eq('id', a.test_id).single();
+  // Counts only: never expose future prompts, answer keys or another candidate's evidence.
+  const [{ data: allQuestions, error: questionError }, { data: allAnswers, error: answerError }, { data: endedCalls, error: callError }] = await Promise.all([
+    db.from('screening_questions').select('id,section_id,starter_code').in('section_id', secs.map((s) => s.id)).eq('set_id', a.set_id),
+    db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path').eq('attempt_id', a.id),
+    db.from('screening_voice_calls').select('section_id').eq('attempt_id', a.id).not('connected_at', 'is', null).not('ended_at', 'is', null),
+  ]);
+  const progress = questionError || answerError || callError ? undefined
+    : screeningProgress(allQuestions ?? [], allAnswers ?? [], new Set((endedCalls ?? []).map((c) => c.section_id)), section?.id);
   const base = { status: a.status, attempt_id: a.id, test: test, warnings: a.warning_count, allowed_warnings: ALLOWED_WARNINGS,
-    sections: secs.map((s) => ({ title: s.title, kind: s.kind, position: s.position, duration_minutes: s.duration_minutes })) };
+    progress, sections: secs.map((s) => ({ title: s.title, kind: s.kind, position: s.position, duration_minutes: s.duration_minutes })) };
   if (a.status !== 'active' || !section) return { ...base, section: null };
   if (!sa) return { ...base, section: { ...section, started: false } };
   const questions = await sanitizedQuestions(section.id, a.set_id);

@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Add candidate total-test answered-question progress across sections; 13 focused tests and simulated browser checks pass for unequal sections, skipped/cleared answers, refresh, 100% completion and mobile layout. Live interview questions count after an ended connected conversation; runner deployed and invalid-token rejection verified. No database changes or live candidate writes; real candidate aggregate readback was not exercised.
+
 - [x] Fix screening set deletion with coding test cases, individual coding-question deletion, and draft-section cascades; rollback-only database regressions passed for cleanup, other-set preservation, admin access, published locks, missing sets, and final-set protection. Browser-only admin confirmation/refresh passed; NRIIT content remains unchanged.
 
 - [x] Screening voice sections: several interview questions per set, one Bolna interviewer per set holding all of them, live in-browser conversation with one reconnect, per-question scoring from the conversation transcript, recorded-answer fallback when no interviewer is synced. 34 focused tests and simulated candidate screens pass.
