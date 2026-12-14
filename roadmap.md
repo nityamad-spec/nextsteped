@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Fix screening set deletion with coding test cases, individual coding-question deletion, and draft-section cascades; rollback-only database regressions passed for cleanup, other-set preservation, admin access, published locks, missing sets, and final-set protection. Browser-only admin confirmation/refresh passed; NRIIT content remains unchanged.
+
 - [x] Screening voice sections: several interview questions per set, one Bolna interviewer per set holding all of them, live in-browser conversation with one reconnect, per-question scoring from the conversation transcript, recorded-answer fallback when no interviewer is synced. 34 focused tests and simulated candidate screens pass.
 - [ ] Verify a real Bolna conversation end to end (Create/Sync, live call, transcript retrieval, scoring) — needs a disposable draft test, a microphone and Bolna minutes; not exercised.
 
