@@ -38,6 +38,8 @@ Use a unique run ID, for example `screening-20261215-a`. All files go to `/tmp/s
 7. `bun scripts/screening-load/pipeline.mjs report <run-id>` — local credential-free `REPORT.md` and `report.json`; runs after failure without an admin session. Preserve these aggregates before sandbox pauses; raw manifests/tokens must never be copied into the repository or delivered.
 8. `bun scripts/screening-load/pipeline.mjs cleanup <run-id>` — deletes only exact ID/title-matched fixtures, candidates and dependent data; clears coding cases/questions/sections in dependency order and verifies absence. Cleanup works after a budget stop. No guard is disabled.
 
+Before the first write of any fixture, `setup` checks the whole test, sections, questions, grading cases and candidate rows against the screening tables' stored-data rules (for example uppercase 4–12 character hall codes) and refuses locally on a mismatch; when those rules change, update `fixtureIssues` in `workflow.mjs` with them.
+
 `setup` creates only the canary without running candidates. Repeated setup on an incomplete fixture refuses continuation; cleanup then use a new run ID. No command accepts a real test ID as a target. The `testing/fake-cloud.mjs` preload is only for command tests, refuses all hosts except `mock-cloud.invalid` and must never be deployed or used for performance claims.
 
 ## Checkpoints, failures and health

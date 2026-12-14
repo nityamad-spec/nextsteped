@@ -5,7 +5,8 @@
 - [x] Approved CLI test setup correction and local command checks pass: two-step sign-in, accepted/wrong samples, pending/resumable grading, repeated claims, inspection and fixture cleanup use a local fake transport only.
 - [x] Extend screening load pipeline: one four-wave run of 200, both pacing styles, real Judge0, scenario-specific integrity checks, checkpoints, reports and safe cleanup; 20 pipeline checks and all 123 screening regression checks pass; no live load executed.
 - [x] Fix harness page IDs to 32 lowercase hex characters and enforce the format in local transport tests; 125 screening checks pass.
-- [ ] Fresh sequential canary stopped at fixture creation before Judge0 (0 executions): random hall-code generation is lowercase but the existing table requires uppercase alphanumeric. No fixture row persisted; awaiting approval to fix test generation and rerun.
+- [x] Load-test hall codes now use the stored uppercase format and all test data is checked locally before any write; 127 screening checks pass.
+- [ ] Sequential real-Judge0 canary rerun (canary-20261214-2329) in progress: setup and publish succeeded; awaiting grading, integrity result and cleanup.
 - [ ] Full four-wave load remains blocked pending confirmed Judge0 rate/concurrency limits and an assessment-free window.
 
 - [x] Screening one-device lock: attempt tied to the browser from sign-in, any other browser/device submits it, 30-second reopen allowance after the test page closes (once a section has begun), admin Allow retake for submitted candidates. 11 focused tests; live service checks and a real browser run on a temporary test (reload continues, second device refused, window closed 50s submitted, late close report ignored, retake RPC admin-only) pass; fixture removed.

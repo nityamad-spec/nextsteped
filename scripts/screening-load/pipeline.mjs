@@ -3,7 +3,7 @@ import {readFile,writeFile,mkdir,rename,statfs,chmod,readdir} from 'node:fs/prom
 import {join} from 'node:path';
 import {homedir} from 'node:os';
 import {randomUUID,randomBytes} from 'node:crypto';
-import {screeningPageId,allocationRows,DEFAULT_ALLOCATION,schedule,assertNextWave,validateLimits,seeded,delayFor,batches,ProviderGate,Checkpoints,durableStep,integritySummary} from './workflow.mjs';
+import {screeningPageId,screeningHallCode,assertFixture,allocationRows,DEFAULT_ALLOCATION,schedule,assertNextWave,validateLimits,seeded,delayFor,batches,ProviderGate,Checkpoints,durableStep,integritySummary} from './workflow.mjs';
 import {reportData,markdownReport} from './report.mjs';
 import {screeningQuestionScore,screeningQuestionWeight} from '../../supabase/functions/_shared/screening-scoring.ts';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -75,17 +75,24 @@ async function preflight(full){
 async function tableWrite(w,table,body,{method='POST',filter=''}={}){await scope(w);return http(`/rest/v1/${table}${filter?'?'+filter:''}`,body,{method,ctx:context(w,null,`fixture_${table}_${method}`)});}
 async function setup(w){
  if(w.id){await scope(w);if(!w.candidates)throw new Error('Incomplete setup; cleanup this exact fixture before starting a new run.');return;}
- w.id=randomUUID();w.title=`[Load ${runId}] ${w.pass} wave ${w.wave}`;w.steps={};await flush();
- // ID is checkpointed before creation, so an interrupted setup can always be inspected/cleaned.
- await http('/rest/v1/screening_tests',{id:w.id,title:w.title,description:'Disposable real-Judge0 load fixture; no emails, admissions or voice.',hall_code:randomBytes(4).toString('hex'),ranking_criteria:{type:'top_n',count:10}},{ctx:context(w,null,'fixture_create')});
- const [test]=await all('screening_tests',`id=eq.${w.id}&select=id,hall_code`,context(w,null,'fixture_read'));w.hall=test.hall_code;await flush();
- w.sections=await tableWrite(w,'screening_sections',[{test_id:w.id,title:'Technical aptitude',kind:'aptitude',position:1,duration_minutes:10,weight_percent:40},{test_id:w.id,title:'Coding',kind:'coding',position:2,duration_minutes:10,weight_percent:60}]);
- const aptitude=w.sections.find(s=>s.kind==='aptitude'),coding=w.sections.find(s=>s.kind==='coding');
- const qs=[...[1,2,3].map(position=>({section_id:aptitude.id,set_id:'set_1',position,prompt:`Load objective ${position}: choose 42`,format:'mcq',options:['42','0','1','2'],correct_option_id:'opt_1'})),{section_id:aptitude.id,set_id:'set_1',position:4,prompt:'Write 42',format:'short_answer',correct_answer:'42'},{section_id:coding.id,set_id:'set_1',position:1,prompt:'Print 42',format:'coding',language:'python',starter_code:'print(0)'}].map(q=>({...q,difficulty:'easy',difficulty_estimate:0.4,bloom_level:1,expected_time_seconds:120}));
- w.questions=[];for(const q of qs)w.questions.push(...await tableWrite(w,'screening_questions',q));
- const q=w.questions.find(q=>q.format==='coding');await tableWrite(w,'screening_coding_tests',[1,2,3].map(position=>({question_id:q.id,position,label:`Case ${position}`,input:'',expected_output:'42',is_sample:position===1,points:1})));
+ w.id=randomUUID();w.title=`[Load ${runId}] ${w.pass} wave ${w.wave}`;w.steps={};
+ const testRow={id:w.id,title:w.title,description:'Disposable real-Judge0 load fixture; no emails, admissions or voice.',hall_code:screeningHallCode(randomBytes(4)),ranking_criteria:{type:'top_n',count:10}};
+ const sectionRows=[{test_id:w.id,title:'Technical aptitude',kind:'aptitude',position:1,duration_minutes:10,weight_percent:40},{test_id:w.id,title:'Coding',kind:'coding',position:2,duration_minutes:10,weight_percent:60}];
+ const questionRows=[...[1,2,3].map(position=>({kind:'aptitude',set_id:'set_1',position,prompt:`Load objective ${position}: choose 42`,format:'mcq',options:['42','0','1','2'],correct_option_id:'opt_1'})),{kind:'aptitude',set_id:'set_1',position:4,prompt:'Write 42',format:'short_answer',correct_answer:'42'},{kind:'coding',set_id:'set_1',position:1,prompt:'Print 42',format:'coding',language:'python',starter_code:'print(0)'}].map(q=>({...q,difficulty:'easy',difficulty_estimate:0.4,bloom_level:1,expected_time_seconds:120}));
+ const caseRows=[1,2,3].map(position=>({position,label:`Case ${position}`,input:'',expected_output:'42',is_sample:position===1,points:1}));
  const scenarios=w.pass==='canary'?['normal','normal']:allocationRows(m.config.allocation);
  const rows=scenarios.map((scenario,i)=>({full_name:`Synthetic ${i+1}`,email:`load-${w.id}-${i+1}@example.invalid`,candidate_ref:`load-${i+1}`}));
+ // Refuse malformed test data locally; nothing has been written or checkpointed as created yet.
+ try{assertFixture({test:testRow,sections:sectionRows,questions:questionRows,cases:caseRows,candidates:rows});}catch(e){w.id=null;w.title=null;throw e;}
+ await flush();
+ // ID is checkpointed before creation, so an interrupted setup can always be inspected/cleaned.
+ await http('/rest/v1/screening_tests',testRow,{ctx:context(w,null,'fixture_create')});
+ const [test]=await all('screening_tests',`id=eq.${w.id}&select=id,hall_code`,context(w,null,'fixture_read'));w.hall=test.hall_code;await flush();
+ w.sections=await tableWrite(w,'screening_sections',sectionRows);
+ const aptitude=w.sections.find(s=>s.kind==='aptitude'),coding=w.sections.find(s=>s.kind==='coding');
+ const qs=questionRows.map(({kind,...q})=>({...q,section_id:(kind==='coding'?coding:aptitude).id}));
+ w.questions=[];for(const q of qs)w.questions.push(...await tableWrite(w,'screening_questions',q));
+ const q=w.questions.find(q=>q.format==='coding');await tableWrite(w,'screening_coding_tests',caseRows.map(c=>({...c,question_id:q.id})));
  await scope(w);const imported=await rpc('import_screening_candidates',{_test_id:w.id,_rows:rows},context(w,null,'fixture_import'));
  w.candidates=rows.map((r,i)=>{const c=imported.find(c=>c.email===r.email);if(!c?.candidate_id||!c.access_code)throw new Error('Incomplete candidate import');return {...c,label:`candidate-${i+1}`,index:i,scenario:scenarios[i],device:randomBytes(32).toString('hex'),pageId:screeningPageId(randomBytes(16)),steps:{},expectedAnswers:{},times:{},seq:0};});await flush();
  await scope(w);await rpc('publish_screening_test',{_test_id:w.id},context(w,null,'fixture_publish'));w.status='ready';await flush();

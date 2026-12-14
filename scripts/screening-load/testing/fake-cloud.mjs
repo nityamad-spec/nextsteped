@@ -18,6 +18,7 @@ globalThis.fetch=async(input,options={})=>{
  const url=new URL(input);if(url.hostname!=='mock-cloud.invalid')throw new Error('Local fixture refuses live destinations');
  const b=options.body?JSON.parse(options.body):undefined;const method=options.method??'GET';state.calls.push({path:url.pathname,action:b?.action,method});
  if(url.pathname==='/functions/v1/screening-runner' && ['sync','leave'].includes(b?.action) && b.page_id && !/^[a-f0-9]{32}$/.test(b.page_id)){save();return new Response(JSON.stringify({error:'Invalid request',details:{page_id:['Invalid']}}),{status:400});}
+ if(url.pathname==='/rest/v1/screening_tests' && method==='POST' && [b].flat().some(r=>r.hall_code!=null && !/^[A-Z0-9]{4,12}$/.test(r.hall_code))){save();return new Response(JSON.stringify({code:'23514',message:'violates check constraint "screening_tests_hall_code_format"'}),{status:400});}
  let out;
  if(url.pathname==='/auth/v1/user')out={id:'fake-admin'};
  else if(url.pathname.startsWith('/rest/v1/rpc/')){

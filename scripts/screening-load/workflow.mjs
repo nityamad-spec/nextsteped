@@ -88,3 +88,60 @@ export function screeningPageId(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length !== 16) throw new Error("A page identity requires exactly 16 bytes.");
   return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
 }
+
+/** Hall code in the app's stored format: 4-12 uppercase letters or digits. */
+export const HALL_CODE_FORMAT = /^[A-Z0-9]{4,12}$/;
+export function screeningHallCode(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 2 || bytes.length > 6) throw new Error("A hall code requires 2 to 6 bytes.");
+  return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("").toUpperCase();
+}
+
+/**
+ * Mirrors the stored-data rules of the screening tables so that a malformed fixture
+ * is refused locally, before any write reaches the shared backend.
+ */
+export function fixtureIssues({test, sections=[], questions=[], cases=[], candidates=[]}={}) {
+  const issues=[], len=(v,max)=>typeof v==='string'&&v.trim().length>=1&&v.trim().length<=max, int=v=>Number.isInteger(v);
+  if(!test)issues.push('test: missing');else{
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(test.id??''))issues.push('test.id: not a UUID');
+    if(!len(test.title,200))issues.push('test.title: 1-200 characters');
+    if(test.hall_code!=null&&!HALL_CODE_FORMAT.test(test.hall_code))issues.push('test.hall_code: 4-12 uppercase letters or digits');
+    const r=test.ranking_criteria;
+    if(!(r?.type==='top_n'&&int(r.count)&&r.count>=1)&&!(r?.type==='percentile'&&r.top_percent>0&&r.top_percent<=100))issues.push('test.ranking_criteria: invalid shape');
+  }
+  sections.forEach((s,i)=>{const p=`section ${i+1}`;
+    if(!len(s.title,160))issues.push(`${p}.title: 1-160 characters`);
+    if(!['aptitude','coding','voice'].includes(s.kind))issues.push(`${p}.kind: unknown`);
+    if(!int(s.position)||s.position<1)issues.push(`${p}.position: at least 1`);
+    if(!int(s.duration_minutes)||s.duration_minutes<1||s.duration_minutes>600)issues.push(`${p}.duration_minutes: 1-600`);
+    if(!(s.weight_percent>0&&s.weight_percent<=100))issues.push(`${p}.weight_percent: above 0, at most 100`);});
+  if(sections.length&&sections.reduce((n,s)=>n+Number(s.weight_percent),0)!==100)issues.push('sections: weights must total 100');
+  if(new Set(sections.map(s=>s.position)).size!==sections.length)issues.push('sections: duplicate position');
+  questions.forEach((q,i)=>{const p=`question ${i+1}`;
+    if(!len(q.prompt,20000))issues.push(`${p}.prompt: 1-20000 characters`);
+    if(!['mcq','true_false','short_answer','coding','voice'].includes(q.format))issues.push(`${p}.format: unknown`);
+    if(!int(q.position)||q.position<1)issues.push(`${p}.position: at least 1`);
+    if(!['easy','medium','hard'].includes(q.difficulty))issues.push(`${p}.difficulty: unknown`);
+    if(!(q.difficulty_estimate>=0.1&&q.difficulty_estimate<=1))issues.push(`${p}.difficulty_estimate: 0.10-1.00`);
+    if(!int(q.bloom_level)||q.bloom_level<1||q.bloom_level>6)issues.push(`${p}.bloom_level: 1-6`);
+    if(!int(q.expected_time_seconds)||q.expected_time_seconds<5||q.expected_time_seconds>7200)issues.push(`${p}.expected_time_seconds: 5-7200`);
+    if(q.language!=null&&q.language!=='python')issues.push(`${p}.language: python only`);
+    if(!/^set_\d+$/.test(q.set_id??''))issues.push(`${p}.set_id: invalid`);
+    if(q.format==='mcq'){const n=Number(/^opt_(\d+)$/.exec(q.correct_option_id??'')?.[1]);
+      if(!Array.isArray(q.options)||q.options.length<2||q.options.some(o=>!len(o,2000))||new Set(q.options).size!==q.options.length)issues.push(`${p}.options: at least two distinct non-empty choices`);
+      else if(!(n>=1&&n<=q.options.length))issues.push(`${p}.correct_option_id: must name one of the choices`);}
+    if(q.format==='short_answer'&&!len(q.correct_answer,20000))issues.push(`${p}.correct_answer: required`);});
+  cases.forEach((c,i)=>{const p=`case ${i+1}`;
+    if(!len(c.label,160))issues.push(`${p}.label: 1-160 characters`);
+    if(!int(c.position)||c.position<1)issues.push(`${p}.position: at least 1`);
+    if(!(c.points>0&&c.points<=1000))issues.push(`${p}.points: above 0, at most 1000`);});
+  candidates.forEach((c,i)=>{const p=`candidate ${i+1}`;
+    if(!len(c.full_name,200))issues.push(`${p}.full_name: 1-200 characters`);
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email??''))issues.push(`${p}.email: invalid`);});
+  if(new Set(candidates.map(c=>c.email)).size!==candidates.length)issues.push('candidates: duplicate email');
+  return issues;
+}
+export function assertFixture(fixture) {
+  const issues=fixtureIssues(fixture);
+  if(issues.length)throw new Error(`Test data refused before any write: ${issues.slice(0,5).join('; ')}`);
+}

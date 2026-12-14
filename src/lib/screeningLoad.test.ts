@@ -13,7 +13,7 @@ describe('screening pressure test measurements',()=>{
  });
 });
 
-import { screeningPageId, allocationRows, DEFAULT_ALLOCATION, plannedReservations, schedule, assertNextWave, validateLimits, seeded, delayFor, batches, scenarioExpectation, integritySummary, ProviderGate, Checkpoints, durableStep } from '../../scripts/screening-load/workflow.mjs';
+import { screeningHallCode, HALL_CODE_FORMAT, fixtureIssues, assertFixture, screeningPageId, allocationRows, DEFAULT_ALLOCATION, plannedReservations, schedule, assertNextWave, validateLimits, seeded, delayFor, batches, scenarioExpectation, integritySummary, ProviderGate, Checkpoints, durableStep } from '../../scripts/screening-load/workflow.mjs';
 import { reportData, markdownReport } from '../../scripts/screening-load/report.mjs';
 const limits = {seed:2004, allocation:DEFAULT_ALLOCATION, judge0Concurrency:2, judge0RequestsPerMinute:1200, maxExecutions:2000, limitsConfirmed:true, safeWindowConfirmed:true, pricePerSubmission:0.0017};
 describe('four-wave real-provider pipeline rules',()=>{
@@ -36,6 +36,17 @@ describe('four-wave real-provider pipeline rules',()=>{
  it('blocks the complete workload before spending when the approved cap is too small',()=>{expect(plannedReservations()).toBe(1808);expect(()=>validateLimits({...limits,maxExecutions:1807})).toThrow(/exceeds/);expect(()=>validateLimits({...limits,maxExecutions:2000})).not.toThrow();expect(()=>validateLimits({...limits,maxExecutions:2000},{full:false})).not.toThrow();});
  it('allows only an explicitly approved serial canary without claiming provider limits',()=>{const c={...limits,serialCanary:true,judge0Concurrency:null,judge0RequestsPerMinute:null,limitsConfirmed:false};expect(()=>validateLimits(c,{full:false})).not.toThrow();expect(()=>validateLimits(c,{full:true})).toThrow();expect(()=>validateLimits({...c,serialCanary:false},{full:false})).toThrow();});
  it('creates the exact 32-character lowercase-hex page identity required by the server',()=>{expect(screeningPageId(Uint8Array.from({length:16},(_,i)=>i))).toBe('000102030405060708090a0b0c0d0e0f');expect(()=>screeningPageId(new Uint8Array(15))).toThrow(/16 bytes/);});
+ it('creates hall codes in the stored uppercase format',()=>{expect(screeningHallCode(Uint8Array.from([0xab,0xcd,0x0e,0xf1]))).toBe('ABCD0EF1');expect(screeningHallCode(Uint8Array.from([0xab,0xcd,0x0e,0xf1]))).toMatch(HALL_CODE_FORMAT);expect('abcd0ef1').not.toMatch(HALL_CODE_FORMAT);expect(()=>screeningHallCode(new Uint8Array(7))).toThrow(/2 to 6 bytes/);});
+ it('refuses malformed test data before any write',()=>{
+  const good={test:{id:'54a7de9f-0000-4000-8000-000000000001',title:'[Load x] canary wave 0',hall_code:'ABCD0EF1',ranking_criteria:{type:'top_n',count:10}},sections:[{title:'A',kind:'aptitude',position:1,duration_minutes:10,weight_percent:40},{title:'C',kind:'coding',position:2,duration_minutes:10,weight_percent:60}],questions:[{set_id:'set_1',position:1,prompt:'p',format:'mcq',options:['42','0'],correct_option_id:'opt_1',difficulty:'easy',difficulty_estimate:0.4,bloom_level:1,expected_time_seconds:120},{set_id:'set_1',position:1,prompt:'p',format:'coding',language:'python',difficulty:'easy',difficulty_estimate:0.4,bloom_level:1,expected_time_seconds:120}],cases:[{label:'Case 1',position:1,points:1}],candidates:[{full_name:'Synthetic 1',email:'load-1@example.invalid'}]};
+  expect(fixtureIssues(good)).toEqual([]);
+  expect(fixtureIssues({...good,test:{...good.test,hall_code:'abcd0ef1'}})).toEqual(['test.hall_code: 4-12 uppercase letters or digits']);
+  expect(()=>assertFixture({...good,test:{...good.test,hall_code:'abcd0ef1'}})).toThrow(/refused before any write/);
+  expect(fixtureIssues({...good,sections:[good.sections[0]]})).toContain('sections: weights must total 100');
+  expect(fixtureIssues({...good,questions:[{...good.questions[0],correct_option_id:'opt_3'}]})).toContain('question 1.correct_option_id: must name one of the choices');
+  expect(fixtureIssues({...good,questions:[{...good.questions[1],language:'java',bloom_level:7}]})).toEqual(['question 1.bloom_level: 1-6','question 1.language: python only']);
+  expect(fixtureIssues({...good,candidates:[{full_name:' ',email:'nope'}]})).toEqual(['candidate 1.full_name: 1-200 characters','candidate 1.email: invalid']);
+ });
  it('uses reproducible varied think times and no delays in burst mode',()=>{
   const a=seeded(123),b=seeded(123);expect(Array.from({length:5},()=>delayFor(a,'coding','realistic'))).toEqual(Array.from({length:5},()=>delayFor(b,'coding','realistic')));expect(delayFor(seeded(1),'coding','burst')).toBe(0);expect(delayFor(seeded(2),'coding','realistic')).toBeGreaterThanOrEqual(30000);
  });
