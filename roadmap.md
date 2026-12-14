@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Submit the two stuck NRIIT attempts as-is (saved answers kept; read back as submitted). Add 5-minute between-section break with server auto-submit, test-closing submit, admin Force submit and Submit expired, and answer saving on navigation/page close with on-device backup and retry. 22 focused tests and simulated candidate checks (save on Next, offline restore/resend, save on close, break countdown → submitted) pass; runner deployed.
+- [ ] Verify admin Force submit / Submit expired on a real in-progress candidate — not exercised: no open attempts exist and live candidates must not be force-closed for a check.
+
 - [x] Add candidate total-test answered-question progress across sections; 13 focused tests and simulated browser checks pass for unequal sections, skipped/cleared answers, refresh, 100% completion and mobile layout. Live interview questions count after an ended connected conversation; runner deployed and invalid-token rejection verified. No database changes or live candidate writes; real candidate aggregate readback was not exercised.
 
 - [x] Fix screening set deletion with coding test cases, individual coding-question deletion, and draft-section cascades; rollback-only database regressions passed for cleanup, other-set preservation, admin access, published locks, missing sets, and final-set protection. Browser-only admin confirmation/refresh passed; NRIIT content remains unchanged.

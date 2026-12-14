@@ -17,7 +17,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pencil, Trash2, RotateCcw, Mail } from "lucide-react";
+import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pencil, Trash2, RotateCcw, Mail, Send } from "lucide-react";
 import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoster";
 import { deleteScreeningCandidates, type ScreeningDeletionProgress } from "@/lib/screeningDeletion";
 import { sendScreeningInvites, type ScreeningInviteCandidate } from "@/lib/screeningInvites";
@@ -48,6 +48,7 @@ export default function AdminScreening() {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ id: string; full_name: string; email: string; candidate_ref: string; tags: string; status: string } | null>(null);
   const [toDelete, setToDelete] = useState<{ ids: string[]; label: string } | null>(null);
+  const [toSubmit, setToSubmit] = useState<{ ids: string[]; label: string; expired: boolean } | null>(null);
   const [deleteProgress, setDeleteProgress] = useState<ScreeningDeletionProgress | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -66,6 +67,17 @@ export default function AdminScreening() {
     queryFn: async () => {
       const { data, error } = await supabase.from("screening_candidates").select("id,full_name,email,candidate_ref,tags,status,access_code,access_code_last4,code_issued_at,code_used_at,invited_at,invite_count").eq("test_id", testId!).order("created_at", { ascending: true });
       if (error) throw error; return data;
+    },
+  });
+
+  // Candidates whose attempt is still open although their section time, break or the test window has run out.
+  const expired = useQuery({
+    queryKey: ["screening-expired", testId],
+    enabled: !!testId,
+    refetchInterval: 60000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("screening_expired_candidates", { _test_id: testId! });
+      if (error) throw error; return (data ?? []) as string[];
     },
   });
 
@@ -158,6 +170,20 @@ export default function AdminScreening() {
     onError: (e: Error) => toast({ title: "Could not allow retake", description: e.message, variant: "destructive" }),
   });
 
+  const forceSubmit = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const { data, error } = await supabase.rpc("force_submit_screening_attempts", { _candidate_ids: ids });
+      if (error) throw error; return data as number;
+    },
+    onSuccess: (n) => {
+      setToSubmit(null);
+      qc.invalidateQueries({ queryKey: ["screening-candidates", testId] });
+      qc.invalidateQueries({ queryKey: ["screening-expired", testId] });
+      toast({ title: n ? `Submitted ${n} attempt${n === 1 ? "" : "s"}` : "Nothing to submit", description: n ? "Saved answers were kept. Open Results to grade them." : "These attempts were already closed." });
+    },
+    onError: (e: Error) => toast({ title: "Could not submit", description: e.message, variant: "destructive" }),
+  });
+
   const removeCandidates = useMutation({
     mutationFn: (ids: string[]) => {
       setDeleteProgress({ phase: "recordings", done: 0, total: 0 });
@@ -183,6 +209,7 @@ export default function AdminScreening() {
 
   const rankLabel = (rc: any) => rc?.type === "top_n" ? `Top ${rc.count}` : `Top ${rc?.top_percent}%`;
   const list = candidates.data ?? [];
+  const expiredIds = (expired.data ?? []).filter((id) => list.some((c) => c.id === id && c.status === "in_progress"));
   const uninvitedCount = list.filter((c) => !c.invited_at).length;
   const allSelected = list.length > 0 && list.every((c) => selected.has(c.id));
   const invitePercent = inviteProgress
@@ -296,6 +323,9 @@ export default function AdminScreening() {
                 <Button size="sm" variant="outline" disabled={uninvitedCount === 0 || !!inviteProgress} onClick={() => void runInvites(list.filter((c) => !c.invited_at))}>
                   <Mail className="h-4 w-4 mr-1" /> Invite all uninvited ({uninvitedCount})
                 </Button>
+                <Button size="sm" variant="outline" disabled={expiredIds.length === 0 || forceSubmit.isPending} onClick={() => setToSubmit({ ids: expiredIds, label: `${expiredIds.length} expired attempt${expiredIds.length === 1 ? "" : "s"}`, expired: true })}>
+                  <Send className="h-4 w-4 mr-1" /> Submit expired ({expiredIds.length})
+                </Button>
                 <Button size="sm" variant="outline" onClick={() => { setShowAll(!showAll); setRevealed(new Set()); }}>
                   {showAll ? <EyeOff className="h-4 w-4 mr-1" /> : <Eye className="h-4 w-4 mr-1" />} {showAll ? "Hide all" : "Show all"}
                 </Button>
@@ -345,6 +375,7 @@ export default function AdminScreening() {
                         <TableCell className="text-right whitespace-nowrap">
                           <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`${c.invited_at ? "Resend" : "Send"} invite to ${c.full_name}`} disabled={!c.access_code || c.status === "withdrawn" || !!inviteProgress} onClick={() => void runInvites([c])}><Mail className="h-4 w-4" /></Button>
                           {c.status === "voided" && <Button size="sm" variant="outline" className="h-8 mr-1" disabled={allowRetake.isPending} onClick={() => { if (confirm(`Allow ${c.full_name} to retake? Their locked attempt is archived and they restart from Section 1.`)) allowRetake.mutate([c.id]); }}><RotateCcw className="mr-1 h-3.5 w-3.5" />Allow retake</Button>}
+                          {c.status === "in_progress" && <Button size="sm" variant="outline" className="h-8 mr-1" disabled={forceSubmit.isPending} onClick={() => setToSubmit({ ids: [c.id], label: c.full_name, expired: expiredIds.includes(c.id) })}><Send className="mr-1 h-3.5 w-3.5" />Force submit</Button>}
                           <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${c.full_name}`} onClick={() => setEditing({ id: c.id, full_name: c.full_name, email: c.email, candidate_ref: c.candidate_ref ?? "", tags: c.tags.join("; "), status: c.status })}><Pencil className="h-4 w-4" /></Button>
                           <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" aria-label={`Delete ${c.full_name}`} onClick={() => setToDelete({ ids: [c.id], label: c.full_name })}><Trash2 className="h-4 w-4" /></Button>
                         </TableCell>
@@ -359,6 +390,26 @@ export default function AdminScreening() {
           </div>
         )}
       </div>
+
+      <AlertDialog open={!!toSubmit} onOpenChange={(o) => { if (!o && !forceSubmit.isPending) setToSubmit(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Submit {toSubmit?.label}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {toSubmit?.expired
+                ? "Time has run out for these attempts. They are closed and submitted with the answers saved so far, then appear in Results for grading."
+                : "This candidate may still be taking the test. Their attempt is closed immediately and submitted with the answers saved so far; unanswered questions score zero."}
+              {" "}This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={forceSubmit.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={forceSubmit.isPending} onClick={(e) => { e.preventDefault(); if (toSubmit) forceSubmit.mutate(toSubmit.ids); }}>
+              {forceSubmit.isPending ? "Submitting…" : "Submit"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>

@@ -14,6 +14,7 @@ import MonacoCodeEditor from "@/components/code/MonacoCodeEditor";
 import LiveInterview from "@/components/screening/LiveInterview";
 import { useProctoring, fullscreenSupported, exitFullscreen, type ProctorViolation } from "@/hooks/useProctoring";
 import { displayOptions } from "@/lib/optionIds";
+import { clearDraft, mergeDrafts, readDraft, writeDraft, type AnswerDraft } from "@/lib/screeningDrafts";
 import {
   callRunner, displayedScreeningProgress, formatClock, isAnswered, RunnerError, SCREENING_LANGUAGES, secondsLeft, starterCode, timedQuestionId, uploadRecording,
   type RunnerAnswer, type RunnerQuestion, type RunnerSnapshot, type ScreeningLanguage,
@@ -139,22 +140,37 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
   useEffect(() => { setIndex(0); }, [section.id]);
   const shown = Math.min(index, Math.max(questions.length - 1, 0));
   const [answered, setAnswered] = useState<Set<string>>(new Set());
+  // Saved answers plus anything typed on this device that the server has not confirmed yet (lost connection, closed tab).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const initialAnswers = useMemo(() => mergeDrafts(snap.attempt_id, (section.questions ?? []).map((q) => q.id), section.answers), [snap.attempt_id, section.id, section.started]);
   const sectionRef = useRef(section);
   sectionRef.current = section;
   useEffect(() => {
     const s = sectionRef.current;
-    setAnswered(new Set((s.answers ?? []).filter((a) => { const q = s.questions?.find((x) => x.id === a.question_id); return !!q && isAnswered(q, a); }).map((a) => a.question_id)));
-  }, [section.id, section.started]);
+    setAnswered(new Set(initialAnswers.filter((a) => { const q = s.questions?.find((x) => x.id === a.question_id); return !!q && isAnswered(q, a); }).map((a) => a.question_id)));
+  }, [initialAnswers]);
   const markAnswered = useCallback((id: string, done: boolean) => setAnswered((prev) => {
     if (prev.has(id) === done) return prev;
     const next = new Set(prev); if (done) next.add(id); else next.delete(id); return next;
   }), []);
   const timers = useQuestionTimers(token, section, timedQuestionId(questions, shown), !started || !!warning || leaving);
-  const goTo = (i: number) => { void timers.flush(); setIndex(i); window.scrollTo({ top: 0 }); };
+  // Every question registers its pending save here, so moving on, finishing or closing the tab sends them all first.
+  const savers = useRef(new Set<(keepalive?: boolean) => Promise<void>>());
+  const flushAnswers = useCallback((keepalive = false) => Promise.all([...savers.current].map((send) => send(keepalive))), []);
+  const goTo = (i: number) => { void flushAnswers().then(() => timers.flush()); setIndex(i); window.scrollTo({ top: 0 }); };
   useEffect(() => {
     if (!leaving) return;
-    void (async () => { await exitFullscreen(); await timers.flush(); await run({ action: "finish_section" }); setLeaving(false); })();
-  }, [leaving, run, timers]);
+    void (async () => { await exitFullscreen(); await flushAnswers(); await timers.flush(); await run({ action: "finish_section" }); setLeaving(false); })();
+  }, [leaving, run, timers, flushAnswers]);
+  // Closing the tab, switching away or losing the window: send whatever is unsaved in a request that outlives the page.
+  useEffect(() => {
+    if (!started) return;
+    const push = () => { void flushAnswers(true); void timers.flush(true); };
+    const onHide = () => { if (document.visibilityState === "hidden") push(); };
+    window.addEventListener("pagehide", push);
+    document.addEventListener("visibilitychange", onHide);
+    return () => { window.removeEventListener("pagehide", push); document.removeEventListener("visibilitychange", onHide); };
+  }, [started, flushAnswers, timers]);
   const report = useCallback((kind: ProctorViolation) => { void run({ action: "violation", kind }); }, [run]);
   const { enterFullscreen, isFullscreen } = useProctoring({
     enabled: started && !leaving, paused: !!warning || leaving, targetRef: rootRef, allowedViolations: snap.allowed_warnings,
@@ -170,6 +186,14 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
   useEffect(() => {
     if (left === 0 && expiredRef.current !== section.id) { expiredRef.current = section.id; setTimeout(() => setLeaving(true), 1500); }
   }, [left, section.id, run]);
+
+  // Between sections the wait is limited; once it runs out the server submits the test as it stands.
+  const breakLeft = !started && section.break_deadline ? secondsLeft(section.break_deadline, now, offset) : null;
+  useEffect(() => {
+    if (breakLeft !== 0) return;
+    const t = setInterval(() => { void run({ action: "state" }); }, 5000);
+    return () => clearInterval(t);
+  }, [breakLeft, run]);
 
   const total = snap.sections.length;
   const unanswered = questions.filter((q) => !answered.has(q.id)).length;
@@ -208,6 +232,10 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
                 {mic === "blocked" && <p className="text-destructive" role="alert">Microphone access was blocked. Allow it in your browser's site settings, then try again.</p>}
               </div>
             )}
+            {breakLeft !== null && (
+              <Alert variant={breakLeft < 60 ? "destructive" : "default"}><Clock className="h-4 w-4" /><AlertTitle>Begin within {formatClock(breakLeft)}</AlertTitle>
+                <AlertDescription>If you do not begin this section before the break ends, your test is submitted with the answers saved so far.</AlertDescription></Alert>
+            )}
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Button className="w-full" disabled={needsMic} onClick={async () => { if (fullscreenSupported()) await enterFullscreen(); await run({ action: "start_section" }); }}>
               <Maximize className="mr-2 h-4 w-4" />Begin section
@@ -243,8 +271,8 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
           </nav>
         )}
         {questions.map((q, i) => (
-          <QuestionCard key={q.id} index={i + 1} total={questions.length} hidden={i !== shown} q={q} token={token} seed={`${snap.attempt_id}:${q.id}`} timers={timers}
-            onAnswered={markAnswered} answer={section.answers?.find((a) => a.question_id === q.id)} />
+          <QuestionCard key={q.id} index={i + 1} total={questions.length} hidden={i !== shown} q={q} token={token} seed={`${snap.attempt_id}:${q.id}`} timers={timers} attemptId={snap.attempt_id} savers={savers}
+            onAnswered={markAnswered} answer={initialAnswers.find((a) => a.question_id === q.id)} />
         ))}
         <div className="flex items-center justify-between gap-3 pb-8">
           {questions.length > 1 ? <Button variant="outline" disabled={shown === 0} onClick={() => goTo(shown - 1)}>Previous</Button> : <span />}
@@ -281,7 +309,8 @@ function TestProgress({ progress }: { progress: { total: number; answered: numbe
   </div>;
 }
 
-type QuestionTimers = { take: (id: string) => number; flush: () => Promise<void> };
+type QuestionTimers = { take: (id: string) => number; flush: (keepalive?: boolean) => Promise<void> };
+type Savers = React.MutableRefObject<Set<(keepalive?: boolean) => Promise<void>>>;
 
 /**
  * Silently counts the seconds the question on screen is worked on (never while the tab is hidden, the window
@@ -302,11 +331,11 @@ function useQuestionTimers(token: string, section: NonNullable<RunnerSnapshot["s
     seconds.current = new Map((answers.current ?? []).flatMap((a) => (a.time_spent_seconds != null ? [[a.question_id, a.time_spent_seconds] as [string, number]] : [])));
     dirty.current = new Set();
   }, [section.id, section.started]);
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (keepalive = false) => {
     const ids = [...dirty.current];
     if (!ids.length) return;
     dirty.current = new Set();
-    try { await callRunner({ action: "save_times", token, times: ids.map((id) => ({ question_id: id, seconds: seconds.current.get(id) ?? 0 })) }); }
+    try { await callRunner({ action: "save_times", token, times: ids.map((id) => ({ question_id: id, seconds: seconds.current.get(id) ?? 0 })) }, { keepalive }); }
     catch { ids.forEach((id) => dirty.current.add(id)); }
   }, [token]);
   useEffect(() => {
@@ -326,27 +355,65 @@ function useQuestionTimers(token: string, section: NonNullable<RunnerSnapshot["s
   }), [flush]);
 }
 
-function useSaver(token: string, questionId: string, timers: QuestionTimers) {
+/**
+ * Saves one question's answer. Each change is first copied to the device, then sent; the copy is removed only when
+ * the server confirms the latest version, and unsent work is retried when the connection returns or the test is reopened.
+ */
+function useSaver(token: string, attemptId: string, questionId: string, timers: QuestionTimers, savers: Savers) {
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const timer = useRef<ReturnType<typeof setTimeout>>();
-  const save = useCallback((fields: Record<string, unknown>, delay = 0) => {
+  const pending = useRef<AnswerDraft | null>(null);
+  const version = useRef(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const send = useCallback((keepalive = false) => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
+    const attempt = async () => {
+      const fields = pending.current;
+      if (!fields) return;
+      const sent = version.current;
       setState("saving");
-      try { await callRunner({ action: "save_answer", token, question_id: questionId, ...fields, time_spent_seconds: timers.take(questionId) }); setState("saved"); }
-      catch { setState("error"); }
-    }, delay);
-  }, [token, questionId, timers]);
+      try {
+        await callRunner({ action: "save_answer", token, question_id: questionId, ...fields, time_spent_seconds: timers.take(questionId) }, { keepalive });
+        if (version.current === sent) { pending.current = null; clearDraft(attemptId, questionId); setState("saved"); }
+      } catch (e) {
+        // The section has closed: nothing more can be saved for it, so stop retrying.
+        if (e instanceof RunnerError && e.status === 409) { pending.current = null; clearDraft(attemptId, questionId); }
+        setState("error");
+      }
+    };
+    // A closing page cannot wait for earlier requests; otherwise saves go one after another so an older one never lands last.
+    if (keepalive) return attempt();
+    queue.current = queue.current.then(attempt);
+    return queue.current;
+  }, [token, attemptId, questionId, timers]);
+  const save = useCallback((fields: AnswerDraft, delay = 0) => {
+    version.current += 1;
+    pending.current = fields;
+    writeDraft(attemptId, questionId, fields);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => { void send(); }, delay);
+  }, [attemptId, questionId, send]);
+  useEffect(() => {
+    const registry = savers.current;
+    registry.add(send);
+    // Work left on this device from before a lost connection or a closed tab is sent straight away.
+    const draft = readDraft(attemptId, questionId);
+    if (draft && !pending.current) { pending.current = draft; void send(); }
+    const retry = () => { if (pending.current) void send(); };
+    window.addEventListener("online", retry);
+    const again = setInterval(retry, 10000);
+    return () => { registry.delete(send); window.removeEventListener("online", retry); clearInterval(again); };
+  }, [attemptId, questionId, send, savers]);
   return { state, save };
 }
 
 const SaveNote = ({ state }: { state: string }) => (
-  <span className="text-xs text-muted-foreground" aria-live="polite">{state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? <span className="text-destructive">Not saved — check your connection</span> : ""}</span>
+  <span className="text-xs text-muted-foreground" aria-live="polite">{state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? <span className="text-destructive">Not saved yet — kept on this device, retrying</span> : ""}</span>
 );
 
-function QuestionCard({ q, index, total, hidden, token, seed, answer, timers, onAnswered }: { q: RunnerQuestion; index: number; total: number; hidden: boolean; token: string; seed: string; answer?: RunnerAnswer; timers: QuestionTimers; onAnswered: (id: string, done: boolean) => void }) {
-  const { state, save: persist } = useSaver(token, q.id, timers);
-  const save = useCallback((fields: Record<string, unknown>, delay?: number) => { onAnswered(q.id, isAnswered(q, fields)); persist(fields, delay); }, [q, onAnswered, persist]);
+function QuestionCard({ q, index, total, hidden, token, seed, answer, timers, onAnswered, attemptId, savers }: { attemptId: string; savers: Savers; q: RunnerQuestion; index: number; total: number; hidden: boolean; token: string; seed: string; answer?: RunnerAnswer; timers: QuestionTimers; onAnswered: (id: string, done: boolean) => void }) {
+  const { state, save: persist } = useSaver(token, attemptId, q.id, timers, savers);
+  const save = useCallback((fields: AnswerDraft, delay?: number) => { onAnswered(q.id, isAnswered(q, fields)); persist(fields, delay); }, [q, onAnswered, persist]);
   return (
     <Card hidden={hidden}>
       <CardHeader className="pb-3"><div className="flex items-start justify-between gap-3"><CardDescription>Question {index} of {total}</CardDescription><SaveNote state={state} /></div>
@@ -375,7 +442,7 @@ function ChoiceAnswer({ q, seed, initial, onChange }: { q: RunnerQuestion; seed:
   );
 }
 
-function CodingAnswer({ q, token, initialCode, initialLang, save }: { q: RunnerQuestion; token: string; initialCode: string | null; initialLang: ScreeningLanguage | null; save: (f: Record<string, unknown>, d?: number) => void }) {
+function CodingAnswer({ q, token, initialCode, initialLang, save }: { q: RunnerQuestion; token: string; initialCode: string | null; initialLang: ScreeningLanguage | null; save: (f: AnswerDraft, d?: number) => void }) {
   const [language, setLanguage] = useState<ScreeningLanguage>(initialLang ?? "python");
   const [code, setCode] = useState(initialCode ?? starterCode(q, initialLang ?? "python"));
   const [running, setRunning] = useState(false);

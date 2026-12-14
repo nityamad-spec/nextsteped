@@ -5916,6 +5916,10 @@ export type Database = {
           page_start: number
         }[]
       }
+      force_submit_screening_attempts: {
+        Args: { _candidate_ids: string[] }
+        Returns: number
+      }
       import_screening_candidates: {
         Args: { _rows: Json; _test_id: string }
         Returns: {
@@ -6159,6 +6163,10 @@ export type Database = {
             }
             Returns: undefined
           }
+      screening_expired_candidates: {
+        Args: { _test_id: string }
+        Returns: string[]
+      }
       screening_hash_code: {
         Args: { _code: string; _test_id: string }
         Returns: string
