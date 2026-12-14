@@ -10,7 +10,7 @@ export const SYNC_BATCH = 40; // events per request, so one request stays short 
 export const MAX_ANSWER_TEXT = 20000;
 export const MAX_ANSWER_CODE = 50000;
 
-export type ViolationKind = 'tab_hidden' | 'window_blur' | 'fullscreen_exit' | 'page_hide';
+export type ViolationKind = 'tab_hidden' | 'window_blur' | 'fullscreen_exit' | 'page_hide' | 'window_resize';
 export interface AnswerFields { selected_option_id?: string | null; answer_text?: string | null; code?: string | null; language?: string | null }
 
 export type OfflineAction =

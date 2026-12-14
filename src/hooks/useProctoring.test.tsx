@@ -473,3 +473,65 @@ describe("reportViolation (manual)", () => {
     expect(result.current.violations).toBe(1);
   });
 });
+
+// ---------------------------------------------------------------------------
+// window resizing (opt-in; screening tests turn it on)
+// ---------------------------------------------------------------------------
+
+describe("useProctoring window resizing", () => {
+  function resizeTo(w: number, h: number) {
+    Object.defineProperty(window, "outerWidth", { value: w, configurable: true });
+    Object.defineProperty(window, "outerHeight", { value: h, configurable: true });
+    act(() => { window.dispatchEvent(new Event("resize")); });
+  }
+  const settle = () => act(() => { vi.advanceTimersByTime(500); });
+  beforeEach(() => {
+    Object.defineProperty(window, "outerWidth", { value: 1280, configurable: true });
+    Object.defineProperty(window, "outerHeight", { value: 800, configurable: true });
+  });
+
+  it("counts resizing the browser window as a strike when asked to", () => {
+    const { onWarn } = setup({ detectResize: true });
+    resizeTo(900, 700);
+    settle();
+    expect(onWarn).toHaveBeenCalledWith("window_resize", 1);
+  });
+
+  it("counts one drag of the window edge once", () => {
+    const { result } = setup({ detectResize: true, allowedViolations: 10 });
+    resizeTo(1200, 800); resizeTo(1100, 800); resizeTo(1000, 800);
+    settle();
+    expect(result.current.violations).toBe(1);
+  });
+
+  it("locks on a second resize after the warning", () => {
+    const { onVoid } = setup({ detectResize: true });
+    resizeTo(900, 700); settle();
+    act(() => { vi.advanceTimersByTime(2000); });
+    resizeTo(800, 600); settle();
+    expect(onVoid).toHaveBeenCalledWith("window_resize", 2);
+  });
+
+  it("does not count resizing where it is not asked for", () => {
+    const { onWarn } = setup();
+    resizeTo(900, 700);
+    settle();
+    expect(onWarn).not.toHaveBeenCalled();
+  });
+
+  it("does not count zooming the page, which leaves the window the same size", () => {
+    const { onWarn } = setup({ detectResize: true });
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    settle();
+    expect(onWarn).not.toHaveBeenCalled();
+  });
+
+  it("does not count the size change of entering full screen", () => {
+    const { onWarn } = setup({ detectResize: true });
+    resizeTo(1920, 1080);
+    setFullscreenElement(document.body);
+    fireFullscreenChange();
+    settle();
+    expect(onWarn).not.toHaveBeenCalled();
+  });
+});

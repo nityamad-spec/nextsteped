@@ -16,7 +16,8 @@ export type ProctorViolation =
   | "tab_hidden"
   | "window_blur"
   | "fullscreen_exit"
-  | "page_hide";
+  | "page_hide"
+  | "window_resize";
 
 interface Options {
   /** Turn the whole mechanism on/off. */
@@ -25,6 +26,8 @@ interface Options {
   paused?: boolean;
   /** Element to request fullscreen on. */
   targetRef?: React.RefObject<HTMLElement>;
+  /** Also count resizing the browser window as a violation. Off unless asked for. */
+  detectResize?: boolean;
   /** Number of violations tolerated before voiding. Default 1 (warn once). */
   allowedViolations?: number;
   onWarn?: (violation: ProctorViolation, count: number) => void;
@@ -33,6 +36,10 @@ interface Options {
 
 /** Violations arriving within this window are treated as one event. */
 const DEBOUNCE_MS = 1500;
+/** A resize is judged once the window has stopped changing size for this long. */
+const RESIZE_SETTLE_MS = 400;
+/** Size changes this soon after entering or leaving fullscreen belong to that switch, not to the candidate. */
+const FULLSCREEN_QUIET_MS = 1500;
 
 function fullscreenElement(): Element | null {
   if (typeof document === "undefined") return null;
@@ -84,6 +91,7 @@ export function useProctoring({
   paused = false,
   targetRef,
   allowedViolations = 1,
+  detectResize = false,
   onWarn,
   onVoid,
 }: Options) {
@@ -92,13 +100,16 @@ export function useProctoring({
   const lastAtRef = useRef(0);
   const countRef = useRef(0);
   const voidedRef = useRef(false);
+  const quietUntilRef = useRef(0);
   const warnRef = useRef(onWarn);
   const voidRef = useRef(onVoid);
   warnRef.current = onWarn;
   voidRef.current = onVoid;
 
   const enterFullscreen = useCallback(async () => {
+    quietUntilRef.current = Date.now() + FULLSCREEN_QUIET_MS;
     const ok = await requestFullscreenOn(targetRef?.current ?? null);
+    quietUntilRef.current = Date.now() + FULLSCREEN_QUIET_MS;
     setIsFullscreen(Boolean(fullscreenElement()));
     return ok;
   }, [targetRef]);
@@ -156,6 +167,34 @@ export function useProctoring({
       window.removeEventListener("beforeunload", onBeforeUnload);
     };
   }, [enabled, paused, reportViolation]);
+
+  // Window resizing (opt-in). The window's outer size is compared, so zooming the page does not count; the size
+  // change that comes with entering or leaving fullscreen is not the candidate resizing the window.
+  useEffect(() => {
+    if (!enabled || paused || !detectResize) return;
+    let size = { w: window.outerWidth, h: window.outerHeight };
+    let timer: number | undefined;
+    const onFullscreenChange = () => { quietUntilRef.current = Date.now() + FULLSCREEN_QUIET_MS; };
+    const onResize = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const next = { w: window.outerWidth, h: window.outerHeight };
+        const changed = next.w !== size.w || next.h !== size.h;
+        size = next;
+        if (!changed || fullscreenElement() || Date.now() < quietUntilRef.current) return;
+        reportViolation("window_resize");
+      }, RESIZE_SETTLE_MS);
+    };
+    window.addEventListener("resize", onResize);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", onFullscreenChange);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      document.removeEventListener("webkitfullscreenchange", onFullscreenChange);
+    };
+  }, [enabled, paused, detectResize, reportViolation]);
 
   // Copy / paste / selection / context menu suppression
   useEffect(() => {

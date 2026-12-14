@@ -243,3 +243,4 @@
 
 - [x] Screening forward-only navigation: server-kept question place, no going back or viewing earlier questions, confirm before skipping a blank — 64 tests, live temporary-fixture server check and simulated candidate check passed; needs publishing
 - [x] Screening offline test-taking: whole written test preloaded, on-device step queue with in-order replay on reconnect, offline banner/hold screen, sample runs disabled offline — unit tests, live temporary-fixture replay and a real offline browser run passed; needs publishing
+- [x] Screening desktop-only: phones and tablets blocked before sign-in and on the server, window resizing counted as a strike, invitation email note — unit tests, live server check and a browser run on a temporary test passed; needs publishing

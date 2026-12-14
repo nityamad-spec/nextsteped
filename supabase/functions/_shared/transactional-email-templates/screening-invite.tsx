@@ -74,6 +74,12 @@ const Email = ({
             <Text style={codeValue}>{accessCode}</Text>
           </Section>
 
+          <Text style={notice}>
+            <strong>Desktop or laptop only.</strong> This test cannot be opened on a
+            phone or tablet. Sign in on the computer you will take the test on: the
+            test is tied to the first browser you sign in with.
+          </Text>
+
           {durationMinutes || opens || closes ? (
             <Section style={scheduleBox}>
               <Text style={scheduleHeading}>Test schedule</Text>
@@ -93,7 +99,7 @@ const Email = ({
           <Section style={{ textAlign: 'center', margin: '28px 0 8px' }}>
             <Button style={button} href={SCREENING_URL}>Open screening test</Button>
           </Section>
-          <Text style={step}>1. Open the screening portal using the button above.</Text>
+          <Text style={step}>1. On a desktop or laptop computer, open the screening portal using the button above.</Text>
           <Text style={step}>2. Enter your registered email and access code exactly as shown.</Text>
           <Text style={step}>3. Follow the section instructions. Once a section is finished, you cannot return to it.</Text>
 

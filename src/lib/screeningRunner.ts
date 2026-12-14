@@ -40,7 +40,7 @@ export interface RunnerBundle {
 
 export { displayedScreeningProgress } from '../../supabase/functions/_shared/screening-progress';
 export { sectionAnswered } from '../../supabase/functions/_shared/screening-forward';
-export { SCREENING_REOPEN_SECONDS, type ScreeningClosedReason } from '../../supabase/functions/_shared/screening-device';
+export { SCREENING_REOPEN_SECONDS, DESKTOP_ONLY_MESSAGE, isHandheldDevice, type DeviceSignals, type ScreeningClosedReason } from '../../supabase/functions/_shared/screening-device';
 import type { ScreeningClosedReason } from '../../supabase/functions/_shared/screening-device';
 export { attemptExpiry, breakDeadline, SCREENING_BREAK_SECONDS, SCREENING_GRACE_MS } from '../../supabase/functions/_shared/screening-timing';
 

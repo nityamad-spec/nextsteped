@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Clock, Loader2, Lock, Maximize, Mic, Play, Square, WifiOff } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Laptop, Loader2, Lock, Maximize, Mic, Play, Square, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -18,11 +18,21 @@ import { displayOptions } from "@/lib/optionIds";
 import { deviceKey, mergedAnswered, type AnswerFields } from "@/lib/screeningOutbox";
 import { useScreeningSession, type ScreeningSession } from "@/hooks/useScreeningSession";
 import {
-  callRunner, formatClock, isAnswered, SCREENING_LANGUAGES, SCREENING_REOPEN_SECONDS, secondsLeft, starterCode, uploadRecording,
+  callRunner, DESKTOP_ONLY_MESSAGE, formatClock, isAnswered, isHandheldDevice, SCREENING_LANGUAGES, SCREENING_REOPEN_SECONDS, secondsLeft, starterCode, uploadRecording,
   type RunnerAnswer, type RunnerQuestion, type ScreeningClosedReason, type ScreeningLanguage,
 } from "@/lib/screeningRunner";
 
 const TOKEN_KEY = "screening-session";
+
+/** Phones and tablets are turned away before sign-in, so the access code is never tied to one. */
+function onHandheld(): boolean {
+  const media = (q: string) => typeof window.matchMedia === "function" && window.matchMedia(q).matches;
+  return isHandheldDevice({
+    userAgent: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints,
+    coarsePointer: media("(pointer: coarse)"), canHover: media("(hover: hover)"),
+    screenShortSide: Math.min(window.screen.width, window.screen.height),
+  });
+}
 
 type WaitingTest = {
   title: string;
@@ -38,6 +48,7 @@ export default function ScreeningPortal() {
   const [waiting, setWaiting] = useState<{ candidateName?: string; test: WaitingTest } | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [handheld] = useState(onHandheld);
 
   const signOut = useCallback(() => { sessionStorage.removeItem(TOKEN_KEY); setToken(null); setWaiting(null); }, []);
   const session = useScreeningSession(token, signOut);
@@ -45,6 +56,7 @@ export default function ScreeningPortal() {
   const status = local?.status;
   useEffect(() => { if (status && status !== "active") void exitFullscreen(); }, [status]);
 
+  if (handheld) return <Shell><DesktopOnly /></Shell>;
   if (submittedOnly) return <Shell><Done reason={submittedOnly.reason} /></Shell>;
   if (waiting) return <Shell><Waiting candidateName={waiting.candidateName} test={waiting.test} onBack={() => setWaiting(null)} /></Shell>;
   if (!token) return <Shell><SignIn loading={loading} error={signInError} onSubmit={async (email, code) => {
@@ -73,6 +85,26 @@ export default function ScreeningPortal() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return <div className="min-h-screen bg-muted/30 flex items-start sm:items-center justify-center p-4"><div className="w-full max-w-lg">{children}</div></div>;
+}
+
+function DesktopOnly() {
+  const [copied, setCopied] = useState(false);
+  const link = `${window.location.origin}/screening`;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><Laptop className="h-5 w-5" />Desktop or laptop required</CardTitle>
+        <CardDescription>{DESKTOP_ONLY_MESSAGE}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <p>Open this link on a desktop or laptop computer and sign in there with your email and access code. Your access code has not been used.</p>
+        <p className="break-all rounded-md border bg-muted/50 p-3 font-mono">{link}</p>
+        <Button variant="outline" className="w-full" onClick={async () => {
+          try { await navigator.clipboard.writeText(link); setCopied(true); } catch { setCopied(false); }
+        }}>{copied ? "Link copied" : "Copy link"}</Button>
+      </CardContent>
+    </Card>
+  );
 }
 
 function SignIn({ onSubmit, loading, error }: { onSubmit: (email: string, code: string) => void; loading: boolean; error: string | null }) {
@@ -147,7 +179,7 @@ const Locked = () => (
   <Card><CardContent className="py-10 text-center space-y-3">
     <Lock className="mx-auto h-10 w-10 text-destructive" />
     <h1 className="text-xl font-semibold">Test locked</h1>
-    <p className="text-muted-foreground">You left the test window twice, so this attempt was locked. The test administrator can allow you to retake it.</p>
+    <p className="text-muted-foreground">You left or resized the test window twice, so this attempt was locked. The test administrator can allow you to retake it.</p>
   </CardContent></Card>
 );
 
@@ -221,7 +253,7 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
   // Leaving the window is recorded on the device first, so it counts even without a connection.
   const report = useCallback((kind: ProctorViolation) => { act({ type: "violation", kind }); }, [act]);
   const { enterFullscreen, isFullscreen } = useProctoring({
-    enabled: started && !leaving, paused: !!warning || leaving, targetRef: rootRef, allowedViolations: local.allowedWarnings,
+    enabled: started && !leaving, paused: !!warning || leaving, targetRef: rootRef, allowedViolations: local.allowedWarnings, detectResize: true,
     onWarn: (k) => { setWarning(k); report(k); }, onVoid: (k) => report(k),
   });
 
@@ -281,7 +313,7 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
             <p className="flex items-center gap-2 text-sm"><Clock className="h-4 w-4" />{section.duration_minutes} minutes. The timer starts when you begin and cannot be paused.</p>
             {section.instructions && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{section.instructions}</p>}
             <Alert><AlertTriangle className="h-4 w-4" /><AlertTitle>Stay in the test</AlertTitle>
-              <AlertDescription>The test runs in full screen. Leaving it, switching tabs or windows gives a warning; the second time locks your test. Questions appear one at a time: once you move to the next question you cannot go back to an earlier one, and you cannot return to a section after finishing it.</AlertDescription></Alert>
+              <AlertDescription>The test runs in full screen. Leaving it, switching tabs or windows, or resizing the browser window gives a warning; the second time locks your test. Questions appear one at a time: once you move to the next question you cannot go back to an earlier one, and you cannot return to a section after finishing it.</AlertDescription></Alert>
             <Alert><Lock className="h-4 w-4" /><AlertTitle>One browser, one device</AlertTitle>
               <AlertDescription>This test is tied to this browser. Opening it in another browser or on another device submits it straight away. If this page is closed or reloaded after you begin, you have {SCREENING_REOPEN_SECONDS} seconds to reopen it here before the test is submitted with the answers saved so far.</AlertDescription></Alert>
             {section.kind === "voice" && (
@@ -355,7 +387,7 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
       {warning && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-4" role="alertdialog" aria-modal="true">
           <Card className="max-w-md"><CardHeader><CardTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-destructive" />Warning</CardTitle></CardHeader>
-            <CardContent className="space-y-4"><p>You left the test window. This is your only warning — doing it again will lock your test.</p>
+            <CardContent className="space-y-4"><p>{warning === "window_resize" ? "You resized the test window." : "You left the test window."} This is your only warning — doing it again will lock your test.</p>
               <Button className="w-full" onClick={async () => { if (fullscreenSupported()) await enterFullscreen(); setWarning(null); }}>Return to test</Button></CardContent></Card>
         </div>
       )}

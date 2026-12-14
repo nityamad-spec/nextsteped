@@ -11,7 +11,7 @@ import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
 import { randomScreeningSetId } from '../_shared/screening-sets.ts';
 import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance } from '../_shared/screening-voice.ts';
 import { answeredQuestionIds, screeningProgress } from '../_shared/screening-progress.ts';
-import { deviceCheck, earliestLeave, leftTooLong, SCREENING_REOPEN_SECONDS, type ScreeningClosedReason } from '../_shared/screening-device.ts';
+import { DESKTOP_ONLY_MESSAGE, deviceCheck, earliestLeave, isHandheldUserAgent, leftTooLong, SCREENING_REOPEN_SECONDS, type ScreeningClosedReason } from '../_shared/screening-device.ts';
 import { MAX_ANSWER_CODE, MAX_ANSWER_TEXT, replayClock, SYNC_BATCH, violationIsNew } from '../_shared/screening-offline.ts';
 import { isOpenQuestion, nextQuestionPosition, openQuestion } from '../_shared/screening-forward.ts';
 import { attemptExpiry, breakDeadline, sectionCompletionTime, SCREENING_GRACE_MS } from '../_shared/screening-timing.ts';
@@ -35,7 +35,7 @@ const Token = z.string().length(64);
 const DeviceKey = z.string().regex(/^[a-f0-9]{64}$/);
 const PageId = z.string().regex(/^[a-f0-9]{32}$/);
 const Seconds = z.number().int().min(0).max(86400).optional();
-const Kind = z.enum(['tab_hidden', 'window_blur', 'fullscreen_exit', 'page_hide']);
+const Kind = z.enum(['tab_hidden', 'window_blur', 'fullscreen_exit', 'page_hide', 'window_resize']);
 /** One step the candidate's page recorded, possibly while it had no connection. */
 const SyncEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('start_section'), section_position: z.number().int().min(1).max(1000) }),
@@ -64,7 +64,7 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('run_samples'), token: z.string().length(64), question_id: z.string().uuid(), language: z.enum(LANGS), code: z.string().min(1).max(50000) }),
   z.object({ action: z.literal('audio_upload_url'), token: z.string().length(64), question_id: z.string().uuid() }),
   z.object({ action: z.literal('audio_saved'), token: z.string().length(64), question_id: z.string().uuid() }),
-  z.object({ action: z.literal('violation'), token: z.string().length(64), kind: z.enum(['tab_hidden', 'window_blur', 'fullscreen_exit', 'page_hide']) }),
+  z.object({ action: z.literal('violation'), token: z.string().length(64), kind: Kind }),
   z.object({ action: z.literal('finish_section'), token: z.string().length(64) }),
   z.object({ action: z.literal('next_question'), token: z.string().length(64), question_id: z.string().uuid() }),
   z.object({ action: z.literal('voice_call_start'), token: z.string().length(64) }),
@@ -317,6 +317,8 @@ async function replay(a: Attempt, events: SyncEvent[]) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  // Desktop and laptop browsers only: a phone or tablet is turned away on every request, sign-in included.
+  if (isHandheldUserAgent(req.headers.get('user-agent'), { mobile: req.headers.get('sec-ch-ua-mobile'), platform: req.headers.get('sec-ch-ua-platform') })) return json({ error: DESKTOP_ONLY_MESSAGE, desktop_only: true }, 403);
   const raw = await req.json().catch(() => null);
   // Pages loaded before the one-device rule do not identify their browser; make them reload instead of failing oddly.
   if ((raw as { action?: unknown })?.action === 'verify' && !(raw as { device?: unknown }).device) return json({ error: OUT_OF_DATE }, 409);
