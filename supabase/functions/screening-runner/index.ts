@@ -11,11 +11,12 @@ import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
 import { randomScreeningSetId } from '../_shared/screening-sets.ts';
 import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance } from '../_shared/screening-voice.ts';
 import { screeningProgress } from '../_shared/screening-progress.ts';
+import { attemptExpiry, breakDeadline, sectionCompletionTime, SCREENING_GRACE_MS } from '../_shared/screening-timing.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const BUCKET = 'screening-audio';
-const GRACE_MS = 15_000;
+const GRACE_MS = SCREENING_GRACE_MS;
 const ALLOWED_WARNINGS = 1; // second warning locks the attempt
 const LANGS = ['python', 'cpp', 'java', 'javascript', 'go', 'rust'] as const;
 
@@ -61,23 +62,36 @@ async function submit(a: Attempt) {
   a.status = 'submitted';
 }
 /** Completes the current section and moves on (or submits after the last one). */
-async function advance(a: Attempt, secs: Awaited<ReturnType<typeof sections>>) {
+async function advance(a: Attempt, secs: Awaited<ReturnType<typeof sections>>, completedAt = new Date().toISOString()) {
   const cur = secs.find((s) => s.position === a.current_position);
-  if (cur) await db.from('screening_section_attempts').update({ completed_at: new Date().toISOString() }).eq('attempt_id', a.id).eq('section_id', cur.id).is('completed_at', null);
+  if (cur) await db.from('screening_section_attempts').update({ completed_at: completedAt }).eq('attempt_id', a.id).eq('section_id', cur.id).is('completed_at', null);
   const next = secs.find((s) => s.position > a.current_position);
   if (!next) return submit(a);
   await db.from('screening_attempts').update({ current_position: next.position }).eq('id', a.id);
   a.current_position = next.position;
 }
-/** Auto-advances through sections whose server deadline has passed. */
+async function lastCompletedAt(a: Attempt): Promise<string | null> {
+  const { data } = await db.from('screening_section_attempts').select('completed_at').eq('attempt_id', a.id).not('completed_at', 'is', null).order('completed_at', { ascending: false }).limit(1).maybeSingle();
+  return data?.completed_at ?? null;
+}
+async function windowEnd(a: Attempt): Promise<string | null> {
+  const { data } = await db.from('screening_tests').select('window_end').eq('id', a.test_id).maybeSingle();
+  return data?.window_end ?? null;
+}
+/** Auto-advances through sections whose server deadline has passed, and submits attempts left waiting too long. */
 async function settle(a: Attempt) {
   const secs = await sections(a.test_id);
   for (let i = 0; i < secs.length && a.status === 'active'; i++) {
     const cur = secs.find((s) => s.position === a.current_position);
     if (!cur) { await submit(a); break; }
     const { data: sa } = await db.from('screening_section_attempts').select('deadline,completed_at').eq('attempt_id', a.id).eq('section_id', cur.id).maybeSingle();
-    if (!sa || (!sa.completed_at && Date.parse(sa.deadline) + GRACE_MS > Date.now())) break;
-    await advance(a, secs);
+    if (!sa) {
+      // Waiting to begin a section: an unattended attempt is submitted once the break or the test window runs out.
+      if (attemptExpiry({ sectionDeadline: null, lastCompletedAt: await lastCompletedAt(a), windowEnd: await windowEnd(a) }, Date.now())) await submit(a);
+      break;
+    }
+    if (!sa.completed_at && Date.parse(sa.deadline) + GRACE_MS > Date.now()) break;
+    await advance(a, secs, sa.completed_at ?? sectionCompletionTime(sa.deadline, Date.now()));
   }
   return secs;
 }
@@ -122,7 +136,10 @@ async function snapshot(a: Attempt) {
   const base = { status: a.status, attempt_id: a.id, test: test, warnings: a.warning_count, allowed_warnings: ALLOWED_WARNINGS,
     progress, sections: secs.map((s) => ({ title: s.title, kind: s.kind, position: s.position, duration_minutes: s.duration_minutes })) };
   if (a.status !== 'active' || !section) return { ...base, section: null };
-  if (!sa) return { ...base, section: { ...section, started: false } };
+  if (!sa) {
+    const done = await lastCompletedAt(a);
+    return { ...base, server_now: new Date().toISOString(), section: { ...section, started: false, ...(done ? { break_deadline: breakDeadline(done) } : {}) } };
+  }
   const questions = await sanitizedQuestions(section.id, a.set_id);
   const live = section.kind === 'voice' ? await voiceState(a, section.id) : null;
   // In a live interview the interviewer asks the questions, so their text is not sent to the page.

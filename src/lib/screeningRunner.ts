@@ -19,20 +19,24 @@ export interface RunnerSnapshot {
   test: { title: string; instructions: string | null } | null;
   sections: { title: string; kind: string; position: number; duration_minutes: number }[];
   section: null | { id: string; title: string; kind: "aptitude" | "coding" | "voice"; position: number; duration_minutes: number; instructions: string | null;
-    started: boolean; deadline?: string; questions?: RunnerQuestion[]; answers?: RunnerAnswer[];
+    started: boolean; deadline?: string;
+    /** Between sections: when the wait to begin this section runs out and the test is submitted as it stands. */
+    break_deadline?: string; questions?: RunnerQuestion[]; answers?: RunnerAnswer[];
     /** Present when the section is a live conversation with the interviewer instead of recorded answers. */
     voice?: { mode: "live"; question_count: number; calls_used: number; max_calls: number; can_start: boolean } };
 }
 
 export { displayedScreeningProgress } from '../../supabase/functions/_shared/screening-progress';
+export { attemptExpiry, breakDeadline, SCREENING_BREAK_SECONDS, SCREENING_GRACE_MS } from '../../supabase/functions/_shared/screening-timing';
 
 export class RunnerError extends Error { constructor(message: string, public status: number) { super(message); } }
 
-export async function callRunner<T = RunnerSnapshot>(body: Record<string, unknown>): Promise<T> {
+/** `keepalive` lets a save finish even while the tab is closing. */
+export async function callRunner<T = RunnerSnapshot>(body: Record<string, unknown>, opts: { keepalive?: boolean } = {}): Promise<T> {
   const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/screening-runner`, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
-    body: JSON.stringify(body),
+    body: JSON.stringify(body), keepalive: opts.keepalive,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new RunnerError(data?.error ?? "Something went wrong. Try again.", res.status);
