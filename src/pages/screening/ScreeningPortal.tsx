@@ -440,7 +440,7 @@ function VoiceAnswer({ q, token, hasAudio, onSaved }: { q: RunnerQuestion; token
     <div className="space-y-3">
       <ConfirmDialog open={confirmRedo} onOpenChange={setConfirmRedo} title="Record again?"
         description="This replaces your saved answer." action="Record again" onConfirm={() => start()} />
-      <p className="text-sm text-muted-foreground">You have up to {formatClock(limit)} to answer. Recording stops automatically. Recordings cannot be played back.</p>
+      <p className="text-sm text-muted-foreground">Recording stops automatically. Recordings cannot be played back.</p>
       {phase === "recording" ? (
         <div className="flex items-center gap-3"><span className="flex items-center gap-2 font-mono text-destructive"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />Recording…</span>
           <Button size="sm" variant="destructive" onClick={stop}><Square className="mr-2 h-4 w-4" />Stop</Button></div>
