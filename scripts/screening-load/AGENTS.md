@@ -3,3 +3,5 @@
 - Keep the real-provider pipeline separate from historical mocks; confirmed Judge0 limits/budget and fixture-only APIs protect live candidate data and provider quota.
 - Checkpoint before writes and refuse uncertain operations rather than blindly retrying; resume only acknowledged steps or inspect/reconcile the exact fixture.
 - Paginate integrity reads and retain aggregate reports without candidate credentials; four-wave runs exceed a single Data API page.
+- Validate every fixture row locally against the screening tables' stored-data rules before the first write, and update that mirror whenever those rules change; a live run must never discover a shape mismatch on the shared backend.
+- Remove published fixtures only through the admin-only unlock with a real administrator session; never flip status directly or mint admin access to finish cleanup — unpublishing is an integrity control.
