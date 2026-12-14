@@ -49,6 +49,7 @@ export default function AdminScreening() {
   const [editing, setEditing] = useState<{ id: string; full_name: string; email: string; candidate_ref: string; tags: string; status: string } | null>(null);
   const [toDelete, setToDelete] = useState<{ ids: string[]; label: string } | null>(null);
   const [toSubmit, setToSubmit] = useState<{ ids: string[]; label: string; expired: boolean } | null>(null);
+  const [toRetake, setToRetake] = useState<{ id: string; label: string; submitted: boolean } | null>(null);
   const [deleteProgress, setDeleteProgress] = useState<ScreeningDeletionProgress | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -60,6 +61,17 @@ export default function AdminScreening() {
     },
   });
   const current = tests.data?.find((t) => t.id === testId) ?? null;
+
+  // Why a test was submitted early by the one-device rule, to help decide on a retake.
+  const closed = useQuery({
+    queryKey: ["screening-closed", testId],
+    enabled: !!testId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("screening_attempts").select("candidate_id,closed_reason").eq("test_id", testId!).eq("status", "submitted").not("closed_reason", "is", null).order("id");
+      if (error) throw error;
+      return new Map((data ?? []).map((a) => [a.candidate_id, a.closed_reason]));
+    },
+  });
 
   const candidates = useQuery({
     queryKey: ["screening-candidates", testId],
@@ -166,7 +178,7 @@ export default function AdminScreening() {
       const { data, error } = await supabase.rpc("allow_screening_retake", { _candidate_ids: ids });
       if (error) throw error; return data as number;
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["screening-candidates", testId] }); toast({ title: "Retake allowed", description: "The candidate can sign in again and start fresh from Section 1." }); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["screening-candidates", testId] }); qc.invalidateQueries({ queryKey: ["screening-closed", testId] }); toast({ title: "Retake allowed", description: "The candidate can sign in again and start fresh from Section 1." }); },
     onError: (e: Error) => toast({ title: "Could not allow retake", description: e.message, variant: "destructive" }),
   });
 
@@ -371,10 +383,11 @@ export default function AdminScreening() {
                         <TableCell className="whitespace-nowrap text-xs">
                           {c.invited_at ? <span title={`${c.invite_count} invitation${c.invite_count === 1 ? "" : "s"} queued`}>{new Date(c.invited_at).toLocaleString()}<br /><span className="text-muted-foreground">{c.invite_count} total</span></span> : <span className="text-muted-foreground">Not invited</span>}
                         </TableCell>
-                        <TableCell><Badge variant="outline" className="capitalize">{c.status === "voided" ? "locked" : c.status.replace("_", " ")}</Badge></TableCell>
+                        <TableCell><Badge variant="outline" className="capitalize">{c.status === "voided" ? "locked" : c.status.replace("_", " ")}</Badge>
+                          {c.status === "submitted" && closed.data?.get(c.id) && <p className="mt-1 text-xs text-muted-foreground">{closed.data.get(c.id) === "other_device" ? "Opened on another device" : "Test window closed"}</p>}</TableCell>
                         <TableCell className="text-right whitespace-nowrap">
                           <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`${c.invited_at ? "Resend" : "Send"} invite to ${c.full_name}`} disabled={!c.access_code || c.status === "withdrawn" || !!inviteProgress} onClick={() => void runInvites([c])}><Mail className="h-4 w-4" /></Button>
-                          {c.status === "voided" && <Button size="sm" variant="outline" className="h-8 mr-1" disabled={allowRetake.isPending} onClick={() => { if (confirm(`Allow ${c.full_name} to retake? Their locked attempt is archived and they restart from Section 1.`)) allowRetake.mutate([c.id]); }}><RotateCcw className="mr-1 h-3.5 w-3.5" />Allow retake</Button>}
+                          {(c.status === "voided" || c.status === "submitted") && <Button size="sm" variant="outline" className="h-8 mr-1" disabled={allowRetake.isPending} onClick={() => setToRetake({ id: c.id, label: c.full_name, submitted: c.status === "submitted" })}><RotateCcw className="mr-1 h-3.5 w-3.5" />Allow retake</Button>}
                           {c.status === "in_progress" && <Button size="sm" variant="outline" className="h-8 mr-1" disabled={forceSubmit.isPending} onClick={() => setToSubmit({ ids: [c.id], label: c.full_name, expired: expiredIds.includes(c.id) })}><Send className="mr-1 h-3.5 w-3.5" />Force submit</Button>}
                           <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${c.full_name}`} onClick={() => setEditing({ id: c.id, full_name: c.full_name, email: c.email, candidate_ref: c.candidate_ref ?? "", tags: c.tags.join("; "), status: c.status })}><Pencil className="h-4 w-4" /></Button>
                           <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" aria-label={`Delete ${c.full_name}`} onClick={() => setToDelete({ ids: [c.id], label: c.full_name })}><Trash2 className="h-4 w-4" /></Button>
@@ -390,6 +403,23 @@ export default function AdminScreening() {
           </div>
         )}
       </div>
+
+      <AlertDialog open={!!toRetake} onOpenChange={(o) => { if (!o) setToRetake(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Allow {toRetake?.label} to retake?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {toRetake?.submitted
+                ? "Their submitted answers and any scores are set aside and no longer appear in Results. They can sign in again with the same code, on any one device, and start fresh from Section 1."
+                : "Their locked attempt is set aside. They can sign in again with the same code, on any one device, and start fresh from Section 1."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { if (toRetake) allowRetake.mutate([toRetake.id]); setToRetake(null); }}>Allow retake</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!toSubmit} onOpenChange={(o) => { if (!o && !forceSubmit.isPending) setToSubmit(null); }}>
         <AlertDialogContent>

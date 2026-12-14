@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callRunner, RunnerError, type RunnerBundle, type RunnerSnapshot } from "@/lib/screeningRunner";
 import {
-  applyEvent, breakExpired, emptySlot, loadSlot, pendingAnswer, queueEvent, saveSlot, SYNC_BATCH,
+  applyEvent, breakExpired, emptySlot, loadSlot, newPageId, pendingAnswer, queueEvent, saveSlot, SYNC_BATCH,
   type LocalAttempt, type OfflineAction, type OfflineEvent, type OutboxSlot,
 } from "@/lib/screeningOutbox";
 
@@ -36,6 +36,9 @@ export function useScreeningSession(token: string | null, onSessionEnded: () => 
   const inFlight = useRef<Promise<boolean> | null>(null);
   const flushTimer = useRef<ReturnType<typeof setTimeout>>();
   const persistTimer = useRef<ReturnType<typeof setTimeout>>();
+  // This page load, and whether the server still has to be told that it opened (or came back).
+  const pageId = useRef(newPageId());
+  const resume = useRef(true);
   const tokenRef = useRef(token);
   tokenRef.current = token;
   const endedRef = useRef(onSessionEnded);
@@ -55,7 +58,9 @@ export function useScreeningSession(token: string | null, onSessionEnded: () => 
     if (s.server_now) { const server = Date.parse(s.server_now); clock.current = { offset: server - Date.now(), server, perf: performance.now() }; }
     snapRef.current = s; setSnapState(s);
     if (!slot.current || slot.current.attemptId !== s.attempt_id) {
-      slot.current = emptySlot(s.attempt_id); sentThrough.current = 0;
+      // Kept from the previous page load until the server has checked it, even if this device held nothing else.
+      const leftAt = slot.current?.attemptId === s.attempt_id ? slot.current.leftAt : null;
+      slot.current = { ...emptySlot(s.attempt_id), leftAt }; sentThrough.current = 0;
       setPending([]); setTouched({}); persist();
     }
     // The server's view wins whenever the device has nothing left to tell it.
@@ -77,11 +82,16 @@ export function useScreeningSession(token: string | null, onSessionEnded: () => 
           force = false;
           const more = !!s && s.events.length > batch.length;
           if (batch.length) sentThrough.current = Math.max(sentThrough.current, batch[batch.length - 1].seq);
-          const r = await callRunner<SyncReply>({ action: "sync", token: t, attempt_id: s?.attemptId ?? null, events: batch, more }, { keepalive: opts.keepalive });
+          const opening = resume.current;
+          const r = await callRunner<SyncReply>({ action: "sync", token: t, attempt_id: s?.attemptId ?? null, events: batch, more,
+            ...(opening ? { resume: true, page_id: pageId.current, left_at: s?.leftAt ?? null } : {}) }, { keepalive: opts.keepalive });
           if (s && slot.current === s) {
             s.events = s.events.filter((e) => e.seq > r.acked_seq);
+            // The server has seen that this page is open again, so the closing time has done its job.
+            if (opening && !more) s.leftAt = null;
             setPending(s.events); persist();
           }
+          if (opening && !more) resume.current = false;
           setOffline(false); setError(null);
           if (r.status) accept(r as RunnerSnapshot);
         }
@@ -160,7 +170,7 @@ export function useScreeningSession(token: string | null, onSessionEnded: () => 
     bundleRef.current = null; setBundleState(null);
     setError(null);
     if (!token) return;
-    slot.current = loadSlot(); sentThrough.current = 0;
+    slot.current = loadSlot(); sentThrough.current = 0; resume.current = true;
     setPending(slot.current?.events ?? []); setTouched(slot.current?.touched ?? {});
     void flush({ force: true });
   }, [token, flush, setLocal]);
@@ -191,14 +201,23 @@ export function useScreeningSession(token: string | null, onSessionEnded: () => 
     // Closing or hiding the page: write the device copy now and try to send in a request that outlives the page.
     const hide = () => { persist(); if (slot.current?.events.length) void flush({ keepalive: true }); };
     const onVisibility = () => { if (document.visibilityState === "hidden") hide(); };
+    // The page is going away (closed, reloaded or navigated): note when on the device and tell the server, which
+    // submits the test unless this browser reopens it within the allowance.
+    const leave = () => {
+      if (slot.current && localRef.current?.status === "active") slot.current.leftAt = new Date(now()).toISOString();
+      hide();
+      if (localRef.current?.status === "active") void callRunner({ action: "leave", token, page_id: pageId.current }, { keepalive: true }).catch(() => undefined);
+    };
+    // Brought back without reloading (browser Back/Forward): say so, or the server would still count it as closed.
+    const back = (e: PageTransitionEvent) => { if (e.persisted) { resume.current = true; void flush({ force: true }); } };
     window.addEventListener("online", online); window.addEventListener("offline", lost);
-    window.addEventListener("pagehide", hide); document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", leave); window.addEventListener("pageshow", back); document.addEventListener("visibilitychange", onVisibility);
     return () => {
       clearInterval(retry);
       window.removeEventListener("online", online); window.removeEventListener("offline", lost);
-      window.removeEventListener("pagehide", hide); document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", leave); window.removeEventListener("pageshow", back); document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [token, flush, persist]);
+  }, [token, flush, persist, now]);
 
   // Unsent work with no connection: ask before the page is closed or refreshed, because it cannot reload offline.
   const atRisk = offline && pending.length > 0;

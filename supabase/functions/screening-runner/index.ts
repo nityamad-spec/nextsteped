@@ -11,6 +11,7 @@ import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
 import { randomScreeningSetId } from '../_shared/screening-sets.ts';
 import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance } from '../_shared/screening-voice.ts';
 import { answeredQuestionIds, screeningProgress } from '../_shared/screening-progress.ts';
+import { deviceCheck, earliestLeave, leftTooLong, SCREENING_REOPEN_SECONDS, type ScreeningClosedReason } from '../_shared/screening-device.ts';
 import { MAX_ANSWER_CODE, MAX_ANSWER_TEXT, replayClock, SYNC_BATCH, violationIsNew } from '../_shared/screening-offline.ts';
 import { isOpenQuestion, nextQuestionPosition, openQuestion } from '../_shared/screening-forward.ts';
 import { attemptExpiry, breakDeadline, sectionCompletionTime, SCREENING_GRACE_MS } from '../_shared/screening-timing.ts';
@@ -19,6 +20,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const BUCKET = 'screening-audio';
 const GRACE_MS = SCREENING_GRACE_MS;
+const OUT_OF_DATE = 'This page is out of date. Refresh the page to continue your test.';
 const ALLOWED_WARNINGS = 1; // second warning locks the attempt
 const LANGS = ['python', 'cpp', 'java', 'javascript', 'go', 'rust'] as const;
 
@@ -29,6 +31,9 @@ async function sha256(s: string) {
 const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32))).map((x) => x.toString(16).padStart(2, '0')).join('');
 
 const Token = z.string().length(64);
+/** Random keys made by the page: one kept by the browser for as long as it keeps its storage, one per page load. */
+const DeviceKey = z.string().regex(/^[a-f0-9]{64}$/);
+const PageId = z.string().regex(/^[a-f0-9]{32}$/);
 const Seconds = z.number().int().min(0).max(86400).optional();
 const Kind = z.enum(['tab_hidden', 'window_blur', 'fullscreen_exit', 'page_hide']);
 /** One step the candidate's page recorded, possibly while it had no connection. */
@@ -44,9 +49,12 @@ const SyncEvent = z.discriminatedUnion('type', [
 type SyncEvent = z.infer<typeof SyncEvent>;
 
 const Body = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('sync'), token: Token, attempt_id: z.string().uuid().nullable().optional(), more: z.boolean().optional(), events: z.array(SyncEvent).max(SYNC_BATCH) }),
+  z.object({ action: z.literal('sync'), token: Token, attempt_id: z.string().uuid().nullable().optional(), more: z.boolean().optional(), events: z.array(SyncEvent).max(SYNC_BATCH),
+    // A page that has just opened (or come back) says so, with the time it was last closed if the device kept one.
+    resume: z.boolean().optional(), page_id: PageId.optional(), left_at: z.string().datetime().nullable().optional() }),
+  z.object({ action: z.literal('leave'), token: Token, page_id: PageId }),
   z.object({ action: z.literal('bundle'), token: Token }),
-  z.object({ action: z.literal('verify'), email: z.string().trim().email().max(320), code: z.string().trim().min(4).max(40) }),
+  z.object({ action: z.literal('verify'), email: z.string().trim().email().max(320), code: z.string().trim().min(4).max(40), device: DeviceKey }),
   z.object({ action: z.literal('state'), token: z.string().length(64) }),
   z.object({ action: z.literal('start_section'), token: z.string().length(64) }),
   z.object({ action: z.literal('save_answer'), token: z.string().length(64), question_id: z.string().uuid(),
@@ -64,10 +72,12 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('voice_call_end'), token: z.string().length(64), call_id: z.string().uuid(), run_id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).nullable().optional() }),
 ]);
 
-type Attempt = { id: string; candidate_id: string; test_id: string; set_id: string; status: string; current_position: number; warning_count: number };
+type Attempt = { id: string; candidate_id: string; test_id: string; set_id: string; status: string; current_position: number; warning_count: number;
+  device_hash: string | null; page_id: string | null; left_at: string | null; closed_reason: ScreeningClosedReason | null };
+const ATTEMPT_COLUMNS = 'id,candidate_id,test_id,set_id,status,current_position,warning_count,device_hash,page_id,left_at,closed_reason';
 
 async function loadAttempt(token: string): Promise<Attempt | null> {
-  const { data } = await db.from('screening_attempts').select('id,candidate_id,test_id,set_id,status,current_position,warning_count')
+  const { data } = await db.from('screening_attempts').select(ATTEMPT_COLUMNS)
     .eq('session_token_hash', await sha256(token)).neq('status', 'archived').maybeSingle();
   return data as Attempt | null;
 }
@@ -97,6 +107,44 @@ async function windowEnd(a: Attempt): Promise<string | null> {
   const { data } = await db.from('screening_tests').select('window_end').eq('id', a.test_id).maybeSingle();
   return data?.window_end ?? null;
 }
+/** The window-closing rule applies once the candidate has begun a section. */
+async function hasBegun(attemptId: string): Promise<boolean> {
+  const { count } = await db.from('screening_section_attempts').select('section_id', { count: 'exact', head: true }).eq('attempt_id', attemptId);
+  return (count ?? 0) > 0;
+}
+/** Submits a running attempt as it stands under the one-device rule; sections never complete later than their own deadline. */
+async function closeAttempt(a: Attempt, reason: ScreeningClosedReason, atMs = Date.now()) {
+  await settle(a);
+  if (a.status !== 'active') return;
+  const at = new Date(atMs).toISOString();
+  const { data: open } = await db.from('screening_section_attempts').select('section_id,deadline').eq('attempt_id', a.id).is('completed_at', null);
+  for (const s of open ?? []) {
+    await db.from('screening_section_attempts').update({ completed_at: sectionCompletionTime(s.deadline, atMs) }).eq('attempt_id', a.id).eq('section_id', s.section_id).is('completed_at', null);
+  }
+  await db.from('screening_voice_calls').update({ ended_at: at, updated_at: at }).eq('attempt_id', a.id).is('ended_at', null);
+  const { data: done } = await db.from('screening_attempts').update({ status: 'submitted', submitted_at: at, closed_reason: reason }).eq('id', a.id).eq('status', 'active').select('id');
+  if (done?.length) { await db.from('screening_candidates').update({ status: 'submitted' }).eq('id', a.candidate_id); a.closed_reason = reason; }
+  a.status = 'submitted';
+}
+/** A page has opened or come back: within the allowance it carries on; after it the test is submitted as of when it was closed. */
+async function reopen(a: Attempt, pageId: string | undefined, deviceLeftAt: string | null | undefined) {
+  if (a.status !== 'active') return;
+  const now = Date.now();
+  const left = earliestLeave(a.left_at, deviceLeftAt, now);
+  if (left !== null && leftTooLong(left, now) && await hasBegun(a.id)) return closeAttempt(a, 'left_window', left);
+  await db.from('screening_attempts').update({ left_at: null, ...(pageId ? { page_id: pageId } : {}) }).eq('id', a.id).eq('status', 'active');
+  a.left_at = null; if (pageId) a.page_id = pageId;
+}
+/** Runs after the page reported it was closing: if nothing reopened it within the allowance, the test is submitted. */
+async function closeIfStillAway(attemptId: string, leftAt: string) {
+  await new Promise((r) => setTimeout(r, SCREENING_REOPEN_SECONDS * 1000 + GRACE_MS + 2000));
+  const { data } = await db.from('screening_attempts').select(ATTEMPT_COLUMNS).eq('id', attemptId).maybeSingle();
+  const a = data as Attempt | null;
+  if (!a || a.status !== 'active' || !a.left_at || Date.parse(a.left_at) !== Date.parse(leftAt)) return;
+  if (await hasBegun(a.id)) await closeAttempt(a, 'left_window', Date.parse(leftAt));
+}
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+
 /** Auto-advances through sections whose server deadline has passed, and submits attempts left waiting too long. */
 async function settle(a: Attempt, nowMs = Date.now(), known?: Awaited<ReturnType<typeof sections>>) {
   const secs = known ?? await sections(a.test_id);
@@ -159,7 +207,7 @@ async function snapshot(a: Attempt) {
     : { ...screeningProgress(allQuestions ?? [], allAnswers ?? [], new Set((endedCalls ?? []).map((c) => c.section_id)), section?.id),
       // IDs only (no content), so the page can keep its progress bar right while it works without a connection.
       answered_ids: answeredQuestionIds(allQuestions ?? [], allAnswers ?? [], new Set((endedCalls ?? []).map((c) => c.section_id))) };
-  const base = { status: a.status, attempt_id: a.id, test: test, warnings: a.warning_count, allowed_warnings: ALLOWED_WARNINGS,
+  const base = { status: a.status, attempt_id: a.id, closed_reason: a.closed_reason, test: test, warnings: a.warning_count, allowed_warnings: ALLOWED_WARNINGS,
     progress, sections: secs.map((s) => ({ title: s.title, kind: s.kind, position: s.position, duration_minutes: s.duration_minutes })) };
   if (a.status !== 'active' || !section) return { ...base, section: null };
   if (!sa) {
@@ -270,6 +318,8 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   const raw = await req.json().catch(() => null);
+  // Pages loaded before the one-device rule do not identify their browser; make them reload instead of failing oddly.
+  if ((raw as { action?: unknown })?.action === 'verify' && !(raw as { device?: unknown }).device) return json({ error: OUT_OF_DATE }, 409);
   const parsed = Body.safeParse(raw);
   if (!parsed.success) return json({ error: 'Invalid request', details: parsed.error.flatten().fieldErrors }, 400);
   const b = parsed.data;
@@ -299,13 +349,17 @@ Deno.serve(async (req) => {
         });
       }
       if (test.window_end && Date.parse(test.window_end) < now) return json({ error: 'The test window has closed.' }, 403);
-      const { data: open } = await db.from('screening_attempts').select('id,status').eq('candidate_id', cand.id).neq('status', 'archived').maybeSingle();
-      if (open?.status === 'submitted') return json({ status: 'submitted' });
+      const { data: found } = await db.from('screening_attempts').select(ATTEMPT_COLUMNS).eq('candidate_id', cand.id).neq('status', 'archived').maybeSingle();
+      const open = found as Attempt | null;
+      const device = await sha256(b.device);
+      // One browser per attempt, from the first sign-in: any other browser or device ends the test as it stands.
+      if (open?.status === 'active' && deviceCheck(open.device_hash, device) === 'other_device') await closeAttempt(open, 'other_device');
+      if (open?.status === 'submitted') return json({ status: 'submitted', closed_reason: open.closed_reason });
       const token = newToken(); const hash = await sha256(token);
-      if (open) await db.from('screening_attempts').update({ session_token_hash: hash }).eq('id', open.id);
+      if (open) await db.from('screening_attempts').update({ session_token_hash: hash, ...(open.status === 'active' ? { device_hash: device } : {}) }).eq('id', open.id);
       else {
         const { count } = await db.from('screening_attempts').select('id', { count: 'exact', head: true }).eq('candidate_id', cand.id);
-        const { error } = await db.from('screening_attempts').insert({ candidate_id: cand.id, test_id: cand.test_id, set_id: randomScreeningSetId(test.sets), attempt_number: (count ?? 0) + 1, session_token_hash: hash });
+        const { error } = await db.from('screening_attempts').insert({ candidate_id: cand.id, test_id: cand.test_id, set_id: randomScreeningSetId(test.sets), attempt_number: (count ?? 0) + 1, session_token_hash: hash, device_hash: device });
         if (error) return json({ error: 'Could not start your attempt. Try again.' }, 409);
         await db.from('screening_candidates').update({ status: 'in_progress', code_used_at: cand.code_used_at ?? new Date().toISOString() }).eq('id', cand.id);
       }
@@ -315,8 +369,19 @@ Deno.serve(async (req) => {
     const a = await loadAttempt(b.token);
     if (!a) return json({ error: 'Your session has ended. Sign in again.' }, 401);
 
-    // Pages loaded before forward-only navigation would show one question and then end the section; make them reload instead.
-    if ((raw as { v?: unknown })?.v !== 2) return json({ error: 'This page is out of date. Refresh the page to continue your test.' }, 409);
+    // Pages loaded before the current rules (forward-only questions, one-device lock) must reload instead of carrying on.
+    if ((raw as { v?: unknown })?.v !== 3) return json({ error: OUT_OF_DATE }, 409);
+
+    if (b.action === 'leave') {
+      // Only the page currently showing the test can report that it is closing; a late report from an earlier page is ignored.
+      if (a.status === 'active' && a.page_id === b.page_id) {
+        const at = new Date().toISOString();
+        await db.from('screening_attempts').update({ left_at: at }).eq('id', a.id).eq('status', 'active').eq('page_id', b.page_id);
+        const later = closeIfStillAway(a.id, at).catch((e) => console.error('screening-runner leave', e));
+        if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(later);
+      }
+      return json({ ok: true });
+    }
 
     if (b.action === 'state') return json(await snapshot(a));
 
@@ -327,6 +392,8 @@ Deno.serve(async (req) => {
       const acked_seq = b.events.reduce((m, e) => Math.max(m, e.seq), 0);
       // More steps are on their way: do not judge the attempt against the real clock until the last of them has arrived.
       if (b.more) return json({ acked_seq, attempt_id: a.id });
+      // Checked after the device's own steps are applied, so work done before the page closed is kept.
+      if (b.resume) await reopen(a, b.page_id, mine ? b.left_at : null);
       return json({ ...(await snapshot(a)), acked_seq });
     }
 

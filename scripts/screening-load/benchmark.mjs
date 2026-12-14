@@ -1,6 +1,7 @@
 /** Opt-in live load test. Credentials and candidate codes stay only under /tmp. */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
+import { randomBytes } from 'node:crypto';
 import { summarize, burst } from './metrics.mjs';
 const dir='/tmp/screening-load';await mkdir(dir,{recursive:true});
 const session=JSON.parse(await readFile(`${homedir()}/.cache/lovable-auth/session.json`,'utf8'));
@@ -19,7 +20,7 @@ async function request(path,body,{method='POST',admin=true,phase='setup',measure
 }
 const rest=(table,body,opts={})=>request(`/rest/v1/${table}`,body,opts);
 const rpc=(name,body,opts={})=>rest(`rpc/${name}`,body,opts);
-const call=(fn,body,phase,admin=false)=>request(`/functions/v1/${fn}`,{...body,v:2},{phase,admin,measure:true});
+const call=(fn,body,phase,admin=false)=>request(`/functions/v1/${fn}`,{...body,v:3},{phase,admin,measure:true});
 let fixtures=[];
 const saveFixtures=()=>writeFile(`${dir}/fixtures.json`,JSON.stringify(fixtures),{mode:0o600});
 const action=process.argv[2];
@@ -48,7 +49,7 @@ if(action==='setup') {
   for(const f of fixtures) {
    const start=performance.now();const errors=[];const candidates=f.candidates.map((c,i)=>({...c,index:i}));
    async function stage(name,work,subset=candidates){const spread=await burst(subset,async(c,i)=>{if(c.failed)return;try{await work(c,i);}catch(e){c.failed=true;errors.push({candidate:i+1,stage:name,error:e.message});}});console.log(`${f.n}: ${name} completed; launch spread ${spread.toFixed(1)} ms; failures ${errors.length}`);return spread;}
-   await stage('verify',async c=>{const r=await call('screening-runner',{action:'verify',email:c.email,code:c.access_code},`${f.n}:verify`);if(!r.token)throw new Error('No candidate token');c.token=r.token;});
+   await stage('verify',async c=>{const r=await call('screening-runner',{action:'verify',email:c.email,code:c.access_code,device:c.device??=randomBytes(32).toString('hex')},`${f.n}:verify`);if(!r.token)throw new Error('No candidate token');c.token=r.token;});
    await stage('start_aptitude',async c=>{c.state=await call('screening-runner',{action:'start_section',token:c.token},`${f.n}:start_aptitude`);c.attempt=c.state.attempt_id;if(!c.state.section?.started)throw new Error('Section did not start');});
    await stage('save_aptitude',async c=>{/* Forward-only: one open question at a time; answer it, then move on. */for(let i=1;i<=c.state.section.question_count;i++){const q=c.state.section.questions[0];const body=q.format==='mcq'?{selected_option_id:q.position===1&&c.index%2?'opt_2':'opt_1'}:{answer_text:'42'};await call('screening-runner',{action:'save_answer',token:c.token,question_id:q.id,...body},`${f.n}:save_aptitude`);if(i<c.state.section.question_count)c.state=await call('screening-runner',{action:'next_question',token:c.token,question_id:q.id},`${f.n}:next_question`);}});
    await stage('finish_aptitude',c=>call('screening-runner',{action:'finish_section',token:c.token},`${f.n}:finish_aptitude`));

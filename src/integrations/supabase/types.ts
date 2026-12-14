@@ -4515,9 +4515,13 @@ export type Database = {
           archived_by: string | null
           attempt_number: number
           candidate_id: string
+          closed_reason: string | null
           created_at: string
           current_position: number
+          device_hash: string | null
           id: string
+          left_at: string | null
+          page_id: string | null
           session_token_hash: string | null
           set_id: string
           started_at: string
@@ -4533,9 +4537,13 @@ export type Database = {
           archived_by?: string | null
           attempt_number?: number
           candidate_id: string
+          closed_reason?: string | null
           created_at?: string
           current_position?: number
+          device_hash?: string | null
           id?: string
+          left_at?: string | null
+          page_id?: string | null
           session_token_hash?: string | null
           set_id?: string
           started_at?: string
@@ -4550,9 +4558,13 @@ export type Database = {
           archived_by?: string | null
           attempt_number?: number
           candidate_id?: string
+          closed_reason?: string | null
           created_at?: string
           current_position?: number
+          device_hash?: string | null
           id?: string
+          left_at?: string | null
+          page_id?: string | null
           session_token_hash?: string | null
           set_id?: string
           started_at?: string

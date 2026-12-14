@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Screening one-device lock: attempt tied to the browser from sign-in, any other browser/device submits it, 30-second reopen allowance after the test page closes (once a section has begun), admin Allow retake for submitted candidates. 11 focused tests; live service checks and a real browser run on a temporary test (reload continues, second device refused, window closed 50s submitted, late close report ignored, retake RPC admin-only) pass; fixture removed.
+- [ ] Click Allow retake for a submitted candidate in the admin page — not exercised in a browser (no admin session); the retake itself was run as an admin on temporary candidates.
+
 - [x] Submit the two stuck NRIIT attempts as-is (saved answers kept; read back as submitted). Add 5-minute between-section break with server auto-submit, test-closing submit, admin Force submit and Submit expired, and answer saving on navigation/page close with on-device backup and retry. 22 focused tests and simulated candidate checks (save on Next, offline restore/resend, save on close, break countdown → submitted) pass; runner deployed.
 - [ ] Verify admin Force submit / Submit expired on a real in-progress candidate — not exercised: no open attempts exist and live candidates must not be force-closed for a check.
 

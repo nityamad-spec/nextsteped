@@ -15,11 +15,11 @@ import MonacoCodeEditor, { preloadEditor } from "@/components/code/MonacoCodeEdi
 import LiveInterview from "@/components/screening/LiveInterview";
 import { useProctoring, fullscreenSupported, exitFullscreen, type ProctorViolation } from "@/hooks/useProctoring";
 import { displayOptions } from "@/lib/optionIds";
-import { mergedAnswered, type AnswerFields } from "@/lib/screeningOutbox";
+import { deviceKey, mergedAnswered, type AnswerFields } from "@/lib/screeningOutbox";
 import { useScreeningSession, type ScreeningSession } from "@/hooks/useScreeningSession";
 import {
-  callRunner, formatClock, isAnswered, SCREENING_LANGUAGES, secondsLeft, starterCode, uploadRecording,
-  type RunnerAnswer, type RunnerQuestion, type ScreeningLanguage,
+  callRunner, formatClock, isAnswered, SCREENING_LANGUAGES, SCREENING_REOPEN_SECONDS, secondsLeft, starterCode, uploadRecording,
+  type RunnerAnswer, type RunnerQuestion, type ScreeningClosedReason, type ScreeningLanguage,
 } from "@/lib/screeningRunner";
 
 const TOKEN_KEY = "screening-session";
@@ -34,7 +34,7 @@ type WaitingTest = {
 
 export default function ScreeningPortal() {
   const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(TOKEN_KEY));
-  const [submittedOnly, setSubmittedOnly] = useState(false);
+  const [submittedOnly, setSubmittedOnly] = useState<{ reason?: ScreeningClosedReason | null } | null>(null);
   const [waiting, setWaiting] = useState<{ candidateName?: string; test: WaitingTest } | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -45,13 +45,13 @@ export default function ScreeningPortal() {
   const status = local?.status;
   useEffect(() => { if (status && status !== "active") void exitFullscreen(); }, [status]);
 
-  if (submittedOnly) return <Shell><Done /></Shell>;
+  if (submittedOnly) return <Shell><Done reason={submittedOnly.reason} /></Shell>;
   if (waiting) return <Shell><Waiting candidateName={waiting.candidateName} test={waiting.test} onBack={() => setWaiting(null)} /></Shell>;
   if (!token) return <Shell><SignIn loading={loading} error={signInError} onSubmit={async (email, code) => {
     setLoading(true); setSignInError(null);
     try {
-      const r = await callRunner<{ token?: string; status?: string; name?: string; test?: WaitingTest }>({ action: "verify", email, code });
-      if (r.status === "submitted") setSubmittedOnly(true);
+      const r = await callRunner<{ token?: string; status?: string; name?: string; test?: WaitingTest; closed_reason?: ScreeningClosedReason | null }>({ action: "verify", email, code, device: deviceKey() });
+      if (r.status === "submitted") setSubmittedOnly({ reason: r.closed_reason });
       else if (r.status === "waiting" && r.test) setWaiting({ candidateName: r.name, test: r.test });
       else if (r.token) { sessionStorage.setItem(TOKEN_KEY, r.token); setToken(r.token); }
     } catch (e) { setSignInError((e as Error).message); } finally { setLoading(false); }
@@ -65,7 +65,7 @@ export default function ScreeningPortal() {
   );
   if (!snap || !local) return loadingNote(session.pending.length ? "Sending the answers saved on this device…" : "Loading your test…");
   // The test is over on this device, but the server has not confirmed every answer yet.
-  if (local.status === "submitted") return <Shell>{session.pending.length || snap.status !== "submitted" ? <Sending offline={session.offline} error={error} /> : <Done />}</Shell>;
+  if (local.status === "submitted") return <Shell>{session.pending.length || snap.status !== "submitted" ? <Sending offline={session.offline} error={error} /> : <Done reason={snap.closed_reason} />}</Shell>;
   if (local.status === "voided") return <Shell><Locked /></Shell>;
   if (!bundle || bundle.attempt_id !== snap.attempt_id) return loadingNote("Preparing your test…");
   return <Runner session={session} token={token} />;
@@ -116,11 +116,17 @@ function Waiting({ candidateName, test, onBack }: { candidateName?: string; test
   );
 }
 
-const Done = () => (
+const CLOSED_NOTE: Record<ScreeningClosedReason, string> = {
+  other_device: "This test was opened in another browser or on another device, so it was submitted with the answers saved up to then.",
+  left_window: `The test window stayed closed for more than ${SCREENING_REOPEN_SECONDS} seconds, so the test was submitted with the answers saved up to then.`,
+};
+const Done = ({ reason }: { reason?: ScreeningClosedReason | null }) => (
   <Card><CardContent className="py-10 text-center space-y-3">
-    <CheckCircle2 className="mx-auto h-10 w-10 text-primary" />
+    {reason ? <Lock className="mx-auto h-10 w-10 text-destructive" /> : <CheckCircle2 className="mx-auto h-10 w-10 text-primary" />}
     <h1 className="text-xl font-semibold">Test submitted</h1>
-    <p className="text-muted-foreground">Your answers have been recorded. You can close this window.</p>
+    {reason
+      ? <p className="text-muted-foreground" role="alert">{CLOSED_NOTE[reason]} Only the test administrator can allow you to take it again.</p>
+      : <p className="text-muted-foreground">Your answers have been recorded. You can close this window.</p>}
   </CardContent></Card>
 );
 const Sending = ({ offline, error }: { offline: boolean; error: string | null }) => (
@@ -276,6 +282,8 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
             {section.instructions && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{section.instructions}</p>}
             <Alert><AlertTriangle className="h-4 w-4" /><AlertTitle>Stay in the test</AlertTitle>
               <AlertDescription>The test runs in full screen. Leaving it, switching tabs or windows gives a warning; the second time locks your test. Questions appear one at a time: once you move to the next question you cannot go back to an earlier one, and you cannot return to a section after finishing it.</AlertDescription></Alert>
+            <Alert><Lock className="h-4 w-4" /><AlertTitle>One browser, one device</AlertTitle>
+              <AlertDescription>This test is tied to this browser. Opening it in another browser or on another device submits it straight away. If this page is closed or reloaded after you begin, you have {SCREENING_REOPEN_SECONDS} seconds to reopen it here before the test is submitted with the answers saved so far.</AlertDescription></Alert>
             {section.kind === "voice" && (
               <div className="space-y-2 rounded-md border p-3 text-sm">
                 <p className="flex items-center gap-2 font-medium"><Mic className="h-4 w-4" />Microphone check</p>

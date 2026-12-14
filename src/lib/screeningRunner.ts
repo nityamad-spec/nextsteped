@@ -16,6 +16,8 @@ export interface RunnerAnswer { question_id: string; selected_option_id: string 
 export interface RunnerSnapshot {
   /** `answered_ids` lists the answered questions by ID only, so the page can keep counting while it has no connection. */
   progress?: { total: number; answered: number; active_answered: number; answered_ids?: string[] };
+  /** Set when the one-device rule submitted the test early. */
+  closed_reason?: ScreeningClosedReason | null;
   status: "active" | "submitted" | "voided"; attempt_id: string; warnings: number; allowed_warnings: number; server_now?: string;
   test: { title: string; instructions: string | null } | null;
   sections: { title: string; kind: string; position: number; duration_minutes: number }[];
@@ -38,6 +40,8 @@ export interface RunnerBundle {
 
 export { displayedScreeningProgress } from '../../supabase/functions/_shared/screening-progress';
 export { sectionAnswered } from '../../supabase/functions/_shared/screening-forward';
+export { SCREENING_REOPEN_SECONDS, type ScreeningClosedReason } from '../../supabase/functions/_shared/screening-device';
+import type { ScreeningClosedReason } from '../../supabase/functions/_shared/screening-device';
 export { attemptExpiry, breakDeadline, SCREENING_BREAK_SECONDS, SCREENING_GRACE_MS } from '../../supabase/functions/_shared/screening-timing';
 
 export class RunnerError extends Error { constructor(message: string, public status: number) { super(message); } }
@@ -47,7 +51,7 @@ export async function callRunner<T = RunnerSnapshot>(body: Record<string, unknow
   const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/screening-runner`, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
-    body: JSON.stringify({ ...body, v: 2 }), keepalive: opts.keepalive,
+    body: JSON.stringify({ ...body, v: 3 }), keepalive: opts.keepalive,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new RunnerError(data?.error ?? "Something went wrong. Try again.", res.status);
