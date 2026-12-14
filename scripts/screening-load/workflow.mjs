@@ -7,18 +7,30 @@ export function allocationRows(allocation = DEFAULT_ALLOCATION, total = 200) {
   if (Object.keys(allocation).some(k => !SCENARIOS.includes(k)) || SCENARIOS.some(k => !Number.isInteger(allocation[k]) || allocation[k] < 0) || Object.values(allocation).reduce((a,b)=>a+b,0) !== total) throw new Error('Scenario allocations must be non-negative integers summing to the wave size.');
   return SCENARIOS.flatMap(scenario => Array.from({length:allocation[scenario]},()=>scenario));
 }
-export function schedule() { return Array.from({length:4},(_,i)=>({pass:i<2?'realistic':'burst',wave:i+1,size:200})); }
+export function schedule(shape='four_wave') {
+  if(shape==='single_burst') return [{pass:'burst',wave:1,size:200}];
+  if(shape!=='four_wave') throw new Error('Run shape must be four_wave or single_burst.');
+  return Array.from({length:4},(_,i)=>({pass:i<2?'realistic':'burst',wave:i+1,size:200}));
+}
 export function assertNextWave(previous) {
   if (previous.some(w => w.status !== 'completed' || !w.integrity?.ok)) throw new Error('Earlier waves must finish grading and integrity checks before another starts.');
 }
-export function plannedReservations(allocation=DEFAULT_ALLOCATION) { return 8 + 4 * 3 * (allocation.normal+allocation.retake+allocation.offline); }
+export function plannedReservations(allocation=DEFAULT_ALLOCATION, shape='four_wave') {
+  const waves=schedule(shape).length;
+  return (shape==='single_burst'?0:8) + waves * 3 * (allocation.normal+allocation.retake+allocation.offline);
+}
 export function validateLimits(config, {full = true} = {}) {
-  for (const k of (!full && config.serialCanary === true ? ['maxExecutions'] : ['judge0Concurrency','judge0RequestsPerMinute','maxExecutions'])) if (!Number.isInteger(config[k]) || config[k] <= 0) throw new Error(`Confirmed ${k} is required; no provider limits are assumed.`);
+  const shape=config.runShape??'four_wave',single=shape==='single_burst';
+  schedule(shape);
+  if(single&&config.unthrottledBurst!==true) throw new Error('Single-burst runs require the explicitly approved unthrottled provider mode.');
+  if(!single&&config.unthrottledBurst===true) throw new Error('Unthrottled provider mode is restricted to the approved single-burst shape.');
+  for (const k of (single||(!full&&config.serialCanary===true) ? ['maxExecutions'] : ['judge0Concurrency','judge0RequestsPerMinute','maxExecutions'])) if (!Number.isInteger(config[k]) || config[k] <= 0) throw new Error(`Confirmed ${k} is required; no provider limits are assumed.`);
   if (config.maxExecutions > RUN_EXECUTION_CAP) throw new Error('The owner-approved hard cap is 2000 executions; configuration cannot raise it.');
-  if (config.maxExecutions < 8) throw new Error('The two-candidate canary needs a budget of at least eight execution reservations.');
-  if (full && config.maxExecutions < plannedReservations(config.allocation??DEFAULT_ALLOCATION)) throw new Error('The default complete workload exceeds the approved execution cap; choose a reduced workload before running.');
-  if (full && (!config.limitsConfirmed || !config.safeWindowConfirmed)) throw new Error('Full load requires confirmed provider limits and an assessment-free execution window.');
-  allocationRows(config.allocation ?? DEFAULT_ALLOCATION);
+  if (!single&&config.maxExecutions < 8) throw new Error('The two-candidate canary needs a budget of at least eight execution reservations.');
+  if (full && config.maxExecutions < plannedReservations(config.allocation??DEFAULT_ALLOCATION,shape)) throw new Error('The selected complete workload exceeds the approved execution cap; choose a reduced workload before running.');
+  if (full && (!config.safeWindowConfirmed || (!single&&!config.limitsConfirmed))) throw new Error('Full load requires the applicable provider limits and an assessment-free execution window.');
+  const allocation=config.allocation??DEFAULT_ALLOCATION;allocationRows(allocation);
+  if(single&&(allocation.normal!==200||Object.entries(allocation).some(([k,v])=>k!=='normal'&&v!==0))) throw new Error('The approved single burst requires exactly 200 normal completers and no other scenarios.');
   if (!Number.isInteger(config.seed)) throw new Error('A reproducible integer seed is required.');
 }
 export function seeded(seed) { let n=seed>>>0; return ()=>{n=(Math.imul(1664525,n)+1013904223)>>>0;return n/4294967296;}; }
@@ -58,8 +70,8 @@ export function integritySummary(candidates, attempts, answers, evaluations, res
   return {ok:!errors.length,errors,candidates:candidates.length,attempts:attempts.length,expectedAnswers,archived,submitted:attempts.filter(a=>a.status==='submitted').length,answers:answers.filter(a=>attempts.find(t=>t.id===a.attempt_id)?.status!=='archived').length,completedEvaluations:evaluations.filter(e=>e.status==='completed').length,ranked:results.filter(r=>r.rank!=null).length};
 }
 export class ProviderGate {
-  constructor({concurrency,requestsPerMinute}, {clock=()=>Date.now(),wait=ms=>new Promise(r=>setTimeout(r,ms))}={}) {
-    this.concurrency=concurrency;this.spacing=Math.ceil(21*60000/requestsPerMinute);this.clock=clock;this.wait=wait;this.active=0;this.peak=0;this.queue=[];this.next=0;this.stopped=false;
+  constructor({concurrency,requestsPerMinute,unthrottled=false}, {clock=()=>Date.now(),wait=ms=>new Promise(r=>setTimeout(r,ms))}={}) {
+    this.concurrency=unthrottled?Infinity:concurrency;this.spacing=unthrottled?0:Math.ceil(21*60000/requestsPerMinute);this.clock=clock;this.wait=wait;this.active=0;this.peak=0;this.queue=[];this.next=0;this.stopped=false;
   }
   stop(){this.stopped=true;while(this.queue.length)this.queue.shift().reject(new Error('Provider safety stop'));}
   async run(work,jobs=1) {

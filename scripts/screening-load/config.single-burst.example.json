@@ -1,0 +1,12 @@
+{
+  "seed": 2004,
+  "runShape": "single_burst",
+  "unthrottledBurst": true,
+  "pricePerSubmission": 0.0017,
+  "allocation": { "normal": 200, "offline": 0, "second_device": 0, "closed_window": 0, "retake": 0 },
+  "judge0Concurrency": null,
+  "judge0RequestsPerMinute": null,
+  "maxExecutions": 2000,
+  "limitsConfirmed": false,
+  "safeWindowConfirmed": false
+}

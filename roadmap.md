@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Add and locally verify the explicit single 200-candidate unthrottled real-Judge0 burst, reusing the passed canary and retaining the 2,000-execution cap.
+- [ ] Run the approved burst immediately if final preflight finds no real candidate mid-test; verify 200 completions, inspect Results, report and remove the exact temporary fixture.
 - [x] Include owner-reported Judge0 price ($0.0017/submission) in estimated costs.
 - [x] Owner chose one four-wave run (800 candidates), three grading cases, no sample runs during load, within the 2,000-execution cap.
 - [x] Approved CLI test setup correction and local command checks pass: two-step sign-in, accepted/wrong samples, pending/resumable grading, repeated claims, inspection and fixture cleanup use a local fake transport only.

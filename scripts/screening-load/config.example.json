@@ -1,5 +1,7 @@
 {
   "seed": 2004,
+  "runShape": "four_wave",
+  "unthrottledBurst": false,
   "pricePerSubmission": 0.0017,
   "allocation": { "normal": 50, "offline": 50, "second_device": 25, "closed_window": 25, "retake": 50 },
   "judge0Concurrency": null,

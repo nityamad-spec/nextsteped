@@ -16,6 +16,30 @@ describe('screening pressure test measurements',()=>{
 import { screeningHallCode, HALL_CODE_FORMAT, fixtureIssues, assertFixture, screeningPageId, allocationRows, DEFAULT_ALLOCATION, plannedReservations, schedule, assertNextWave, validateLimits, seeded, delayFor, batches, scenarioExpectation, integritySummary, ProviderGate, Checkpoints, durableStep } from '../../scripts/screening-load/workflow.mjs';
 import { reportData, markdownReport } from '../../scripts/screening-load/report.mjs';
 const limits = {seed:2004, allocation:DEFAULT_ALLOCATION, judge0Concurrency:2, judge0RequestsPerMinute:1200, maxExecutions:2000, limitsConfirmed:true, safeWindowConfirmed:true, pricePerSubmission:0.0017};
+const singleAllocation={normal:200,offline:0,second_device:0,closed_window:0,retake:0};
+const singleLimits={...limits,runShape:'single_burst',unthrottledBurst:true,allocation:singleAllocation,judge0Concurrency:null,judge0RequestsPerMinute:null,limitsConfirmed:false};
+describe('approved single unthrottled burst rules',()=>{
+ it('contains exactly one 200-candidate burst with 600 grading reservations and no repeated canary',()=>{
+  expect(schedule('single_burst')).toEqual([{pass:'burst',wave:1,size:200}]);
+  expect(allocationRows(singleAllocation)).toHaveLength(200);expect(allocationRows(singleAllocation).every(s=>s==='normal')).toBe(true);
+  expect(plannedReservations(singleAllocation,'single_burst')).toBe(600);expect(()=>schedule('other')).toThrow(/Run shape/);
+ });
+ it('allows the explicit unthrottled mode only for the approved single-burst workload',()=>{
+  expect(()=>validateLimits(singleLimits)).not.toThrow();expect(()=>validateLimits({...singleLimits,unthrottledBurst:false})).toThrow(/explicitly approved/);
+  expect(()=>validateLimits({...limits,unthrottledBurst:true})).toThrow(/restricted/);expect(()=>validateLimits({...singleLimits,allocation:{...singleAllocation,normal:199,offline:1}})).toThrow(/200 normal/);
+  expect(()=>validateLimits({...singleLimits,maxExecutions:599})).toThrow(/exceeds/);expect(()=>validateLimits({...singleLimits,maxExecutions:2001})).toThrow(/hard cap/);
+ });
+ it('releases all provider calls without pacing while retaining the hard execution accounting',async()=>{
+  const waits:number[]=[],releases:(()=>void)[]=[];let active=0,startedResolve:()=>void=()=>{};
+  const allStarted=new Promise<void>(r=>{startedResolve=r;});const gate=new ProviderGate({concurrency:1,requestsPerMinute:1,unthrottled:true},{clock:()=>0,wait:async(ms:number)=>{waits.push(ms);}});
+  const jobs=Array.from({length:200},()=>gate.run(async()=>{active++;if(active===200)startedResolve();await new Promise<void>(r=>releases.push(r));active--;},1));
+  await allStarted;expect(gate.peak).toBe(200);releases.forEach(r=>r());await Promise.all(jobs);expect(waits.every(ms=>ms===0)).toBe(true);
+ });
+ it('reports the selected workload and estimated cost instead of four-wave constants',()=>{
+  const manifest={runId:'single',status:'completed',config:{...singleLimits,pricePerSubmission:0.0017},waves:[{pass:'burst',wave:1,status:'completed'}],canaryEvidence:{runId:'canary-20261214-2329',integrityPassed:true},reservedExecutions:600,failures:[]};
+  const data=reportData(manifest,[]);expect(data.configured.waves).toBe(1);expect(data.configured.runShape).toBe('single_burst');expect(data.provider.expectedDefaultActualExecutions).toBe(600);expect(data.provider.expectedDefaultActualCostUsd).toBeCloseTo(1.02);expect(data.canary).toEqual(manifest.canaryEvidence);
+ });
+});
 describe('four-wave real-provider pipeline rules',()=>{
  it('has four sequential waves of 200 with both pacing styles (800 total)',()=>{
   const waves=schedule();expect(waves.map(w=>[w.pass,w.wave,w.size])).toEqual([['realistic',1,200],['realistic',2,200],['burst',3,200],['burst',4,200]]);expect(waves.reduce((n,w)=>n+w.size,0)).toBe(800);

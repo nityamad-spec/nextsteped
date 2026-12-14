@@ -7,16 +7,24 @@ import {screeningPageId,screeningHallCode,assertFixture,allocationRows,DEFAULT_A
 import {reportData,markdownReport} from './report.mjs';
 import {screeningQuestionScore,screeningQuestionWeight} from '../../supabase/functions/_shared/screening-scoring.ts';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const [command,runId]=process.argv.slice(2);
-if(!['init','preflight','setup','canary','run','inspect','report','cleanup','health'].includes(command) || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId??'')) throw new Error('Use bun scripts/screening-load/pipeline.mjs init|preflight|setup|canary|run|inspect|report|cleanup|health <run-id>.');
+const [command,runId,shape='four_wave']=process.argv.slice(2);
+if(!['init','preflight','setup','canary','run','inspect','report','cleanup','health'].includes(command) || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId??'')) throw new Error('Use bun scripts/screening-load/pipeline.mjs init|preflight|setup|canary|run|inspect|report|cleanup|health <run-id> [four_wave|single_burst].');
 const dir=join('/tmp/screening-load',runId);await mkdir(dir,{recursive:true,mode:0o700});await chmod(dir,0o700);
 const file=join(dir,'manifest.json');
 async function atomic(path,value){const temp=path+'.new';await writeFile(temp,JSON.stringify(value,null,2),{mode:0o600});await rename(temp,path);}
 if(command==='init') {
   let exists=false;try{await readFile(file);exists=true;}catch(e){if(e.code!=='ENOENT')throw e;}if(exists)throw new Error('Run already exists; choose a new ID.');
-  const config={seed:2004,allocation:DEFAULT_ALLOCATION,judge0Concurrency:null,judge0RequestsPerMinute:null,maxExecutions:2000,limitsConfirmed:false,safeWindowConfirmed:false,pricePerSubmission:0.0017};
-  const manifest={version:1,runId,createdAt:new Date().toISOString(),status:'configured-not-run',config,waves:schedule().map(w=>({...w,status:'not_started'})),canary:{pass:'canary',wave:0,size:2,status:'not_started'},reservedExecutions:0,measurements:[],failures:[]};
-  await atomic(file,manifest);console.log(`Created protected run configuration at ${file}. No Cloud or Judge0 requests made.`);process.exit(0);
+  if(!['four_wave','single_burst'].includes(shape))throw new Error('Run shape must be four_wave or single_burst.');
+  const single=shape==='single_burst';let canaryEvidence=null;
+  if(single){
+    const source=process.env.SCREENING_CANARY_EVIDENCE_FILE??'/mnt/documents/screening-canary-2026-12-14-passed.md',text=await readFile(source,'utf8');
+    if(!text.includes('Run `canary-20261214-2329`')||!text.includes('0 failed')||!text.includes('2 of 2'))throw new Error('The passed canary evidence is missing or incomplete.');
+    canaryEvidence={runId:'canary-20261214-2329',integrityPassed:true,source:source.split('/').at(-1)};
+  }
+  const allocation=single?{normal:200,offline:0,second_device:0,closed_window:0,retake:0}:DEFAULT_ALLOCATION;
+  const config={seed:2004,runShape:shape,unthrottledBurst:single,allocation,judge0Concurrency:null,judge0RequestsPerMinute:null,maxExecutions:2000,limitsConfirmed:false,safeWindowConfirmed:false,pricePerSubmission:0.0017};
+  const manifest={version:1,runId,createdAt:new Date().toISOString(),status:'configured-not-run',config,waves:schedule(shape).map(w=>({...w,status:'not_started'})),canary:{pass:'canary',wave:0,size:2,status:single?'external-evidence':'not_started'},canaryEvidence,reservedExecutions:0,measurements:[],failures:[]};
+  await atomic(file,manifest);console.log(`Created protected ${shape} configuration at ${file}. No Cloud or Judge0 requests made.`);process.exit(0);
 }
 const m=JSON.parse(await readFile(file,'utf8'));
 if(m.runId!==runId||m.version!==1)throw new Error('Invalid run manifest.');
@@ -36,7 +44,7 @@ let token;try{token=JSON.parse(await readFile(sessionPath,'utf8')).access_token;
 if(!token)throw new Error('Missing administrator access token.');
 const serialCanary=command==='canary'&&m.config.serialCanary===true;
 // This is deliberately conservative canary dispatch, not a claim about provider account capacity.
-const gate=new ProviderGate({concurrency:serialCanary?1:m.config.judge0Concurrency??1,requestsPerMinute:serialCanary?21:m.config.judge0RequestsPerMinute??21});
+const gate=new ProviderGate({concurrency:serialCanary?1:m.config.judge0Concurrency??1,requestsPerMinute:serialCanary?21:m.config.judge0RequestsPerMinute??21,unthrottled:m.config.runShape==='single_burst'});
 let stopped=false;
 const context=(w,c,operation)=>({pass:w?.pass??'preflight',wave:w?.wave??0,scenario:c?.scenario??'admin',operation});
 async function http(path,body,{admin=true,method='POST',ctx=context(null,null,'preflight')}={}){
@@ -195,7 +203,8 @@ try{
  if(command==='cleanup'){for(const w of [m.canary,...m.waves])await cleanup(w);m.cleanup={verifiedAt:new Date().toISOString(),allFixturesRemoved:true};await flush();}
  else if(command==='inspect'){for(const w of [m.canary,...m.waves].filter(w=>w.candidates&&w.candidates.every(c=>c.complete)))await inspect(w);}
  else {await preflight(command!=='canary');if(command==='setup')await setup(m.canary);else if(command==='canary'){await setup(m.canary);await wave(m.canary);m.status='canary-passed';}else if(command==='run'){
-   if(m.canary.status!=='completed'||!m.canary.integrity?.ok)throw new Error('Run and pass the real-Judge0 canary before full load.');
+   const canaryReady=m.config.runShape==='single_burst'?m.canaryEvidence?.runId==='canary-20261214-2329'&&m.canaryEvidence?.integrityPassed===true:m.canary.status==='completed'&&m.canary.integrity?.ok;
+   if(!canaryReady)throw new Error('The selected run requires validated real-Judge0 canary evidence.');
    for(const [i,w]of m.waves.entries()){assertNextWave(m.waves.slice(0,i));await preflight(true);await setup(w);await wave(w);}m.status='completed';
  }}await flush();await reports();
 }catch(e){m.status='stopped';m.failures.push({message:e.message});await flush();await reports();throw e;}

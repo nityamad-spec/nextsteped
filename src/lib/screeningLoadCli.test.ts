@@ -26,4 +26,18 @@ describe('load pipeline command wiring without live services',()=>{
    const report=JSON.parse(readFileSync(`${dir}/report.json`,'utf8'));expect(report.cleanup.allFixturesRemoved).toBe(true);expect(JSON.stringify(report)).not.toContain('local-only-not-a-real-key');
   }finally{rmSync(dir,{recursive:true,force:true});}
  },30000);
+ it('runs the explicit 200-candidate unthrottled shape with reused canary evidence and exact cleanup',()=>{
+  const id=`single-${randomUUID()}`,dir=`/tmp/screening-load/${id}`;mkdirSync(dir,{recursive:true});
+  try{
+   writeFileSync(`${dir}/canary.md`,'# Screening canary — passed\nRun `canary-20261214-2329`\n0 failed\n2 of 2\n');
+   execFileSync('bun',[script,'init',id,'single_burst'],{env:{...process.env,SCREENING_CANARY_EVIDENCE_FILE:`${dir}/canary.md`}});
+   const m=JSON.parse(readFileSync(`${dir}/manifest.json`,'utf8'));expect(m.waves).toHaveLength(1);expect(m.config.allocation.normal).toBe(200);m.config.safeWindowConfirmed=true;writeFileSync(`${dir}/manifest.json`,JSON.stringify(m));writeFileSync(`${dir}/admin.json`,JSON.stringify({access_token:'local-only-not-a-real-key'}));
+   const env={...process.env,VITE_SUPABASE_URL:'https://mock-cloud.invalid',VITE_SUPABASE_PUBLISHABLE_KEY:'local-only',SCREENING_LOAD_OPT_IN:'yes',SCREENING_ADMIN_SESSION_FILE:`${dir}/admin.json`,SCREENING_FAKE_CLOUD_FILE:`${dir}/fake.json`};
+   const run=(command:string)=>execFileSync('bun',['--preload',mock,script,command,id],{env,stdio:'pipe',maxBuffer:16*1024*1024}).toString();
+   expect(run('run')).toContain('integrity passed for 200 candidates');
+   const done=JSON.parse(readFileSync(`${dir}/manifest.json`,'utf8'));expect(done.reservedExecutions).toBe(600);expect(done.providerPeak).toBe(200);expect(done.waves[0].integrity).toMatchObject({ok:true,candidates:200,submitted:200,answers:1000,completedEvaluations:1000,ranked:200});expect(done.measurements.filter((r:any)=>r.operation==='sample')).toHaveLength(0);
+   run('cleanup');const clean=JSON.parse(readFileSync(`${dir}/fake.json`,'utf8'));for(const t of ['screening_tests','screening_candidates','screening_attempts','screening_questions','screening_sections','screening_coding_tests','screening_answers','screening_evaluations'])expect(clean.tables[t]??[]).toHaveLength(0);
+   const report=JSON.parse(readFileSync(`${dir}/report.json`,'utf8'));expect(report.provider.expectedDefaultActualExecutions).toBe(600);expect(report.cleanup.allFixturesRemoved).toBe(true);expect(JSON.stringify(report)).not.toContain('local-only-not-a-real-key');
+  }finally{rmSync(dir,{recursive:true,force:true});}
+ },120000);
 });

@@ -25,6 +25,14 @@ Provider polling: the production helper submits one job and polls up to 20 times
 
 With explicit owner approval, set `config.serialCanary=true` and run only `canary`. This processes the two candidates and their grading one at a time, with conservative provider dispatch of one possible execution per minute and at most eight execution reservations. These are test safety choices, not confirmed account limits. No full-load gate is relaxed; `run` still needs actual provider limits and an assessment-free window.
 
+## Approved single unthrottled burst
+
+The owner separately approved one burst of **200 normal completers**, with synchronized personal-code sign-in, hall-code sign-in and final submission. No offline, device/window, strike or retake scenarios are included because every candidate must finish. There are no candidate sample runs. The passed `canary-20261214-2329` is reused as evidence for the unchanged runner/grader path, so the expected load is **600 real grading executions** (200 × 3 cases), about **$1.02** at the owner-reported price. The same **2,000-execution hard cap** applies.
+
+Initialize this shape with `bun scripts/screening-load/pipeline.mjs init <run-id> single_burst`. Initialization reads the passed-canary Markdown evidence (override its local path with `SCREENING_CANARY_EVIDENCE_FILE` for tests) and refuses missing/incomplete evidence. The manifest has `runShape=single_burst`, `unthrottledBurst=true`, 200 normal candidates and all other scenarios at zero. This explicit mode does not require provider rate/concurrency inputs and does not claim to know Judge0's account limits. It removes harness provider spacing/concurrency limits only; production grading still runs two cases on the first claim and one on the next. `safeWindowConfirmed` still must be set from the owner's timing approval, and preflight must find no real active screening immediately before the run.
+
+The single-burst report uses the selected schedule rather than four-wave constants. It must verify 200 submitted current attempts, 1,000 saved answers, 1,000 completed evaluations and 200 rankings. Provider refusals/timeouts and incomplete outcomes remain failures, not a successful burst.
+
 ## Commands
 
 Use a unique run ID, for example `screening-20261215-a`. All files go to `/tmp/screening-load/<run-id>/` with restrictive permissions.
