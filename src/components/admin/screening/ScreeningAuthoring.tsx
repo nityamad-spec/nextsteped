@@ -21,6 +21,9 @@ import {
   type ScreeningAuthoringSection,
   type ScreeningQuestionFormat,
   type ScreeningSectionKind,
+  BLOOM_LEVELS,
+  screeningQuestionWeight,
+  type ScreeningDifficulty,
 } from "@/lib/screeningAuthoring";
 import ScreeningQuestionDialog from "./ScreeningQuestionDialog";
 import ScreeningSectionDialog from "./ScreeningSectionDialog";
@@ -126,6 +129,10 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
       starter_code: question.starter_code ?? "",
       time_limit_seconds: question.time_limit_seconds,
       rubric_criteria: question.rubric_criteria ?? "",
+      difficulty: question.difficulty as ScreeningDifficulty,
+      difficulty_estimate: Number(question.difficulty_estimate),
+      bloom_level: question.bloom_level,
+      expected_time_seconds: question.expected_time_seconds,
       coding_tests: (codingTestsQuery.data ?? []).filter((codingTest) => codingTest.question_id === question.id).map((codingTest) => ({
         id: codingTest.id,
         label: codingTest.label,
@@ -293,7 +300,7 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
               <div key={question.id} className="rounded-lg border p-4 space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-medium text-muted-foreground">QUESTION {questionIndex + 1}</span><Badge variant="outline">{QUESTION_FORMAT_LABELS[question.format]}</Badge>{question.format === "voice" && <Badge variant="outline">{question.time_limit_seconds}s</Badge>}</div>
+                    <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-medium text-muted-foreground">QUESTION {questionIndex + 1}</span><Badge variant="outline">{QUESTION_FORMAT_LABELS[question.format]}</Badge>{question.format === "voice" && <Badge variant="outline">{question.time_limit_seconds}s</Badge>}<Badge variant="secondary" title="Question weight within this section: difficulty × Bloom's band">{screeningQuestionWeight(question.difficulty_estimate, question.bloom_level).toFixed(2)}× weight</Badge><span className="text-xs text-muted-foreground">{question.difficulty[0].toUpperCase() + question.difficulty.slice(1)} · {BLOOM_LEVELS[question.bloom_level - 1]}{question.format !== "voice" ? ` · ${question.expected_time_seconds}s expected` : ""}</span></div>
                     <p className="text-sm whitespace-pre-wrap break-words">{question.prompt}</p>
                   </div>
                   {editable && <div className="flex shrink-0 gap-1"><Button size="icon" variant="ghost" aria-label={`Edit question ${questionIndex + 1} in ${section.title}`} onClick={() => setQuestionEditor({ section, question })}><Pencil className="h-4 w-4" /></Button><Button size="icon" variant="ghost" className="text-destructive" aria-label={`Delete question ${questionIndex + 1} in ${section.title}`} onClick={() => setDeleteTarget({ type: "question", id: question.id, label: `question ${questionIndex + 1}` })}><Trash2 className="h-4 w-4" /></Button></div>}

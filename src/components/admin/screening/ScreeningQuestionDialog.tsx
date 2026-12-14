@@ -14,9 +14,15 @@ import { useToast } from "@/hooks/use-toast";
 import { optionIdAt } from "@/lib/optionIds";
 import {
   blankQuestion,
+  BLOOM_LEVELS,
+  DEFAULT_EXPECTED_SECONDS,
+  DIFFICULTY_PRESETS,
   QUESTION_FORMAT_LABELS,
+  SCREENING_DIFFICULTIES,
+  screeningQuestionWeight,
   validateQuestionDraft,
   type ScreeningAuthoringQuestion,
+  type ScreeningDifficulty,
   type ScreeningQuestionDraft,
   type ScreeningQuestionFormat,
   type ScreeningSectionKind,
@@ -49,6 +55,10 @@ export default function ScreeningQuestionDialog({ open, onOpenChange, section, s
       time_limit_seconds: question.time_limit_seconds,
       rubric_criteria: question.rubric_criteria,
       coding_tests: question.coding_tests.map((test) => ({ ...test })),
+      difficulty: question.difficulty,
+      difficulty_estimate: question.difficulty_estimate,
+      bloom_level: question.bloom_level,
+      expected_time_seconds: question.expected_time_seconds,
     } : blankQuestion(section.kind));
   }, [open, question, section.kind]);
 
@@ -67,6 +77,8 @@ export default function ScreeningQuestionDialog({ open, onOpenChange, section, s
         starter_code: draft.format === "coding" ? draft.starter_code : null,
         time_limit_seconds: draft.format === "voice" ? draft.time_limit_seconds : null,
         rubric_criteria: draft.format === "voice" ? draft.rubric_criteria.trim() : null,
+        difficulty: draft.difficulty, difficulty_estimate: draft.difficulty_estimate,
+        bloom_level: draft.bloom_level, expected_time_seconds: draft.expected_time_seconds,
       };
       let questionId = question?.id;
       if (questionId) {
@@ -96,7 +108,9 @@ export default function ScreeningQuestionDialog({ open, onOpenChange, section, s
 
   const changeAptitudeFormat = (format: ScreeningQuestionFormat) => {
     const next = blankQuestion("aptitude");
-    setDraft({ ...next, format, prompt: draft.prompt });
+    // Calibration carries over; expected time follows the new format unless it was changed by hand.
+    setDraft({ ...next, format, prompt: draft.prompt, difficulty: draft.difficulty, difficulty_estimate: draft.difficulty_estimate, bloom_level: draft.bloom_level,
+      expected_time_seconds: draft.expected_time_seconds === DEFAULT_EXPECTED_SECONDS[draft.format] ? DEFAULT_EXPECTED_SECONDS[format] : draft.expected_time_seconds });
   };
 
   return (
@@ -212,6 +226,39 @@ export default function ScreeningQuestionDialog({ open, onOpenChange, section, s
               </div>
             </>
           )}
+          <div className="space-y-3 rounded-lg border p-4">
+            <div>
+              <h3 className="text-sm font-medium">Scoring &amp; pacing calibration</h3>
+              <p className="text-xs text-muted-foreground">Harder, higher-order questions count for more within this section. {draft.format === "voice" ? "Spoken answers are not adjusted for pace." : "Answering correctly and quickly can add up to 5 points; taking over twice the expected time removes 3."}</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Difficulty</Label>
+                <Select value={draft.difficulty} onValueChange={(value) => setDraft((current) => ({ ...current, difficulty: value as ScreeningDifficulty, difficulty_estimate: DIFFICULTY_PRESETS[value as ScreeningDifficulty] }))}>
+                  <SelectTrigger aria-label="Difficulty"><SelectValue /></SelectTrigger>
+                  <SelectContent>{SCREENING_DIFFICULTIES.map((tier) => <SelectItem key={tier} value={tier}>{tier[0].toUpperCase() + tier.slice(1)}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="screening-difficulty-estimate">Difficulty estimate (0.10–1.00)</Label>
+                <Input id="screening-difficulty-estimate" type="number" min={0.1} max={1} step={0.05} value={draft.difficulty_estimate} onChange={(event) => update("difficulty_estimate", Number(event.target.value))} />
+              </div>
+              <div className="space-y-2">
+                <Label>Bloom's level</Label>
+                <Select value={String(draft.bloom_level)} onValueChange={(value) => update("bloom_level", Number(value))}>
+                  <SelectTrigger aria-label="Bloom's level"><SelectValue /></SelectTrigger>
+                  <SelectContent>{BLOOM_LEVELS.map((label, index) => <SelectItem key={label} value={String(index + 1)}>{index + 1} — {label} ({index >= 4 ? "2×" : index >= 2 ? "1.5×" : "1×"})</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              {draft.format !== "voice" && (
+                <div className="space-y-2">
+                  <Label htmlFor="screening-expected-time">Expected time (seconds)</Label>
+                  <Input id="screening-expected-time" type="number" min={5} max={7200} step={1} value={draft.expected_time_seconds} onChange={(event) => update("expected_time_seconds", Number(event.target.value))} />
+                </div>
+              )}
+            </div>
+            <p className="text-sm">Question weight: <span className="font-medium tabular-nums">{Number.isFinite(draft.difficulty_estimate) ? screeningQuestionWeight(draft.difficulty_estimate, draft.bloom_level).toFixed(2) : "—"}×</span> <span className="text-xs text-muted-foreground">(difficulty × Bloom's band)</span></p>
+          </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>

@@ -4464,6 +4464,7 @@ export type Database = {
           language: string | null
           question_id: string
           selected_option_id: string | null
+          time_spent_seconds: number | null
           updated_at: string
         }
         ComputedFields: never
@@ -4476,6 +4477,7 @@ export type Database = {
           language?: string | null
           question_id: string
           selected_option_id?: string | null
+          time_spent_seconds?: number | null
           updated_at?: string
         }
         Update: {
@@ -4487,6 +4489,7 @@ export type Database = {
           language?: string | null
           question_id?: string
           selected_option_id?: string | null
+          time_spent_seconds?: number | null
           updated_at?: string
         }
         Relationships: [
@@ -4689,6 +4692,7 @@ export type Database = {
       }
       screening_evaluations: {
         Row: {
+          accuracy_score: number | null
           attempt_id: string
           claim_id: string | null
           claimed_at: string | null
@@ -4696,6 +4700,7 @@ export type Database = {
           evidence: NonNullable<Json>
           feedback: string | null
           id: string
+          pace_adjustment: number | null
           question_id: string
           score: number | null
           status: string
@@ -4705,6 +4710,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          accuracy_score?: number | null
           attempt_id: string
           claim_id?: string | null
           claimed_at?: string | null
@@ -4712,6 +4718,7 @@ export type Database = {
           evidence?: NonNullable<Json>
           feedback?: string | null
           id?: string
+          pace_adjustment?: number | null
           question_id: string
           score?: number | null
           status?: string
@@ -4720,6 +4727,7 @@ export type Database = {
           version?: string
         }
         Update: {
+          accuracy_score?: number | null
           attempt_id?: string
           claim_id?: string | null
           claimed_at?: string | null
@@ -4727,6 +4735,7 @@ export type Database = {
           evidence?: NonNullable<Json>
           feedback?: string | null
           id?: string
+          pace_adjustment?: number | null
           question_id?: string
           score?: number | null
           status?: string
@@ -4753,9 +4762,13 @@ export type Database = {
       }
       screening_questions: {
         Row: {
+          bloom_level: number
           correct_answer: string | null
           correct_option_id: string | null
           created_at: string
+          difficulty: string
+          difficulty_estimate: number
+          expected_time_seconds: number
           format: string
           id: string
           language: string | null
@@ -4771,9 +4784,13 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bloom_level?: number
           correct_answer?: string | null
           correct_option_id?: string | null
           created_at?: string
+          difficulty?: string
+          difficulty_estimate?: number
+          expected_time_seconds?: number
           format: string
           id?: string
           language?: string | null
@@ -4788,9 +4805,13 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          bloom_level?: number
           correct_answer?: string | null
           correct_option_id?: string | null
           created_at?: string
+          difficulty?: string
+          difficulty_estimate?: number
+          expected_time_seconds?: number
           format?: string
           id?: string
           language?: string | null
@@ -5810,6 +5831,7 @@ export type Database = {
       claim_screening_evaluation: {
         Args: { _attempt_id: string; _question_id: string; _retry?: boolean }
         Returns: {
+          accuracy_score: number | null
           attempt_id: string
           claim_id: string | null
           claimed_at: string | null
@@ -5817,6 +5839,7 @@ export type Database = {
           evidence: NonNullable<Json>
           feedback: string | null
           id: string
+          pace_adjustment: number | null
           question_id: string
           score: number | null
           status: string

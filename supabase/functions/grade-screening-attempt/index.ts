@@ -3,7 +3,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
 import { streamResponse, transcribeAudio, GatewayError } from 'npm:@lovable.dev/ai-gateway@0.2.1';
 import type {} from '../_shared/ai-gateway/models.d.ts';
-import { objectiveScore, shortAnswerScore, codingScore, voiceScore, type CaseScore } from '../_shared/screening-scoring.ts';
+import { objectiveScore, shortAnswerScore, codingScore, voiceScore, screeningQuestionScore, SCREENING_SCORING_VERSION, type CaseScore } from '../_shared/screening-scoring.ts';
 import { VOICE_EVALUATION_INSTRUCTIONS } from '../_shared/employment-diagnostic-scoring.ts';
 import { runOnJudge0, judgeVerdict } from '../_shared/judge0.ts';
 import { bolnaAgentPayload } from '../_shared/bolna-agent.ts';
@@ -137,9 +137,12 @@ Deno.serve(async req => {
         }
       }
     }
-    const {error:saveError}=await db.from('screening_evaluations').update({status,score:status==='completed'?score:null,evidence,transcript,feedback,error_message:null,claim_id:null,updated_at:new Date().toISOString()}).eq('id',claimed.id).eq('claim_id',claimed.claim_id);
+    // Accuracy is paced per question; the section average then weights it by difficulty × Bloom (see screening_results).
+    const paced=screeningQuestionScore({format:q.format,accuracy:score,difficultyEstimate:Number(q.difficulty_estimate),bloomLevel:q.bloom_level,expectedTimeSeconds:q.expected_time_seconds,timeSpentSeconds:a?.time_spent_seconds??null});
+    const done=status==='completed';
+    const {error:saveError}=await db.from('screening_evaluations').update({status,score:done?paced.score:null,accuracy_score:done?paced.accuracy:null,pace_adjustment:done?paced.paceAdjustment:null,version:SCREENING_SCORING_VERSION,evidence,transcript,feedback,error_message:null,claim_id:null,updated_at:new Date().toISOString()}).eq('id',claimed.id).eq('claim_id',claimed.claim_id);
     if(saveError) throw saveError;
-    return json({status,score:status==='completed'?score:null});
+    return json({status,score:done?paced.score:null});
   }catch(e) {
     const message=e instanceof GatewayError?'AI evaluation could not complete. The recording and response are safe; review before retrying.':e instanceof Error?e.message:'Evaluation failed.';
     if(claimed) await db.from('screening_evaluations').update({status:'failed',error_message:message.slice(0,1000),updated_at:new Date().toISOString()}).eq('id',claimed.id).eq('claim_id',claimed.claim_id);

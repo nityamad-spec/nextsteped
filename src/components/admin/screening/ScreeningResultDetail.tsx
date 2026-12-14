@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useToast } from '@/hooks/use-toast';
 import { VOICE_CATEGORIES, VOICE_LEVELS, scoreVoiceRubric, type ScreeningResult } from '@/lib/screeningResults';
+import { BLOOM_LEVELS, screeningQuestionWeight } from '@/lib/screeningAuthoring';
 import type { Json } from '@/integrations/supabase/types';
 type Evidence={rubric?:{delivery:number;language:number;structure:number;substance:number};cases?:{id:string;label:string;points:number;verdict:string;is_sample:boolean;stdout:string;stderr:string}[];deliveryEvidence?:string};
 type OverrideForm={id:string;voice:boolean;score:string;reason:string;rubric:{delivery:number;language:number;structure:number;substance:number}};
@@ -23,7 +24,7 @@ export default function ScreeningResultDetail({result,onClose,onChanged}:{result
   const details=useQuery({queryKey:['screening-result-detail',result.attempt_id],queryFn:async()=>{
     const [ev,ans,sections,calls]=await Promise.all([supabase.from('screening_evaluations').select('*').eq('attempt_id',result.attempt_id),supabase.from('screening_answers').select('*').eq('attempt_id',result.attempt_id),supabase.from('screening_sections').select('id,title').in('id',result.section_scores.map(s=>s.id)),supabase.from('screening_voice_calls').select('id,section_id,call_number,connected_at,duration_seconds,recording_path').eq('attempt_id',result.attempt_id).order('call_number')]);
     if(ev.error||ans.error||sections.error||calls.error)throw ev.error??ans.error??sections.error??calls.error;
-    const questions=await supabase.from('screening_questions').select('id,section_id,prompt,format,correct_option_id,correct_answer,options').in('section_id',result.section_scores.map(s=>s.id)).eq('set_id',result.set_id).order('position');
+    const questions=await supabase.from('screening_questions').select('id,section_id,prompt,format,correct_option_id,correct_answer,options,difficulty,difficulty_estimate,bloom_level,expected_time_seconds').in('section_id',result.section_scores.map(s=>s.id)).eq('set_id',result.set_id).order('position');
     if(questions.error)throw questions.error;
     const ids=(ev.data??[]).map(e=>e.id);const overrides=ids.length?await supabase.from('screening_score_overrides').select('*').in('evaluation_id',ids).order('created_at',{ascending:false}):{data:[],error:null};
     if(overrides.error)throw overrides.error;
@@ -38,8 +39,17 @@ export default function ScreeningResultDetail({result,onClose,onChanged}:{result
       {data?.questions.map(q=>{const a=data.answers.find(x=>x.question_id===q.id);const e=data.evaluations.find(x=>x.question_id===q.id);const overrides=data.overrides.filter(x=>x.evaluation_id===e?.id);const latest=overrides[0];const evidence=(e?.evidence??{}) as Evidence;const rubric=(latest?.rubric??evidence.rubric) as Evidence['rubric'];
         // A live interview is one conversation for the whole section, so it is shown once, with the section's first question.
         const interview=q.format==='voice'&&!a?.audio_path&&data.questions.find(x=>x.section_id===q.section_id)?.id===q.id?data.calls.filter(c=>c.section_id===q.section_id):[];
+        const weight=screeningQuestionWeight(Number(q.difficulty_estimate),q.bloom_level);const sectionWeight=data.questions.filter(x=>x.section_id===q.section_id).reduce((n,x)=>n+screeningQuestionWeight(Number(x.difficulty_estimate),x.bloom_level),0);
         return <section key={q.id} className="border-t pt-4 space-y-3">
         <div className="flex justify-between gap-3"><div className="min-w-0"><p className="text-xs text-muted-foreground">{data.sections.find(s=>s.id===q.section_id)?.title} · {q.format.replace('_',' ')}</p><h3 className="mt-1 font-medium whitespace-pre-wrap break-words">{q.prompt}</h3></div><Badge className="shrink-0 self-start" variant="outline">{latest?`${latest.score}% override`:e?.score!=null?`${Number(e.score).toFixed(2)}%`:e?.status??'pending'}</Badge></div>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <Badge variant="secondary" title="Weight within the section: difficulty × Bloom's band">{weight.toFixed(2)}× weight</Badge>
+          <span>{q.difficulty[0].toUpperCase()+q.difficulty.slice(1)} ({Number(q.difficulty_estimate).toFixed(2)}) · Bloom {q.bloom_level} {BLOOM_LEVELS[q.bloom_level-1]}</span>
+          {q.format!=='voice'&&<span>· Time {a?.time_spent_seconds!=null?`${a.time_spent_seconds}s`:'not recorded'} / {q.expected_time_seconds}s expected</span>}
+          {e?.accuracy_score!=null&&<span>· Accuracy {Number(e.accuracy_score).toFixed(2)}%</span>}
+          {e?.pace_adjustment!=null&&q.format!=='voice'&&<Badge variant="outline">Pace {Number(e.pace_adjustment)>0?'+':''}{Number(e.pace_adjustment).toFixed(1)} pts</Badge>}
+          {sectionWeight>0&&<span>· {(weight/sectionWeight*100).toFixed(1)}% of section</span>}
+        </div>
         {a?.selected_option_id&&<p className="text-sm">Answer: {Array.isArray(q.options)?String(q.options[Number(a.selected_option_id.slice(4))-1]??a.selected_option_id):a.selected_option_id} · Key: {q.correct_option_id}</p>}
         {a?.answer_text&&<p className="text-sm whitespace-pre-wrap break-words">{a.answer_text}</p>}
         {q.correct_answer&&<p className="text-xs text-muted-foreground whitespace-pre-wrap">Reference: {q.correct_answer}</p>}

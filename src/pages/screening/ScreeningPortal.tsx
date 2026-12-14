@@ -14,7 +14,7 @@ import LiveInterview from "@/components/screening/LiveInterview";
 import { useProctoring, fullscreenSupported, exitFullscreen, type ProctorViolation } from "@/hooks/useProctoring";
 import { displayOptions } from "@/lib/optionIds";
 import {
-  callRunner, formatClock, RunnerError, SCREENING_LANGUAGES, secondsLeft, starterCode, uploadRecording,
+  activeQuestion, callRunner, formatClock, RunnerError, SCREENING_LANGUAGES, secondsLeft, starterCode, uploadRecording,
   type RunnerAnswer, type RunnerQuestion, type RunnerSnapshot, type ScreeningLanguage,
 } from "@/lib/screeningRunner";
 
@@ -131,11 +131,12 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
   // While leaving a section, proctoring pauses so the deliberate fullscreen exit is not a violation.
   const [leaving, setLeaving] = useState(false);
   useEffect(() => { setLeaving(false); }, [section.id, section.started]);
+  const started = section.started;
+  const timers = useQuestionTimers(token, section, !started || !!warning || leaving);
   useEffect(() => {
     if (!leaving) return;
-    void (async () => { await exitFullscreen(); await run({ action: "finish_section" }); setLeaving(false); })();
-  }, [leaving, run]);
-  const started = section.started;
+    void (async () => { await exitFullscreen(); await timers.flush(); await run({ action: "finish_section" }); setLeaving(false); })();
+  }, [leaving, run, timers]);
   const report = useCallback((kind: ProctorViolation) => { void run({ action: "violation", kind }); }, [run]);
   const { enterFullscreen, isFullscreen } = useProctoring({
     enabled: started && !leaving, paused: !!warning || leaving, targetRef: rootRef, allowedViolations: snap.allowed_warnings,
@@ -208,7 +209,7 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
         {error && <p className="text-sm text-destructive">{error}</p>}
         {section.voice?.mode === "live" && <LiveInterview token={token} voice={section.voice} run={run} />}
         {(section.questions ?? []).map((q, i) => (
-          <QuestionCard key={q.id} index={i + 1} q={q} token={token} seed={`${snap.attempt_id}:${q.id}`}
+          <QuestionCard key={q.id} index={i + 1} q={q} token={token} seed={`${snap.attempt_id}:${q.id}`} timers={timers}
             answer={section.answers?.find((a) => a.question_id === q.id)} />
         ))}
         <div className="flex justify-end pb-8">
@@ -232,17 +233,65 @@ function Runner({ snap, token, run, error }: { snap: RunnerSnapshot; token: stri
   );
 }
 
-function useSaver(token: string, questionId: string) {
+type QuestionTimers = { touch: (id: string) => void; take: (id: string) => number; flush: () => Promise<void> };
+
+/**
+ * Counts the seconds a candidate actively works on each question (never while the tab is hidden, the window
+ * is unfocused or a warning is showing) so scoring can compare it with the question's expected time.
+ */
+function useQuestionTimers(token: string, section: NonNullable<RunnerSnapshot["section"]>, paused: boolean): QuestionTimers {
+  const seconds = useRef(new Map<string, number>());
+  const dirty = useRef(new Set<string>());
+  const touched = useRef<string | null>(null);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const answers = useRef(section.answers);
+  answers.current = section.answers;
+  // Resuming a section continues from the time already saved for each question.
+  useEffect(() => {
+    seconds.current = new Map((answers.current ?? []).flatMap((a) => (a.time_spent_seconds != null ? [[a.question_id, a.time_spent_seconds] as [string, number]] : [])));
+    dirty.current = new Set(); touched.current = null;
+  }, [section.id, section.started]);
+  const flush = useCallback(async () => {
+    const ids = [...dirty.current];
+    if (!ids.length) return;
+    dirty.current = new Set();
+    try { await callRunner({ action: "save_times", token, times: ids.map((id) => ({ question_id: id, seconds: seconds.current.get(id) ?? 0 })) }); }
+    catch { ids.forEach((id) => dirty.current.add(id)); }
+  }, [token]);
+  useEffect(() => {
+    const tick = setInterval(() => {
+      if (pausedRef.current || document.hidden || !document.hasFocus()) return;
+      const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-timed-question]")).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { id: el.dataset.timedQuestion!, top: r.top, bottom: r.bottom };
+      });
+      const id = activeQuestion(cards, window.innerHeight, touched.current);
+      if (!id) return;
+      seconds.current.set(id, (seconds.current.get(id) ?? 0) + 1);
+      dirty.current.add(id);
+    }, 1000);
+    const sync = setInterval(() => { void flush(); }, 30000);
+    return () => { clearInterval(tick); clearInterval(sync); };
+  }, [flush]);
+  return useMemo(() => ({
+    touch: (id: string) => { touched.current = id; },
+    take: (id: string) => { dirty.current.delete(id); return seconds.current.get(id) ?? 0; },
+    flush,
+  }), [flush]);
+}
+
+function useSaver(token: string, questionId: string, timers: QuestionTimers) {
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const save = useCallback((fields: Record<string, unknown>, delay = 0) => {
     clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
       setState("saving");
-      try { await callRunner({ action: "save_answer", token, question_id: questionId, ...fields }); setState("saved"); }
+      try { await callRunner({ action: "save_answer", token, question_id: questionId, ...fields, time_spent_seconds: timers.take(questionId) }); setState("saved"); }
       catch { setState("error"); }
     }, delay);
-  }, [token, questionId]);
+  }, [token, questionId, timers]);
   return { state, save };
 }
 
@@ -250,10 +299,11 @@ const SaveNote = ({ state }: { state: string }) => (
   <span className="text-xs text-muted-foreground" aria-live="polite">{state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? <span className="text-destructive">Not saved — check your connection</span> : ""}</span>
 );
 
-function QuestionCard({ q, index, token, seed, answer }: { q: RunnerQuestion; index: number; token: string; seed: string; answer?: RunnerAnswer }) {
-  const { state, save } = useSaver(token, q.id);
+function QuestionCard({ q, index, token, seed, answer, timers }: { q: RunnerQuestion; index: number; token: string; seed: string; answer?: RunnerAnswer; timers: QuestionTimers }) {
+  const { state, save } = useSaver(token, q.id, timers);
+  const touch = () => timers.touch(q.id);
   return (
-    <Card>
+    <Card data-timed-question={q.format === "voice" ? undefined : q.id} onPointerDownCapture={touch} onFocusCapture={touch} onKeyDownCapture={touch}>
       <CardHeader className="pb-3"><div className="flex items-start justify-between gap-3"><CardDescription>Question {index}</CardDescription><SaveNote state={state} /></div>
         <p className="whitespace-pre-wrap font-medium">{q.prompt}</p></CardHeader>
       <CardContent>

@@ -1,5 +1,7 @@
 import { isOptionId, optionIdAt } from "./optionIds";
 import { DEFAULT_SCREENING_SETS, type ScreeningQuestionSet } from "./screeningSets";
+import { DEFAULT_EXPECTED_SECONDS, DIFFICULTY_PRESETS, type ScreeningDifficulty } from "../../supabase/functions/_shared/screening-scoring";
+export { BLOOM_LEVELS, DEFAULT_EXPECTED_SECONDS, DIFFICULTY_PRESETS, SCREENING_DIFFICULTIES, screeningQuestionWeight, type ScreeningDifficulty } from "../../supabase/functions/_shared/screening-scoring";
 
 export type ScreeningSectionKind = "aptitude" | "coding" | "voice";
 export type ScreeningQuestionFormat = "mcq" | "true_false" | "short_answer" | "coding" | "voice";
@@ -24,6 +26,11 @@ export interface ScreeningQuestionDraft {
   time_limit_seconds: number | null;
   rubric_criteria: string;
   coding_tests: ScreeningCodingTestDraft[];
+  /** Scoring calibration: weight = difficulty estimate × Bloom band; expected time drives the pace adjustment. */
+  difficulty: ScreeningDifficulty;
+  difficulty_estimate: number;
+  bloom_level: number;
+  expected_time_seconds: number;
 }
 
 export interface ScreeningSectionDraft {
@@ -74,6 +81,10 @@ export function blankQuestion(kind: ScreeningSectionKind): ScreeningQuestionDraf
     time_limit_seconds: format === "voice" ? 120 : null,
     rubric_criteria: format === "voice" ? DEFAULT_VOICE_RUBRIC : "",
     coding_tests: [],
+    difficulty: "medium",
+    difficulty_estimate: DIFFICULTY_PRESETS.medium,
+    bloom_level: 2,
+    expected_time_seconds: DEFAULT_EXPECTED_SECONDS[format],
   };
 }
 
@@ -121,6 +132,14 @@ export function validateQuestionDraft(question: ScreeningQuestionDraft, kind: Sc
       issues.push("Voice response time must be from 15 to 300 seconds.");
     }
     if (!question.rubric_criteria.trim()) issues.push("Voice question needs rubric guidance.");
+  }
+
+  if (!Number.isFinite(question.difficulty_estimate) || question.difficulty_estimate < 0.1 || question.difficulty_estimate > 1) {
+    issues.push("Difficulty estimate must be from 0.10 to 1.00.");
+  }
+  if (!Number.isInteger(question.bloom_level) || question.bloom_level < 1 || question.bloom_level > 6) issues.push("Choose a Bloom's level.");
+  if (!Number.isInteger(question.expected_time_seconds) || question.expected_time_seconds < 5 || question.expected_time_seconds > 7200) {
+    issues.push("Expected time must be a whole number from 5 to 7,200 seconds.");
   }
 
   if (question.format === "coding") {

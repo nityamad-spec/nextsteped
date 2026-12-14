@@ -12,7 +12,7 @@ export interface RunnerQuestion {
   options: { id: string; text: string }[]; starter_code: string | null; time_limit_seconds: number | null;
   samples: { label: string; input: string; expected_output: string }[];
 }
-export interface RunnerAnswer { question_id: string; selected_option_id: string | null; answer_text: string | null; code: string | null; language: ScreeningLanguage | null; has_audio: boolean }
+export interface RunnerAnswer { question_id: string; selected_option_id: string | null; answer_text: string | null; code: string | null; language: ScreeningLanguage | null; has_audio: boolean; time_spent_seconds?: number | null }
 export interface RunnerSnapshot {
   status: "active" | "submitted" | "voided"; attempt_id: string; warnings: number; allowed_warnings: number; server_now?: string;
   test: { title: string; instructions: string | null } | null;
@@ -54,4 +54,17 @@ export async function uploadRecording(token: string, questionId: string, blob: B
   const { error } = await supabase.storage.from("screening-audio").uploadToSignedUrl(path, uploadToken, blob, { contentType: blob.type || "audio/webm" });
   if (error) throw new RunnerError("Could not upload your recording. Try again.", 500);
   await callRunner({ action: "audio_saved", token, question_id: questionId });
+}
+
+/**
+ * Decides which question a candidate is working on when a section shows several at once: the one they last
+ * touched while it is still on screen, otherwise the visible one nearest the middle of the window.
+ */
+export function activeQuestion(cards: { id: string; top: number; bottom: number }[], viewportHeight: number, lastTouched: string | null): string | null {
+  const visible = cards.filter((c) => c.bottom > 0 && c.top < viewportHeight);
+  if (!visible.length) return null;
+  if (lastTouched && visible.some((c) => c.id === lastTouched)) return lastTouched;
+  const middle = viewportHeight / 2;
+  const distance = (c: { top: number; bottom: number }) => (c.top <= middle && c.bottom >= middle ? 0 : Math.min(Math.abs(c.top - middle), Math.abs(c.bottom - middle)));
+  return visible.reduce((best, c) => (distance(c) < distance(best) ? c : best)).id;
 }

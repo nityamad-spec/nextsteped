@@ -30,7 +30,8 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('start_section'), token: z.string().length(64) }),
   z.object({ action: z.literal('save_answer'), token: z.string().length(64), question_id: z.string().uuid(),
     selected_option_id: z.string().regex(/^opt_\d+$/).nullable().optional(), answer_text: z.string().max(20000).nullable().optional(),
-    code: z.string().max(50000).nullable().optional(), language: z.enum(LANGS).nullable().optional() }),
+    code: z.string().max(50000).nullable().optional(), language: z.enum(LANGS).nullable().optional() , time_spent_seconds: z.number().int().min(0).max(86400).optional() }),
+  z.object({ action: z.literal('save_times'), token: z.string().length(64), times: z.array(z.object({ question_id: z.string().uuid(), seconds: z.number().int().min(0).max(86400) })).min(1).max(200) }),
   z.object({ action: z.literal('run_samples'), token: z.string().length(64), question_id: z.string().uuid(), language: z.enum(LANGS), code: z.string().min(1).max(50000) }),
   z.object({ action: z.literal('audio_upload_url'), token: z.string().length(64), question_id: z.string().uuid() }),
   z.object({ action: z.literal('audio_saved'), token: z.string().length(64), question_id: z.string().uuid() }),
@@ -82,7 +83,7 @@ async function settle(a: Attempt) {
 async function current(a: Attempt) {
   const secs = await settle(a);
   const section = secs.find((s) => s.position === a.current_position) ?? null;
-  const { data: sa } = section ? await db.from('screening_section_attempts').select('deadline,completed_at').eq('attempt_id', a.id).eq('section_id', section.id).maybeSingle() : { data: null };
+  const { data: sa } = section ? await db.from('screening_section_attempts').select('started_at,deadline,completed_at').eq('attempt_id', a.id).eq('section_id', section.id).maybeSingle() : { data: null };
   return { secs, section, sa };
 }
 async function sanitizedQuestions(sectionId: string, setId: string) {
@@ -118,18 +119,20 @@ async function snapshot(a: Attempt) {
   // In a live interview the interviewer asks the questions, so their text is not sent to the page.
   const voice = live ? { mode: 'live', question_count: questions.length, calls_used: live.connected, max_calls: MAX_VOICE_CALLS,
     can_start: voiceCallAllowance(live.connected, live.attempts, (Date.parse(sa.deadline) - Date.now()) / 1000).canStart } : undefined;
-  const { data: answers } = await db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path').eq('attempt_id', a.id).in('question_id', questions.map((q) => q.id));
+  const { data: answers } = await db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path,time_spent_seconds').eq('attempt_id', a.id).in('question_id', questions.map((q) => q.id));
   return { ...base, server_now: new Date().toISOString(),
     section: { ...section, started: true, deadline: sa.deadline, questions: live ? [] : questions, voice,
       answers: (answers ?? []).map((x) => ({ ...x, audio_path: undefined, has_audio: !!x.audio_path })) } };
 }
+/** Active time on one question can never exceed the time since its section started. */
+const sectionElapsed = (startedAt: string) => Math.max(0, Math.ceil((Date.now() - Date.parse(startedAt)) / 1000));
 /** The question must belong to the current, running section. */
 async function questionInSection(a: Attempt, questionId: string) {
   const { section, sa } = await current(a);
   if (a.status !== 'active' || !section || !sa || sa.completed_at) return null;
   if (Date.parse(sa.deadline) + GRACE_MS < Date.now()) return null;
   const { data: q } = await db.from('screening_questions').select('id,format,section_id').eq('id', questionId).eq('section_id', section.id).eq('set_id', a.set_id).maybeSingle();
-  return q;
+  return q ? { ...q, elapsed: sectionElapsed(sa.started_at) } : null;
 }
 
 Deno.serve(async (req) => {
@@ -247,11 +250,27 @@ Deno.serve(async (req) => {
       return json(await snapshot(a));
     }
 
+    if (b.action === 'save_times') {
+      const { section, sa } = await current(a);
+      if (a.status !== 'active' || !section || !sa || sa.completed_at || Date.parse(sa.deadline) + GRACE_MS < Date.now()) return json({ error: 'This section is no longer open.' }, 409);
+      const { data: qs } = await db.from('screening_questions').select('id').eq('section_id', section.id).eq('set_id', a.set_id).neq('format', 'voice');
+      const valid = new Set((qs ?? []).map((q) => q.id));
+      const elapsed = sectionElapsed(sa.started_at);
+      const rows = [...new Map(b.times.filter((t) => valid.has(t.question_id)).map((t) => [t.question_id, t])).values()]
+        .map((t) => ({ attempt_id: a.id, question_id: t.question_id, time_spent_seconds: Math.min(t.seconds, elapsed) }));
+      if (rows.length) {
+        const { error } = await db.from('screening_answers').upsert(rows, { onConflict: 'attempt_id,question_id' });
+        if (error) return json({ error: 'Could not save your progress.' }, 500);
+      }
+      return json({ ok: true });
+    }
+
     const q = await questionInSection(a, b.question_id);
     if (!q) return json({ error: 'This section is no longer open.' }, 409);
 
     if (b.action === 'save_answer') {
       const row = { attempt_id: a.id, question_id: q.id, updated_at: new Date().toISOString(),
+        ...(b.time_spent_seconds === undefined ? {} : { time_spent_seconds: Math.min(b.time_spent_seconds, q.elapsed) }),
         selected_option_id: ['mcq', 'true_false'].includes(q.format) ? b.selected_option_id ?? null : null,
         answer_text: q.format === 'short_answer' ? b.answer_text ?? null : null,
         code: q.format === 'coding' ? b.code ?? null : null, language: q.format === 'coding' ? b.language ?? null : null };
