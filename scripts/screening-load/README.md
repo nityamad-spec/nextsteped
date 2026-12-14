@@ -1,5 +1,7 @@
 # Screening pressure benchmark
 
+For the new **four-wave real-Judge0 on-demand pipeline**, use [PIPELINE.md](./PIPELINE.md). The procedure below is the historical simulated-provider benchmark, not the new run.
+
 Opt-in benchmark, not part of the application. It writes only its own disposable fixtures using existing administrator APIs. Never run it against a real screening test or a live candidate roster.
 
 ## Workload

@@ -1,5 +1,11 @@
 # Roadmap
 
+- [x] Include owner-reported Judge0 price ($0.0017/submission) in estimated costs.
+- [x] Owner chose one four-wave run (800 candidates), three grading cases, no sample runs during load, within the 2,000-execution cap.
+- [x] Approved CLI test setup correction and local command checks pass: two-step sign-in, accepted/wrong samples, pending/resumable grading, repeated claims, inspection and fixture cleanup use a local fake transport only.
+- [x] Extend screening load pipeline: one four-wave run of 200, both pacing styles, real Judge0, scenario-specific integrity checks, checkpoints, reports and safe cleanup; 20 pipeline checks and all 123 screening regression checks pass; no live load executed.
+- [ ] Run live canary and full pipeline — waiting on confirmed Judge0 rate/concurrency limits, disposable admin session, and a safe assessment-free window.
+
 - [x] Screening one-device lock: attempt tied to the browser from sign-in, any other browser/device submits it, 30-second reopen allowance after the test page closes (once a section has begun), admin Allow retake for submitted candidates. 11 focused tests; live service checks and a real browser run on a temporary test (reload continues, second device refused, window closed 50s submitted, late close report ignored, retake RPC admin-only) pass; fixture removed.
 - [ ] Click Allow retake for a submitted candidate in the admin page — not exercised in a browser (no admin session); the retake itself was run as an admin on temporary candidates.
 

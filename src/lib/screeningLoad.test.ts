@@ -12,3 +12,71 @@ describe('screening pressure test measurements',()=>{
   expect(launched).toBe(200);release();expect(await task).toBeGreaterThanOrEqual(0);
  });
 });
+
+import { allocationRows, DEFAULT_ALLOCATION, plannedReservations, schedule, assertNextWave, validateLimits, seeded, delayFor, batches, scenarioExpectation, integritySummary, ProviderGate, Checkpoints, durableStep } from '../../scripts/screening-load/workflow.mjs';
+import { reportData, markdownReport } from '../../scripts/screening-load/report.mjs';
+const limits = {seed:2004, allocation:DEFAULT_ALLOCATION, judge0Concurrency:2, judge0RequestsPerMinute:1200, maxExecutions:2000, limitsConfirmed:true, safeWindowConfirmed:true, pricePerSubmission:0.0017};
+describe('four-wave real-provider pipeline rules',()=>{
+ it('has four sequential waves of 200 with both pacing styles (800 total)',()=>{
+  const waves=schedule();expect(waves.map(w=>[w.pass,w.wave,w.size])).toEqual([['realistic',1,200],['realistic',2,200],['burst',3,200],['burst',4,200]]);expect(waves.reduce((n,w)=>n+w.size,0)).toBe(800);
+ });
+ it('assigns 200 candidates to the explicit selected scenarios',()=>{
+  const rows=allocationRows();expect(rows).toHaveLength(200);expect(Object.fromEntries(Object.keys(DEFAULT_ALLOCATION).map(k=>[k,rows.filter(s=>s===k).length]))).toEqual({normal:50,offline:50,second_device:25,closed_window:25,retake:50});
+ });
+ it('rejects invalid allocations rather than silently changing the candidate count',()=>{
+  expect(()=>allocationRows({...DEFAULT_ALLOCATION,normal:49})).toThrow(/wave size/);expect(()=>allocationRows({...DEFAULT_ALLOCATION,voice:0})).toThrow();
+ });
+ it('does not overlap waves or continue after missing integrity',()=>{
+  expect(()=>assertNextWave([{status:'running'}])).toThrow();expect(()=>assertNextWave([{status:'completed',integrity:{ok:false}}])).toThrow();expect(()=>assertNextWave([{status:'completed',integrity:{ok:true}}])).not.toThrow();
+ });
+ it('requires provider limits, execution budget and the operator safe-window confirmation',()=>{
+  for(const key of ['judge0Concurrency','judge0RequestsPerMinute','maxExecutions'])expect(()=>validateLimits({...limits,[key]:null})).toThrow();
+  expect(()=>validateLimits({...limits,safeWindowConfirmed:false})).toThrow();expect(()=>validateLimits({...limits,limitsConfirmed:false})).toThrow();expect(()=>validateLimits({...limits,maxExecutions:7},{full:false})).toThrow();expect(()=>validateLimits({...limits,maxExecutions:2001})).toThrow(/hard cap/);expect(()=>validateLimits(limits)).not.toThrow();
+ });
+ it('blocks the complete workload before spending when the approved cap is too small',()=>{expect(plannedReservations()).toBe(1808);expect(()=>validateLimits({...limits,maxExecutions:1807})).toThrow(/exceeds/);expect(()=>validateLimits({...limits,maxExecutions:2000})).not.toThrow();expect(()=>validateLimits({...limits,maxExecutions:2000},{full:false})).not.toThrow();});
+ it('uses reproducible varied think times and no delays in burst mode',()=>{
+  const a=seeded(123),b=seeded(123);expect(Array.from({length:5},()=>delayFor(a,'coding','realistic'))).toEqual(Array.from({length:5},()=>delayFor(b,'coding','realistic')));expect(delayFor(seeded(1),'coding','burst')).toBe(0);expect(delayFor(seeded(2),'coding','realistic')).toBeGreaterThanOrEqual(30000);
+ });
+ it('reconnects in ordered batches of no more than 40 and settles only the last batch',()=>{
+  const events=Array.from({length:85},(_,i)=>({seq:i+1}));const out=batches(events);expect(out.map(b=>b.events.length)).toEqual([40,40,5]);expect(out.map(b=>b.more)).toEqual([true,true,false]);expect(out.flatMap(b=>b.events)).toEqual(events);
+ });
+ it('distinguishes normal submissions, device closures and archived retakes',()=>{
+  expect(scenarioExpectation('normal')).toEqual({status:'submitted',closedReason:null,answers:5,archived:0});expect(scenarioExpectation('second_device').closedReason).toBe('other_device');expect(scenarioExpectation('closed_window').answers).toBe(1);expect(scenarioExpectation('retake').archived).toBe(1);
+ });
+ it('requires saved answers, completed evaluations and current ranking after a retake',()=>{
+  const expectedAnswers=Object.fromEntries(Array.from({length:5},(_,i)=>[`q${i}`,{answer_text:'42'}]));
+  const c={candidate_id:'c',label:'candidate-1',scenario:'retake',expectedScore:100,expectedAnswers};
+  const attempts=[{id:'old',candidate_id:'c',status:'archived',warning_count:2},{id:'now',candidate_id:'c',status:'submitted',closed_reason:null}];
+  const answers=[{attempt_id:'old',question_id:'q0',answer_text:'42'},...Object.keys(expectedAnswers).map(question_id=>({attempt_id:'now',question_id,answer_text:'42'}))];
+  const evaluations=Object.keys(expectedAnswers).map(question_id=>({attempt_id:'now',question_id,status:'completed'}));const results=[{candidate_id:'c',composite_score:100,evaluation_status:'completed',rank:1}];
+  expect(integritySummary([c],attempts,answers,evaluations,results).ok).toBe(true);
+  expect(integritySummary([c],attempts,answers.slice(1),evaluations,results).ok).toBe(false);
+  expect(integritySummary([c],attempts,answers,evaluations.slice(1),results).ok).toBe(false);
+  expect(integritySummary([c],attempts,answers,evaluations,[{...results[0],composite_score:90}]).ok).toBe(false);
+ });
+ it('records a write intent first and never resends a completed mutation',async()=>{
+  const state:any={};const seen:any[]=[];let calls=0;
+  const flush=async()=>{seen.push(JSON.parse(JSON.stringify(state)));};
+  expect(await durableStep(state,'submit',async()=>{calls++;return {status:'submitted'};},flush)).toEqual({status:'submitted'});
+  expect(seen[0].steps.submit).toEqual({started:true});expect(seen[1].steps.submit.done).toBe(true);
+  await durableStep(state,'submit',async()=>{calls++;},flush);expect(calls).toBe(1);
+ });
+ it('refuses an uncertain interrupted write instead of guessing its result',async()=>{
+  let called=false;await expect(durableStep({steps:{submit:{started:true}}},'submit',async()=>{called=true;},async()=>{})).rejects.toThrow(/Uncertain operation/);expect(called).toBe(false);
+ });
+ it('serializes checkpoint writes while candidate workers are concurrent',async()=>{
+  let active=0,peak=0,saves=0;const cp=new Checkpoints(async()=>{active++;peak=Math.max(peak,active);await Promise.resolve();saves++;active--;});await Promise.all(Array.from({length:200},()=>cp.flush()));expect(peak).toBe(1);expect(saves).toBe(200);
+ });
+ it('bounds provider workers and reserves 21 HTTP requests per possible execution',async()=>{
+  const waits:number[]=[];const gate=new ProviderGate({concurrency:1,requestsPerMinute:1260},{clock:()=>0,wait:async(ms:number)=>{waits.push(ms);}});
+  let active=0,peak=0;await Promise.all([2,1,1].map(jobs=>gate.run(async()=>{active++;peak=Math.max(peak,active);await Promise.resolve();active--;},jobs)));
+  expect(peak).toBe(1);expect(waits).toEqual([0,2000,3000]);expect(gate.peak).toBe(1);
+ });
+ it('refuses new provider jobs after a safety stop',async()=>{const gate=new ProviderGate({concurrency:1,requestsPerMinute:60});gate.stop();await expect(gate.run(async()=>{})).rejects.toThrow(/safety stop/);});
+ it('reports failures and supplied price without exposing candidate credentials',()=>{
+  const manifest={runId:'safe',status:'stopped',config:limits,waves:[{pass:'burst',wave:1,status:'not_started'}],reservedExecutions:10,candidates:[{email:'secret@example.invalid',access_code:'1234',token:'private-token'}],failures:[{message:'Provider limit failure'}]};
+  const data=reportData(manifest,[{pass:'burst',wave:1,scenario:'normal',operation:'sample',status:429,ok:false,ms:300,started:1,finished:301,providerFailure:true}]);
+  expect(data.provider.reservationCostUpperBoundUsd).toBeCloseTo(0.017);expect(data.provider.expectedDefaultActualCostUsd).toBeCloseTo(3.0736);expect(data.operations['burst/1/normal/sample'].failures).toBe(1);
+  const text=JSON.stringify(data)+markdownReport(data);expect(text).not.toContain('private-token');expect(text).not.toContain('secret@example.invalid');expect(text).not.toContain('1234');expect(text).toContain('not passed/not run');
+ });
+});
