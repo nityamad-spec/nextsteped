@@ -21,6 +21,7 @@ import { ClipboardCheck, Plus, Upload, Download, KeyRound, Eye, EyeOff, Copy, Pe
 import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoster";
 import { deleteScreeningCandidates, type ScreeningDeletionProgress } from "@/lib/screeningDeletion";
 import { sendScreeningInvites, type ScreeningInviteCandidate } from "@/lib/screeningInvites";
+import ScreeningHallCode from "@/components/admin/screening/ScreeningHallCode";
 import ScreeningAuthoring from "@/components/admin/screening/ScreeningAuthoring";
 import ScreeningResults from "@/components/admin/screening/ScreeningResults";
 
@@ -56,7 +57,7 @@ export default function AdminScreening() {
   const tests = useQuery({
     queryKey: ["screening-tests"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("screening_tests").select("id,title,description,instructions,status,duration_minutes,ranking_criteria,window_start,window_end,sets,created_at").order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("screening_tests").select("id,title,description,instructions,status,duration_minutes,ranking_criteria,window_start,window_end,sets,hall_code,created_at").order("created_at", { ascending: false });
       if (error) throw error; return data;
     },
   });
@@ -272,6 +273,7 @@ export default function AdminScreening() {
                     {list.length} candidates · {current.duration_minutes} min · Qualifies {rankLabel(current.ranking_criteria)}
                     {current.window_start && ` · Opens ${new Date(current.window_start).toLocaleString()}`}
                   </CardDescription>
+                  <ScreeningHallCode key={current.id} testId={current.id} hallCode={current.hall_code} onChanged={() => qc.invalidateQueries({ queryKey: ["screening-tests"] })} />
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />

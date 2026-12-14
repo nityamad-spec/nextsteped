@@ -4995,6 +4995,7 @@ export type Database = {
           created_by: string | null
           description: string | null
           duration_minutes: number
+          hall_code: string | null
           id: string
           instructions: string | null
           ranking_criteria: NonNullable<Json>
@@ -5011,6 +5012,7 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           duration_minutes?: number
+          hall_code?: string | null
           id?: string
           instructions?: string | null
           ranking_criteria?: NonNullable<Json>
@@ -5026,6 +5028,7 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           duration_minutes?: number
+          hall_code?: string | null
           id?: string
           instructions?: string | null
           ranking_criteria?: NonNullable<Json>

@@ -1,0 +1,3 @@
+ALTER TABLE public.screening_tests ADD COLUMN hall_code text;
+ALTER TABLE public.screening_tests ADD CONSTRAINT screening_tests_hall_code_format CHECK (hall_code IS NULL OR hall_code ~ '^[A-Z0-9]{4,12}$');
+COMMENT ON COLUMN public.screening_tests.hall_code IS 'Optional code the invigilator gives out in the exam hall; when set, screening-runner requires it at sign-in. Editable in any test status. Never sent to candidates.';

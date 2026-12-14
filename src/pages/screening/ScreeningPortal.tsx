@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Clock, Laptop, Loader2, Lock, Maximize, Mic, Play, Square, WifiOff } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, KeyRound, Laptop, Loader2, Lock, Maximize, Mic, Play, Square, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -47,10 +47,12 @@ export default function ScreeningPortal() {
   const [submittedOnly, setSubmittedOnly] = useState<{ reason?: ScreeningClosedReason | null } | null>(null);
   const [waiting, setWaiting] = useState<{ candidateName?: string; test: WaitingTest } | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
+  // Set once the email and access code are accepted for a test that also asks for the exam hall code.
+  const [hall, setHall] = useState<{ email: string; code: string; title?: string; name?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [handheld] = useState(onHandheld);
 
-  const signOut = useCallback(() => { sessionStorage.removeItem(TOKEN_KEY); setToken(null); setWaiting(null); }, []);
+  const signOut = useCallback(() => { sessionStorage.removeItem(TOKEN_KEY); setToken(null); setWaiting(null); setHall(null); }, []);
   const session = useScreeningSession(token, signOut);
   const { snap, local, bundle, error } = session;
   const status = local?.status;
@@ -59,15 +61,20 @@ export default function ScreeningPortal() {
   if (handheld) return <Shell><DesktopOnly /></Shell>;
   if (submittedOnly) return <Shell><Done reason={submittedOnly.reason} /></Shell>;
   if (waiting) return <Shell><Waiting candidateName={waiting.candidateName} test={waiting.test} onBack={() => setWaiting(null)} /></Shell>;
-  if (!token) return <Shell><SignIn loading={loading} error={signInError} onSubmit={async (email, code) => {
+  const signIn = async (email: string, code: string, hallCode?: string) => {
     setLoading(true); setSignInError(null);
     try {
-      const r = await callRunner<{ token?: string; status?: string; name?: string; test?: WaitingTest; closed_reason?: ScreeningClosedReason | null }>({ action: "verify", email, code, device: deviceKey() });
-      if (r.status === "submitted") setSubmittedOnly({ reason: r.closed_reason });
-      else if (r.status === "waiting" && r.test) setWaiting({ candidateName: r.name, test: r.test });
-      else if (r.token) { sessionStorage.setItem(TOKEN_KEY, r.token); setToken(r.token); }
+      const r = await callRunner<{ token?: string; status?: string; name?: string; test?: WaitingTest; closed_reason?: ScreeningClosedReason | null }>({ action: "verify", email, code, device: deviceKey(), ...(hallCode ? { hall_code: hallCode } : {}) });
+      if (r.status === "submitted") { setHall(null); setSubmittedOnly({ reason: r.closed_reason }); }
+      else if (r.status === "waiting" && r.test) { setHall(null); setWaiting({ candidateName: r.name, test: r.test }); }
+      else if (r.status === "hall_code_required") setHall({ email, code, title: r.test?.title, name: r.name });
+      else if (r.token) { setHall(null); sessionStorage.setItem(TOKEN_KEY, r.token); setToken(r.token); }
+      else setSignInError("Could not sign you in. Refresh the page and try again.");
     } catch (e) { setSignInError((e as Error).message); } finally { setLoading(false); }
-  }} /></Shell>;
+  };
+  if (!token && hall) return <Shell><HallCode loading={loading} error={signInError} title={hall.title} name={hall.name}
+    onSubmit={(hallCode) => signIn(hall.email, hall.code, hallCode)} onBack={() => { setHall(null); setSignInError(null); }} /></Shell>;
+  if (!token) return <Shell><SignIn loading={loading} error={signInError} onSubmit={(email, code) => signIn(email, code)} /></Shell>;
   const loadingNote = (text: string) => (
     <Shell><div className="space-y-3 py-16 text-center text-muted-foreground">
       <p className="flex items-center justify-center gap-2"><Loader2 className="h-5 w-5 animate-spin" />{text}</p>
@@ -118,6 +125,30 @@ function SignIn({ onSubmit, loading, error }: { onSubmit: (email: string, code: 
           <div className="space-y-2"><Label htmlFor="s-code">Access code</Label><Input id="s-code" required autoComplete="off" inputMode="numeric" maxLength={10} placeholder="4-digit code" className="font-mono uppercase tracking-widest" value={code} onChange={(e) => setCode(e.target.value)} /></div>
           {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
           <Button type="submit" className="w-full" disabled={loading}>{loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Continue</Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function HallCode({ onSubmit, onBack, loading, error, title, name }: { onSubmit: (hallCode: string) => void; onBack: () => void; loading: boolean; error: string | null; title?: string; name?: string }) {
+  const [value, setValue] = useState("");
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><KeyRound className="h-5 w-5" />Enter exam hall code</CardTitle>
+        <CardDescription>{name ? `Welcome, ${name}. ` : ""}{title ? `${title} can only be started in the exam hall.` : "This test can only be started in the exam hall."}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (value.trim()) onSubmit(value.trim()); }}>
+          <div className="space-y-2">
+            <Label htmlFor="s-hall">Exam hall code</Label>
+            <Input id="s-hall" required autoFocus autoComplete="off" maxLength={40} className="font-mono uppercase tracking-widest" value={value} onChange={(e) => setValue(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Enter the code written on the board or given by your invigilator in the exam hall. It is not in your invitation email.</p>
+          </div>
+          {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+          <Button type="submit" className="w-full" disabled={loading}>{loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Start</Button>
+          <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={onBack}>Back to sign in</Button>
         </form>
       </CardContent>
     </Card>

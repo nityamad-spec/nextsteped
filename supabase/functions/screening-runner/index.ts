@@ -12,6 +12,7 @@ import { randomScreeningSetId } from '../_shared/screening-sets.ts';
 import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance } from '../_shared/screening-voice.ts';
 import { answeredQuestionIds, screeningProgress } from '../_shared/screening-progress.ts';
 import { DESKTOP_ONLY_MESSAGE, deviceCheck, earliestLeave, isHandheldUserAgent, leftTooLong, SCREENING_REOPEN_SECONDS, type ScreeningClosedReason } from '../_shared/screening-device.ts';
+import { HALL_CODE_INVALID, hallCodeCheck } from '../_shared/screening-hall.ts';
 import { MAX_ANSWER_CODE, MAX_ANSWER_TEXT, replayClock, SYNC_BATCH, violationIsNew } from '../_shared/screening-offline.ts';
 import { isOpenQuestion, nextQuestionPosition, openQuestion } from '../_shared/screening-forward.ts';
 import { attemptExpiry, breakDeadline, sectionCompletionTime, SCREENING_GRACE_MS } from '../_shared/screening-timing.ts';
@@ -54,7 +55,7 @@ const Body = z.discriminatedUnion('action', [
     resume: z.boolean().optional(), page_id: PageId.optional(), left_at: z.string().datetime().nullable().optional() }),
   z.object({ action: z.literal('leave'), token: Token, page_id: PageId }),
   z.object({ action: z.literal('bundle'), token: Token }),
-  z.object({ action: z.literal('verify'), email: z.string().trim().email().max(320), code: z.string().trim().min(4).max(40), device: DeviceKey }),
+  z.object({ action: z.literal('verify'), email: z.string().trim().email().max(320), code: z.string().trim().min(4).max(40), device: DeviceKey, hall_code: z.string().trim().max(40).optional() }),
   z.object({ action: z.literal('state'), token: z.string().length(64) }),
   z.object({ action: z.literal('start_section'), token: z.string().length(64) }),
   z.object({ action: z.literal('save_answer'), token: z.string().length(64), question_id: z.string().uuid(),
@@ -332,7 +333,7 @@ Deno.serve(async (req) => {
       let cand = null;
       for (const c of cands ?? []) if (c.access_code_hash && c.access_code_hash === await sha256(`${c.test_id}:${code}`)) cand = c;
       if (!cand) return json({ error: 'That email and access code do not match.' }, 401);
-      const { data: test } = await db.from('screening_tests').select('id,title,description,status,duration_minutes,window_start,window_end,sets').eq('id', cand.test_id).single();
+      const { data: test } = await db.from('screening_tests').select('id,title,description,status,duration_minutes,window_start,window_end,sets,hall_code').eq('id', cand.test_id).single();
       const now = Date.now();
       if (!test) return json({ error: 'This test is not available.' }, 403);
       if (cand.status === 'withdrawn') return json({ error: 'This invitation has been withdrawn.' }, 403);
@@ -353,6 +354,11 @@ Deno.serve(async (req) => {
       if (test.window_end && Date.parse(test.window_end) < now) return json({ error: 'The test window has closed.' }, 403);
       const { data: found } = await db.from('screening_attempts').select(ATTEMPT_COLUMNS).eq('candidate_id', cand.id).neq('status', 'archived').maybeSingle();
       const open = found as Attempt | null;
+      if (open?.status === 'submitted') return json({ status: 'submitted', closed_reason: open.closed_reason });
+      // Exam hall code: asked for as a second step, and checked before anything is started, tied to a browser or closed.
+      const hall = hallCodeCheck(test.hall_code, b.hall_code);
+      if (hall === 'required') return json({ status: 'hall_code_required', name: cand.full_name, test: { title: test.title } });
+      if (hall === 'invalid') return json({ error: HALL_CODE_INVALID, hall_code_invalid: true }, 401);
       const device = await sha256(b.device);
       // One browser per attempt, from the first sign-in: any other browser or device ends the test as it stands.
       if (open?.status === 'active' && deviceCheck(open.device_hash, device) === 'other_device') await closeAttempt(open, 'other_device');

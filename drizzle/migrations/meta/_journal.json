@@ -645,6 +645,13 @@
       "when": 1797282819230,
       "tag": "0091_screening_window_resize_violation",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797286112691,
+      "tag": "0092_screening_hall_code",
+      "breakpoints": true
     }
   ]
 }
