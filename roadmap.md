@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Resend the NRIIT screening invitation only to candidates still invited, retaining their existing codes; verify queued emails and report delivery limits.
+- [x] Resend NRIIT invitations only to still-invited candidates with unchanged codes: 115 initially eligible, 112 resent and logged sent, 2 skipped after starting, 1 suppressed due to opt-out. All 112 invite counters updated; inbox delivery remains unverified.
 
 - [x] Add screening submission saving bar, visible confirmed transition and exit warning; 24 focused tests and simulated online/offline browser submission checks pass without database changes or live candidate writes.
 
