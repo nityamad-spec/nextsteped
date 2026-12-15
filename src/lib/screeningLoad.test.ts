@@ -13,7 +13,7 @@ describe('screening pressure test measurements',()=>{
  });
 });
 
-import { screeningHallCode, HALL_CODE_FORMAT, fixtureIssues, assertFixture, screeningPageId, allocationRows, DEFAULT_ALLOCATION, plannedReservations, schedule, assertNextWave, validateLimits, seeded, delayFor, batches, scenarioExpectation, integritySummary, ProviderGate, Checkpoints, durableStep } from '../../scripts/screening-load/workflow.mjs';
+import { screeningHallCode, HALL_CODE_FORMAT, fixtureIssues, assertFixture, screeningPageId, allocationRows, DEFAULT_ALLOCATION, plannedReservations, schedule, assertNextWave, validateLimits, seeded, delayFor, batches, scenarioExpectation, integritySummary, ProviderGate, Checkpoints, durableStep, reconcileGrading } from '../../scripts/screening-load/workflow.mjs';
 import { reportData, markdownReport } from '../../scripts/screening-load/report.mjs';
 const limits = {seed:2004, allocation:DEFAULT_ALLOCATION, judge0Concurrency:2, judge0RequestsPerMinute:1200, maxExecutions:2000, limitsConfirmed:true, safeWindowConfirmed:true, pricePerSubmission:0.0017};
 const singleAllocation={normal:200,offline:0,second_device:0,closed_window:0,retake:0};
@@ -114,6 +114,16 @@ describe('four-wave real-provider pipeline rules',()=>{
   let fail=true,saves=0;const cp=new Checkpoints(async()=>{if(fail)throw new Error('disk full');saves++;});
   const results=await Promise.allSettled([cp.flush(),cp.flush(),cp.flush()]);expect(results.every(r=>r.status==='rejected')).toBe(true);
   fail=false;await cp.flush();expect(saves).toBe(1);
+ });
+ it('reconciles only interrupted grading steps from stored evaluation states',()=>{
+  const q=(n:number)=>`00000000-0000-4000-8000-00000000000${n}`;
+  const c:any={label:'candidate-1',steps:{personal_signin:{done:true,value:1},[`grade-${q(1)}-0`]:{done:true,value:{status:'pending'}},[`grade-${q(1)}-1`]:{started:true},[`grade-${q(2)}-1`]:{started:true},[`grade-${q(3)}-0`]:{started:true},[`grade-${q(4)}-0`]:{started:true},leave:{started:true}}};
+  const actions=reconcileGrading(c,{[q(1)]:'pending',[q(2)]:'failed',[q(3)]:'completed'});
+  expect(actions.map((a:any)=>a.status).sort()).toEqual(['absent','completed','failed','pending']);
+  expect(c.steps[`grade-${q(1)}-0`].done).toBe(true);expect(c.steps[`grade-${q(1)}-1`]).toBeUndefined();expect(c.steps[`grade-${q(2)}-1`]).toBeUndefined();expect(c.steps[`grade-${q(4)}-0`]).toBeUndefined();
+  expect(c.steps[`grade-${q(3)}-0`]).toEqual({done:true,value:{status:'completed',reconciled:true}});expect(c.gradeRetry).toEqual({[q(2)]:true});
+  expect(c.steps.leave).toEqual({started:true});
+  expect(()=>reconcileGrading({label:'x',steps:{[`grade-${q(5)}-0`]:{started:true}}},{[q(5)]:'running'})).toThrow(/still being processed/);
  });
  it('bounds provider workers and reserves 21 HTTP requests per possible execution',async()=>{
   const waits:number[]=[];const gate=new ProviderGate({concurrency:1,requestsPerMinute:1260},{clock:()=>0,wait:async(ms:number)=>{waits.push(ms);}});

@@ -104,6 +104,27 @@ export async function durableStep(state,key,work,flush) {
   const value=await work();state.steps[key]={done:true,value};await flush();return value;
 }
 
+/**
+ * Reconciles interrupted grading steps against the evaluations actually stored for the exact fixture.
+ * Only grading claims qualify: the grader reuses saved cases, so a new claim never repeats finished work.
+ * Completed evaluations are acknowledged without another request; failed ones are flagged for an explicit retry claim.
+ * Any other interrupted step is left untouched and still refuses to resume.
+ */
+export function reconcileGrading(candidate, statusByQuestion) {
+  const actions=[];
+  for(const [key,step] of Object.entries(candidate.steps??{})) {
+    const match=/^grade-([0-9a-f-]{36})-\d+$/.exec(key);
+    if(!match||step?.done||!step?.started)continue;
+    const status=statusByQuestion[match[1]]??'absent';
+    if(status==='running')throw new Error(`${candidate.label}: an evaluation is still being processed; reconcile later.`);
+    if(!['absent','pending','failed','completed'].includes(status))throw new Error(`${candidate.label}: unknown evaluation state.`);
+    if(status==='completed')candidate.steps[key]={done:true,value:{status:'completed',reconciled:true}};
+    else{delete candidate.steps[key];if(status==='failed'){candidate.gradeRetry??={};candidate.gradeRetry[match[1]]=true;}}
+    actions.push({key,status});
+  }
+  return actions;
+}
+
 /** Same 16-byte lowercase-hex page identity accepted by the production screening runner. */
 export function screeningPageId(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length !== 16) throw new Error("A page identity requires exactly 16 bytes.");

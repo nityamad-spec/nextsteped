@@ -3,12 +3,12 @@ import {readFile,writeFile,mkdir,rename,statfs,chmod,readdir} from 'node:fs/prom
 import {join} from 'node:path';
 import {homedir} from 'node:os';
 import {randomUUID,randomBytes} from 'node:crypto';
-import {screeningPageId,screeningHallCode,assertFixture,allocationRows,DEFAULT_ALLOCATION,schedule,assertNextWave,validateLimits,seeded,delayFor,batches,ProviderGate,Checkpoints,durableStep,integritySummary} from './workflow.mjs';
+import {screeningPageId,screeningHallCode,assertFixture,allocationRows,DEFAULT_ALLOCATION,schedule,assertNextWave,validateLimits,seeded,delayFor,batches,ProviderGate,Checkpoints,durableStep,integritySummary,reconcileGrading} from './workflow.mjs';
 import {reportData,markdownReport} from './report.mjs';
 import {screeningQuestionScore,screeningQuestionWeight} from '../../supabase/functions/_shared/screening-scoring.ts';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const [command,runId,shape='four_wave']=process.argv.slice(2);
-if(!['init','preflight','setup','canary','run','inspect','report','cleanup','health'].includes(command) || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId??'')) throw new Error('Use bun scripts/screening-load/pipeline.mjs init|preflight|setup|canary|run|inspect|report|cleanup|health <run-id> [four_wave|single_burst].');
+if(!['init','preflight','setup','canary','run','inspect','reconcile','report','cleanup','health'].includes(command) || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId??'')) throw new Error('Use bun scripts/screening-load/pipeline.mjs init|preflight|setup|canary|run|inspect|reconcile|report|cleanup|health <run-id> [four_wave|single_burst].');
 const dir=join('/tmp/screening-load',runId);await mkdir(dir,{recursive:true,mode:0o700});await chmod(dir,0o700);
 const file=join(dir,'manifest.json');
 async function atomic(path,value){const temp=path+'.new';await writeFile(temp,JSON.stringify(value,null,2),{mode:0o600});await rename(temp,path);}
@@ -159,10 +159,11 @@ async function perform(w,c,barrier,signin){
 async function readWave(w){await scope(w);const ctx=context(w,null,'integrity_read');const attempts=await all('screening_attempts',`test_id=eq.${w.id}&select=id,candidate_id,status,warning_count,closed_reason`,ctx);let answers=[],evaluations=[];
  for(let i=0;i<attempts.length;i+=100){const ids=attempts.slice(i,i+100).map(a=>a.id).join(',');answers.push(...await all('screening_answers',`attempt_id=in.(${ids})&select=id,attempt_id,question_id,selected_option_id,answer_text,code,language,time_spent_seconds`,ctx));evaluations.push(...await all('screening_evaluations',`attempt_id=in.(${ids})&select=id,attempt_id,question_id,status,score,accuracy_score,pace_adjustment,evidence`,ctx));}
  const results=await rpc('screening_results',{_test_id:w.id},context(w,null,'ranking'));return {attempts,answers,evaluations,results};}
+const gradeBody=(c,q)=>({action:'grade',attempt_id:c.attempt,question_id:q.id,...(c.gradeRetry?.[q.id]?{retry:true}:{})});
 async function grade(w,c){
  for(const q of w.questions){let complete=false;
   for(let n=0;n<6&&!complete;n++){
-   const r=await step(w,c,`grade-${q.id}-${n}`,()=>q.format==='coding'&&c.expectedAnswers[q.id]?.code?provider(w,c,'grade_coding',Math.max(1,Math.min(2,3-2*n)),()=>http('/functions/v1/grade-screening-attempt',{action:'grade',attempt_id:c.attempt,question_id:q.id},{ctx:context(w,c,'grade_coding')})):http('/functions/v1/grade-screening-attempt',{action:'grade',attempt_id:c.attempt,question_id:q.id},{ctx:context(w,c,`grade_${q.format}`)}));
+   const r=await step(w,c,`grade-${q.id}-${n}`,()=>q.format==='coding'&&c.expectedAnswers[q.id]?.code?provider(w,c,'grade_coding',Math.max(1,Math.min(2,3-2*n)),()=>http('/functions/v1/grade-screening-attempt',gradeBody(c,q),{ctx:context(w,c,'grade_coding')})):http('/functions/v1/grade-screening-attempt',gradeBody(c,q),{ctx:context(w,c,`grade_${q.format}`)}));
    complete=r.status==='completed';if(!complete&&!['pending'].includes(r.status)&&!r.skipped)throw new Error('Unexpected evaluation response');if(r.skipped&&!complete)await wait(2000);
   }
   if(!complete)throw new Error('Evaluation remains incomplete; no further pressure added');
@@ -201,6 +202,17 @@ async function cleanup(w){if(!w.id||w.cleaned)return;const existing=await all('s
 }
 try{
  if(command==='cleanup'){for(const w of [m.canary,...m.waves])await cleanup(w);m.cleanup={verifiedAt:new Date().toISOString(),allFixturesRemoved:true};await flush();}
+ else if(command==='reconcile'){
+  // Read-only against the backend: aligns interrupted grading checkpoints with what the exact fixture stored.
+  for(const w of m.waves.filter(w=>w.id&&w.candidates&&w.status==='running'&&w.candidates.every(c=>c.complete))){
+   await scope(w);const ctx=context(w,null,'reconcile_read');const attempts=w.candidates.map(c=>c.attempt);const evaluations=[];
+   for(let i=0;i<attempts.length;i+=100)evaluations.push(...await all('screening_evaluations',`attempt_id=in.(${attempts.slice(i,i+100).join(',')})&select=id,attempt_id,question_id,status`,ctx));
+   const actions=[];for(const c of w.candidates){const mine=Object.fromEntries(evaluations.filter(e=>e.attempt_id===c.attempt).map(e=>[e.question_id,e.status]));actions.push(...reconcileGrading(c,mine));}
+   (w.reconciliations??=[]).push({at:new Date().toISOString(),steps:actions.length,byStatus:actions.reduce((n,a)=>({...n,[a.status]:(n[a.status]??0)+1}),{})});
+   console.log(`${w.pass} wave ${w.wave}: reconciled ${actions.length} interrupted grading steps.`);
+  }
+  m.status='reconciled';
+ }
  else if(command==='inspect'){for(const w of [m.canary,...m.waves].filter(w=>w.candidates&&w.candidates.every(c=>c.complete)))await inspect(w);}
  else {await preflight(command!=='canary');if(command==='setup')await setup(m.canary);else if(command==='canary'){await setup(m.canary);await wave(m.canary);m.status='canary-passed';}else if(command==='run'){
    const canaryReady=m.config.runShape==='single_burst'?m.canaryEvidence?.runId==='canary-20261214-2329'&&m.canaryEvidence?.integrityPassed===true:m.canary.status==='completed'&&m.canary.integrity?.ok;

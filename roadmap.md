@@ -1,7 +1,7 @@
 # Roadmap
 
 - [x] Add and locally verify the explicit single 200-candidate unthrottled real-Judge0 burst, reusing the passed canary and retaining the 2,000-execution cap.
-- [ ] Run the approved burst immediately if final preflight finds no real candidate mid-test; verify 200 completions, inspect Results, report and remove the exact temporary fixture.
+- [x] Run the approved burst immediately if final preflight finds no real candidate mid-test; verify 200 completions, inspect Results, report and remove the exact temporary fixture.
 - [x] Include owner-reported Judge0 price ($0.0017/submission) in estimated costs.
 - [x] Owner chose one four-wave run (800 candidates), three grading cases, no sample runs during load, within the 2,000-execution cap.
 - [x] Approved CLI test setup correction and local command checks pass: two-step sign-in, accepted/wrong samples, pending/resumable grading, repeated claims, inspection and fixture cleanup use a local fake transport only.
@@ -258,4 +258,4 @@
 - [x] Screening desktop-only: phones and tablets blocked before sign-in and on the server, window resizing counted as a strike, invitation email note — unit tests, live server check and a browser run on a temporary test passed; needs publishing
 - [x] Screening exam hall code: admin-set code per test asked after email and access code, enforced at sign-in on the server, changeable after publishing — unit tests, live server check and candidate/admin browser runs on a temporary test passed; needs publishing
 - [x] Single 200-candidate burst (run burst-20261215-0001): checkpoint grouping fix, 134 checks pass; live candidate side 3,200 requests with 0 failures, 200 submitted, 1,000 answers saved
-- [ ] Burst grading stopped by safety rule after one Judge0 HTTP 500 (423 of 424 runs OK; 25 coding gradings complete, 175 not) and temporary test still present — waiting on the owner's choice to finish grading or remove it
+- [x] Burst grading resumed after one Judge0 HTTP 500 via the new grading reconcile step: 1,000 evaluations complete, 200 ranked, scores verified (601 runs requested, 600 saved); temporary test removed and absence verified

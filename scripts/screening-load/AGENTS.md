@@ -6,3 +6,4 @@
 - Paginate integrity reads and retain aggregate reports without candidate credentials; four-wave runs exceed a single Data API page.
 - Validate every fixture row locally against the screening tables' stored-data rules before the first write, and update that mirror whenever those rules change; a live run must never discover a shape mismatch on the shared backend.
 - Remove published fixtures only through the admin-only unlock with a real administrator session; never flip status directly or mint admin access to finish cleanup — unpublishing is an integrity control.
+- Resume interrupted grading only through `reconcile`, which aligns grading checkpoints with the fixture's stored evaluations; grading claims reuse saved cases, while every other interrupted step must keep refusing.
