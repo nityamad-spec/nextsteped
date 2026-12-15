@@ -10,7 +10,7 @@ import { Table,TableHeader,TableHead,TableRow,TableBody,TableCell } from '@/comp
 import { Select,SelectContent,SelectItem,SelectTrigger,SelectValue } from '@/components/ui/select';
 import { Alert,AlertDescription } from '@/components/ui/alert';
 import { useToast } from '@/hooks/use-toast';
-import { resultCsv,type ScreeningResult } from '@/lib/screeningResults';
+import { resultCsv,runWorkerPool,type ScreeningResult } from '@/lib/screeningResults';
 import ScreeningResultDetail from './ScreeningResultDetail';
 import ScreeningAdmissionDialog from './ScreeningAdmissionDialog';
 const number=(v:number|null)=>v===null?'—':v.toFixed(2);
@@ -24,19 +24,36 @@ export default function ScreeningResults({testId}:{testId:string}) {
   async function grade(retry:boolean) {
     if(grading)return;
     if(retry&&!confirm('Retry failed evaluations? Interrupted AI requests may already have been billed. Running evaluations can be retried only after 10 minutes.'))return;
-    setGrading(true);stop.current=false;let failures=0;
+    setGrading(true);stop.current=false;
+    const jobs=[...pending];const startedAt=Date.now();let failures=0;let processed=0;let active=0;
+    const elapsed=(ms:number)=>{const seconds=Math.max(0,Math.floor(ms/1000));return `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;};
+    const updateProgress=()=>{
+      const elapsedMs=Date.now()-startedAt;
+      const remaining=processed>0&&processed<jobs.length?` · about ${elapsed(elapsedMs/processed*(jobs.length-processed))} left`:'';
+      setProgress(`${stop.current?'Pausing · ':''}${processed} / ${jobs.length} candidates · ${active} active of 5 workers · ${failures} errors · ${elapsed(elapsedMs)} elapsed${remaining}`);
+    };
+    updateProgress();
     try {
       const {data:secs,error:secError}=await supabase.from('screening_sections').select('id').eq('test_id',testId);if(secError)throw secError;if(!secs?.length)return;
       const {data:questions,error:qError}=await supabase.from('screening_questions').select('id,set_id').in('section_id',secs.map(s=>s.id)).order('position');if(qError)throw qError;
-      const jobs=pending;for(let i=0;i<jobs.length&&!stop.current;i++){
-        const r=jobs[i];for(const q of (questions??[]).filter(q=>q.set_id===r.set_id)){if(stop.current)break;
-          setProgress(`${i+1} / ${jobs.length} candidates · ${r.full_name}`);
-          // Each request grades one response or at most two coding cases.
-          let more=true;let loops=0;
-          while(more&&!stop.current&&loops++<100){const {data,error}=await supabase.functions.invoke('grade-screening-attempt',{body:{action:'grade',attempt_id:r.attempt_id,question_id:q.id,retry}});if(error||data?.error){failures++;more=false;}else more=data?.status==='pending';}
+      await runWorkerPool(jobs,async r=>{
+        active++;updateProgress();
+        try {
+          for(const q of (questions??[]).filter(q=>q.set_id===r.set_id)){
+            // Each request grades one response or at most two coding cases.
+            let more=true;let loops=0;
+            while(more&&loops++<100){
+              try {
+                const {data,error}=await supabase.functions.invoke('grade-screening-attempt',{body:{action:'grade',attempt_id:r.attempt_id,question_id:q.id,retry}});
+                if(error||data?.error){failures++;more=false;}else more=data?.status==='pending';
+              }catch{failures++;more=false;}
+            }
+          }
+        }finally{
+          active--;processed++;updateProgress();
+          if(processed%5===0)refresh();
         }
-        refresh();
-      }
+      },{concurrency:5,shouldStop:()=>stop.current});
       toast({title:stop.current?'Grading paused':failures?'Grading finished with errors':'Grading complete',description:failures?`${failures} responses need review or retry. Saved scores are preserved.`:undefined,variant:failures?'destructive':'default'});
     }catch(e){toast({title:'Could not grade',description:e instanceof Error?e.message:'Please retry.',variant:'destructive'});}finally{setGrading(false);setProgress('');refresh();}
   }
@@ -46,7 +63,7 @@ export default function ScreeningResults({testId}:{testId:string}) {
     <div className="flex flex-wrap gap-2 items-center justify-between"><h2 className="font-semibold">Results</h2><div className="flex flex-wrap gap-2">
       <Button size="sm" variant="outline" disabled={grading||!pending.length} onClick={()=>grade(false)}>{grading?<Loader2 className="h-4 w-4 mr-2 animate-spin"/>:<CheckCheck className="h-4 w-4 mr-2"/>}{grading?'Grading…':'Grade submissions'}</Button>
       <Button size="sm" variant="outline" disabled={grading||!pending.some(r=>r.evaluation_status==='failed'||r.evaluation_status==='running')} onClick={()=>grade(true)}><RefreshCw className="h-4 w-4 mr-2"/>Retry evaluations</Button>
-      {grading&&<Button variant="outline" size="sm" onClick={()=>{stop.current=true;setProgress('Pausing after the current response…');}}>Pause</Button>}
+      {grading&&<Button variant="outline" size="sm" disabled={stop.current} onClick={()=>{stop.current=true;setProgress('Pausing after active candidates finish…');}}>Pause</Button>}
       <Button size="sm" variant="outline" disabled={!rows.length} onClick={exportResults}><Download className="h-4 w-4 mr-2"/>Export CSV</Button>
       <Button size="icon" variant="ghost" aria-label="Refresh results" disabled={grading} onClick={refresh}><RefreshCw className="h-4 w-4"/></Button>
     </div></div>
