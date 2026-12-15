@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Add admin grading worker selector (1, 2, 5, 10, 20, 50), default 5, disabled during grading, with high-load warning for 20/50. Six concurrency tests and simulated browser checks (2/50 workers, all choices and narrow screen) pass; no live grading or database changes.
+- [ ] Prior parallel-grading test harness failure remains awaiting approval to fix; new selector checks do not resolve that earlier test.
+
 - [x] Resend NRIIT invitations only to still-invited candidates with unchanged codes: 115 initially eligible, 112 resent and logged sent, 2 skipped after starting, 1 suppressed due to opt-out. All 112 invite counters updated; inbox delivery remains unverified.
 
 - [x] Add screening submission saving bar, visible confirmed transition and exit warning; 24 focused tests and simulated online/offline browser submission checks pass without database changes or live candidate writes.

@@ -16,6 +16,7 @@ import ScreeningAdmissionDialog from './ScreeningAdmissionDialog';
 const number=(v:number|null)=>v===null?'—':v.toFixed(2);
 export default function ScreeningResults({testId}:{testId:string}) {
   const qc=useQueryClient();const {toast}=useToast();const [filter,setFilter]=useState('all');const [search,setSearch]=useState('');const [page,setPage]=useState(0);const [selected,setSelected]=useState<Set<string>>(new Set());const [detail,setDetail]=useState<ScreeningResult|null>(null);const [admitting,setAdmitting]=useState(false);const [grading,setGrading]=useState(false);const [progress,setProgress]=useState('');const stop=useRef(false);
+  const [concurrency,setConcurrency]=useState(5);
   const results=useQuery({queryKey:['screening-results',testId],queryFn:async()=>{const {data,error}=await supabase.rpc('screening_results',{_test_id:testId});if(error)throw error;return(data??[]).map(r=>({...r,section_scores:r.section_scores as unknown as ScreeningResult['section_scores']})) as ScreeningResult[];}});
   const admissions=useQuery({queryKey:['screening-admissions',testId],queryFn:async()=>{const {data:attempts,error}=await supabase.from('screening_attempts').select('id').eq('test_id',testId);if(error)throw error;if(!attempts?.length)return[];const res=await supabase.from('screening_admissions').select('candidate_id,target_type,target_id,outcome').in('attempt_id',attempts.map(a=>a.id));if(res.error)throw res.error;return res.data??[];}});
   const rows=results.data??[];const pending=rows.filter(r=>r.evaluation_status!=='completed');const completed=rows.filter(r=>r.evaluation_status==='completed');const qualified=completed.filter(r=>r.qualified);const selectedRows=rows.filter(r=>selected.has(r.candidate_id)&&r.evaluation_status==='completed');
@@ -30,7 +31,7 @@ export default function ScreeningResults({testId}:{testId:string}) {
     const updateProgress=()=>{
       const elapsedMs=Date.now()-startedAt;
       const remaining=processed>0&&processed<jobs.length?` · about ${elapsed(elapsedMs/processed*(jobs.length-processed))} left`:'';
-      setProgress(`${stop.current?'Pausing · ':''}${processed} / ${jobs.length} candidates · ${active} active of 5 workers · ${failures} errors · ${elapsed(elapsedMs)} elapsed${remaining}`);
+      setProgress(`${stop.current?'Pausing · ':''}${processed} / ${jobs.length} candidates · ${active} active of ${concurrency} workers · ${failures} errors · ${elapsed(elapsedMs)} elapsed${remaining}`);
     };
     updateProgress();
     try {
@@ -53,7 +54,7 @@ export default function ScreeningResults({testId}:{testId:string}) {
           active--;processed++;updateProgress();
           if(processed%5===0)refresh();
         }
-      },{concurrency:5,shouldStop:()=>stop.current});
+      },{concurrency,shouldStop:()=>stop.current});
       toast({title:stop.current?'Grading paused':failures?'Grading finished with errors':'Grading complete',description:failures?`${failures} responses need review or retry. Saved scores are preserved.`:undefined,variant:failures?'destructive':'default'});
     }catch(e){toast({title:'Could not grade',description:e instanceof Error?e.message:'Please retry.',variant:'destructive'});}finally{setGrading(false);setProgress('');refresh();}
   }
@@ -61,12 +62,14 @@ export default function ScreeningResults({testId}:{testId:string}) {
   return <div className="space-y-5 min-w-0">
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 border-y py-4">{[['Submitted',rows.length],['Evaluated',completed.length],['Qualified',qualified.length],['Average score',completed.length?`${(completed.reduce((n,r)=>n+(r.composite_score??0),0)/completed.length).toFixed(2)}%`:'—']].map(([label,value])=><div key={label} className="min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-semibold">{value}</p></div>)}</div>
     <div className="flex flex-wrap gap-2 items-center justify-between"><h2 className="font-semibold">Results</h2><div className="flex flex-wrap gap-2">
+      <Select value={String(concurrency)} onValueChange={v=>setConcurrency(Number(v))} disabled={grading}><SelectTrigger className="h-9 w-36" aria-label="Grading workers" aria-describedby={concurrency>=20?'grading-load-warning':undefined}><SelectValue/></SelectTrigger><SelectContent>{[1,2,5,10,20,50].map(value=><SelectItem key={value} value={String(value)}>{value} {value===1?'worker':'workers'}</SelectItem>)}</SelectContent></Select>
       <Button size="sm" variant="outline" disabled={grading||!pending.length} onClick={()=>grade(false)}>{grading?<Loader2 className="h-4 w-4 mr-2 animate-spin"/>:<CheckCheck className="h-4 w-4 mr-2"/>}{grading?'Grading…':'Grade submissions'}</Button>
       <Button size="sm" variant="outline" disabled={grading||!pending.some(r=>r.evaluation_status==='failed'||r.evaluation_status==='running')} onClick={()=>grade(true)}><RefreshCw className="h-4 w-4 mr-2"/>Retry evaluations</Button>
       {grading&&<Button variant="outline" size="sm" disabled={stop.current} onClick={()=>{stop.current=true;setProgress('Pausing after active candidates finish…');}}>Pause</Button>}
       <Button size="sm" variant="outline" disabled={!rows.length} onClick={exportResults}><Download className="h-4 w-4 mr-2"/>Export CSV</Button>
       <Button size="icon" variant="ghost" aria-label="Refresh results" disabled={grading} onClick={refresh}><RefreshCw className="h-4 w-4"/></Button>
     </div></div>
+    {concurrency>=20&&<p id="grading-load-warning" className="text-sm text-muted-foreground">High concurrency increases provider load and may cause rate limits or timeouts. Provider capacity has not been verified for {concurrency} workers.</p>}
     {progress&&<p role="status" className="text-sm text-muted-foreground">{progress}</p>}
     {results.error&&<Alert variant="destructive"><AlertDescription>{results.error.message}</AlertDescription></Alert>}
     {admissions.error&&<Alert variant="destructive"><AlertDescription>{admissions.error.message}</AlertDescription></Alert>}
