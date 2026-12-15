@@ -84,8 +84,17 @@ export class ProviderGate {
 }
 /** Serialize atomic checkpoint writes even while 200 candidate workers run. */
 export class Checkpoints {
-  constructor(save){this.save=save;this.tail=Promise.resolve();}
-  flush(){const job=this.tail.then(()=>this.save());this.tail=job.catch(()=>{});return job;}
+  constructor(save){this.save=save;this.tail=Promise.resolve();this.queued=null;}
+  /**
+   * Group commit: callers arriving while a write is still waiting share that one write, which
+   * snapshots state only when it starts, so every caller's earlier change is on disk before its
+   * promise resolves. Writes never overlap; one write per caller made a 200-worker wave quadratic.
+   */
+  flush(){
+    if(this.queued)return this.queued;
+    const job=this.tail.then(()=>{this.queued=null;return this.save();});
+    this.queued=job;this.tail=job.catch(()=>{});return job;
+  }
 }
 export async function durableStep(state,key,work,flush) {
   if(state.steps?.[key]?.done)return state.steps[key].value;

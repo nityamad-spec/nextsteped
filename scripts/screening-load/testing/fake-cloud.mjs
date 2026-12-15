@@ -6,7 +6,8 @@ const file=process.env.SCREENING_FAKE_CLOUD_FILE;
 if(!file)throw new Error('Local test state required');
 let state;try{state=JSON.parse(readFileSync(file,'utf8'));}catch{state={tables:{},calls:[]};}
 const table=n=>state.tables[n]??=[];
-const save=()=>writeFileSync(file,JSON.stringify(state));
+// Local state is written once when the process ends; rewriting it on every request was quadratic at 200 workers.
+const save=()=>{};process.on('exit',()=>writeFileSync(file,JSON.stringify(state)));
 const NativeDate=Date;let now=NativeDate.now();
 globalThis.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}};
 globalThis.setTimeout=(callback,ms,...args)=>{now+=Math.max(0,ms);queueMicrotask(()=>callback(...args));return 0;};

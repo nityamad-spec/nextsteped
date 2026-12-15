@@ -101,8 +101,19 @@ describe('four-wave real-provider pipeline rules',()=>{
  it('refuses an uncertain interrupted write instead of guessing its result',async()=>{
   let called=false;await expect(durableStep({steps:{submit:{started:true}}},'submit',async()=>{called=true;},async()=>{})).rejects.toThrow(/Uncertain operation/);expect(called).toBe(false);
  });
- it('serializes checkpoint writes while candidate workers are concurrent',async()=>{
-  let active=0,peak=0,saves=0;const cp=new Checkpoints(async()=>{active++;peak=Math.max(peak,active);await Promise.resolve();saves++;active--;});await Promise.all(Array.from({length:200},()=>cp.flush()));expect(peak).toBe(1);expect(saves).toBe(200);
+ it('serializes checkpoint writes and groups concurrent workers into shared writes',async()=>{
+  let active=0,peak=0,saves=0;const cp=new Checkpoints(async()=>{active++;peak=Math.max(peak,active);await Promise.resolve();saves++;active--;});await Promise.all(Array.from({length:200},()=>cp.flush()));expect(peak).toBe(1);expect(saves).toBeGreaterThanOrEqual(1);expect(saves).toBeLessThanOrEqual(2);
+ });
+ it('never resolves a checkpoint before the caller\'s own change is written',async()=>{
+  const state:number[]=[];let written:number[]=[];
+  const cp=new Checkpoints(async()=>{const snapshot=[...state];await new Promise(r=>setTimeout(r,2));written=snapshot;});
+  await Promise.all(Array.from({length:50},async(_,n)=>{await new Promise(r=>setTimeout(r,n%7));state.push(n);await cp.flush();expect(written).toContain(n);}));
+  expect(written).toHaveLength(50);
+ });
+ it('reports a failed checkpoint write to every waiting worker and recovers on the next write',async()=>{
+  let fail=true,saves=0;const cp=new Checkpoints(async()=>{if(fail)throw new Error('disk full');saves++;});
+  const results=await Promise.allSettled([cp.flush(),cp.flush(),cp.flush()]);expect(results.every(r=>r.status==='rejected')).toBe(true);
+  fail=false;await cp.flush();expect(saves).toBe(1);
  });
  it('bounds provider workers and reserves 21 HTTP requests per possible execution',async()=>{
   const waits:number[]=[];const gate=new ProviderGate({concurrency:1,requestsPerMinute:1260},{clock:()=>0,wait:async(ms:number)=>{waits.push(ms);}});
