@@ -13,6 +13,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import MonacoCodeEditor, { preloadEditor } from "@/components/code/MonacoCodeEditor";
 import LiveInterview from "@/components/screening/LiveInterview";
+import SubmissionProgress from "@/components/screening/SubmissionProgress";
 import { useProctoring, fullscreenSupported, exitFullscreen, type ProctorViolation } from "@/hooks/useProctoring";
 import { displayOptions } from "@/lib/optionIds";
 import { deviceKey, mergedAnswered, type AnswerFields } from "@/lib/screeningOutbox";
@@ -84,7 +85,7 @@ export default function ScreeningPortal() {
   );
   if (!snap || !local) return loadingNote(session.pending.length ? "Sending the answers saved on this device…" : "Loading your test…");
   // The test is over on this device, but the server has not confirmed every answer yet.
-  if (local.status === "submitted") return <Shell>{session.pending.length || snap.status !== "submitted" ? <Sending offline={session.offline} error={error} /> : <Done reason={snap.closed_reason} />}</Shell>;
+  if (local.status === "submitted") return <Shell><SubmissionProgress confirmed={session.pending.length === 0 && snap.status === "submitted"} offline={session.offline} error={error}><Done reason={snap.closed_reason} /></SubmissionProgress></Shell>;
   if (local.status === "voided") return <Shell><Locked /></Shell>;
   if (!bundle || bundle.attempt_id !== snap.attempt_id) return loadingNote("Preparing your test…");
   return <Runner session={session} token={token} />;
@@ -190,16 +191,6 @@ const Done = ({ reason }: { reason?: ScreeningClosedReason | null }) => (
     {reason
       ? <p className="text-muted-foreground" role="alert">{CLOSED_NOTE[reason]} Only the test administrator can allow you to take it again.</p>
       : <p className="text-muted-foreground">Your answers have been recorded. You can close this window.</p>}
-  </CardContent></Card>
-);
-const Sending = ({ offline, error }: { offline: boolean; error: string | null }) => (
-  <Card><CardContent className="py-10 text-center space-y-3">
-    {offline ? <WifiOff className="mx-auto h-10 w-10 text-muted-foreground" /> : <Loader2 className="mx-auto h-10 w-10 animate-spin text-primary" />}
-    <h1 className="text-xl font-semibold">Test finished — sending your answers</h1>
-    <p className="text-muted-foreground" role="status">{offline
-      ? "There is no internet connection. Your answers are saved on this device and are sent automatically as soon as the connection returns."
-      : "Your answers are being sent."} Keep this page open and do not refresh it until it says the test is submitted.</p>
-    {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
   </CardContent></Card>
 );
 const OfflineNote = () => (

@@ -1,0 +1,2 @@
+- SubmissionProgress is presentation-only: the portal supplies confirmation only when its outbox is empty and its snapshot is submitted, so animation never substitutes for saved answers or administrator grading.
+- Keep the submission exit warning mounted through the completion transition and clean up timers/listeners on unmount; do not alter device locks or server submission rules for presentation changes.

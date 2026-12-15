@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Add screening submission saving bar, visible confirmed transition and exit warning; 24 focused tests and simulated online/offline browser submission checks pass without database changes or live candidate writes.
+
 - [x] Add and locally verify the explicit single 200-candidate unthrottled real-Judge0 burst, reusing the passed canary and retaining the 2,000-execution cap.
 - [x] Run the approved burst immediately if final preflight finds no real candidate mid-test; verify 200 completions, inspect Results, report and remove the exact temporary fixture.
 - [x] Include owner-reported Judge0 price ($0.0017/submission) in estimated costs.
