@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Resend the NRIIT screening invitation only to candidates still invited, retaining their existing codes; verify queued emails and report delivery limits.
+
 - [x] Add screening submission saving bar, visible confirmed transition and exit warning; 24 focused tests and simulated online/offline browser submission checks pass without database changes or live candidate writes.
 
 - [x] Add and locally verify the explicit single 200-candidate unthrottled real-Judge0 burst, reusing the passed canary and retaining the 2,000-execution cap.
