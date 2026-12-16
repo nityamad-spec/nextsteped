@@ -18,7 +18,17 @@ export default function ScreeningResults({testId}:{testId:string}) {
   const qc=useQueryClient();const {toast}=useToast();const [filter,setFilter]=useState('all');const [search,setSearch]=useState('');const [page,setPage]=useState(0);const [selected,setSelected]=useState<Set<string>>(new Set());const [detail,setDetail]=useState<ScreeningResult|null>(null);const [admitting,setAdmitting]=useState(false);const [grading,setGrading]=useState(false);const [progress,setProgress]=useState('');const stop=useRef(false);
   const [concurrency,setConcurrency]=useState(5);
   const results=useQuery({queryKey:['screening-results',testId],queryFn:async()=>{const {data,error}=await supabase.rpc('screening_results',{_test_id:testId});if(error)throw error;return(data??[]).map(r=>({...r,section_scores:r.section_scores as unknown as ScreeningResult['section_scores']})) as ScreeningResult[];}});
-  const admissions=useQuery({queryKey:['screening-admissions',testId],queryFn:async()=>{const {data:attempts,error}=await supabase.from('screening_attempts').select('id').eq('test_id',testId);if(error)throw error;if(!attempts?.length)return[];const res=await supabase.from('screening_admissions').select('candidate_id,target_type,target_id,outcome').in('attempt_id',attempts.map(a=>a.id));if(res.error)throw res.error;return res.data??[];}});
+  const admissions=useQuery({queryKey:['screening-admissions',testId],queryFn:async()=>{
+    // Filter by test through the attempt join: a list of attempt IDs overflows the request URL on large cohorts.
+    const all:{candidate_id:string;target_type:string;target_id:string;outcome:string}[]=[];
+    for(let from=0;;from+=1000){
+      const {data,error}=await supabase.from('screening_admissions').select('id,candidate_id,target_type,target_id,outcome,screening_attempts!inner(test_id)').eq('screening_attempts.test_id',testId).order('id').range(from,from+999);
+      if(error)throw error;
+      all.push(...(data??[]));
+      if((data?.length??0)<1000)break;
+    }
+    return all;
+  }});
   const rows=results.data??[];const pending=rows.filter(r=>r.evaluation_status!=='completed');const completed=rows.filter(r=>r.evaluation_status==='completed');const qualified=completed.filter(r=>r.qualified);const selectedRows=rows.filter(r=>selected.has(r.candidate_id)&&r.evaluation_status==='completed');
   const visible=rows.filter(r=>(filter==='all'||filter==='qualified'&&r.qualified||filter==='missed'&&r.evaluation_status==='completed'&&!r.qualified||filter==='pending'&&r.evaluation_status!=='completed')&&`${r.full_name} ${r.email} ${r.candidate_ref??''}`.toLowerCase().includes(search.toLowerCase()));const slice=visible.slice(page*50,page*50+50);const sections=rows[0]?.section_scores??[];
   const refresh=()=>{qc.invalidateQueries({queryKey:['screening-results',testId]});qc.invalidateQueries({queryKey:['screening-admissions',testId]});};
