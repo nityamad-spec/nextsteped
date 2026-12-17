@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Simplify Bolna linking to the top Question sets pills, one agent field and selected-set status. Six focused tests and five Chromium checks pass for retained edits, intercepted save/reload, status and published lock; build OK. Shared sync settings labeled honestly; no schema, live mappings or distribution changes.
+
 - [x] Bolna linking follows the selected authoring set with a synchronized dropdown and saved per-set badges. 36 focused tests and Chromium checks pass for both selectors, unsaved edits, intercepted save/reload and published locks; no schema changes or live agent edits.
 
 - [x] Add per-set Bolna agent ID fields and save-only mapping that preserves external canvas prompts; draft locks and random set assignment remain unchanged. 35 focused tests and signed-in Chromium checks for four fields, intercepted save/reload, duplicate protection and published locks pass; save handler deployed, build OK. No schema changes or live agent mappings changed.

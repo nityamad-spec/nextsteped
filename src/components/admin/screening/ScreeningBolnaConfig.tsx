@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { voiceAgentId } from '@/lib/screeningVoice';
 import type { ScreeningQuestionSet } from '@/lib/screeningSets';
@@ -15,7 +14,7 @@ import type { ScreeningQuestionSet } from '@/lib/screeningSets';
 type Config = { agentName?: string; roleTitle?: string; welcomeMessage?: string; agentPrompt?: string; agentId?: string | null; syncedAt?: string };
 
 /** Interviewer setup for one voice section: one agent per question set holds all of that set's questions. */
-export default function ScreeningBolnaConfig({ sectionId, title, config, sets, activeSetId, onActiveSetChange, editable, onSaved }: { sectionId: string; title: string; config: unknown; sets: ScreeningQuestionSet[]; activeSetId: string; onActiveSetChange: (setId: string) => void; editable: boolean; onSaved: () => void }) {
+export default function ScreeningBolnaConfig({ sectionId, title, config, sets, activeSetId, editable, onSaved }: { sectionId: string; title: string; config: unknown; sets: ScreeningQuestionSet[]; activeSetId: string; editable: boolean; onSaved: () => void }) {
   const saved: Config = config && typeof config === 'object' ? config as Config : {};
   const activeSet = sets.find(set => set.id === activeSetId) ?? sets[0];
   const [form, setForm] = useState({
@@ -65,16 +64,17 @@ export default function ScreeningBolnaConfig({ sectionId, title, config, sets, a
         {!live && ' Sets without a linked agent use separate recorded answers instead.'}
         {saved.syncedAt && ` Last synced ${new Date(saved.syncedAt).toLocaleString()}.`}
       </p>
-      <div className="flex flex-wrap gap-2" aria-label="Saved agent links">
-        {sets.map(set => <Badge key={set.id} variant={voiceAgentId(config, set.id) ? 'secondary' : 'outline'}>{set.label}: {voiceAgentId(config, set.id) ? 'Linked' : 'Not linked'}</Badge>)}
-      </div>
       <div className="rounded-md border p-3 space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1"><Label htmlFor={`agent-set-${sectionId}`}>Question set</Label><Select value={activeSet.id} onValueChange={onActiveSetChange} disabled={busy}><SelectTrigger id={`agent-set-${sectionId}`}><SelectValue /></SelectTrigger><SelectContent>{sets.map(set => <SelectItem key={set.id} value={set.id}>{set.label}</SelectItem>)}</SelectContent></Select></div>
-          <div className="space-y-1"><Label htmlFor={`agent-id-${sectionId}-${activeSet.id}`}>{activeSet.label} Agent ID</Label><Input id={`agent-id-${sectionId}-${activeSet.id}`} className="font-mono text-xs" maxLength={100} placeholder="Paste this set’s Bolna agent ID" value={agents[activeSet.id] ?? ''} disabled={!editable || busy} onChange={(e) => setAgents(current => ({ ...current, [activeSet.id]: e.target.value.trim() }))} /></div>
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor={`agent-id-${sectionId}-${activeSet.id}`}>{activeSet.label} Agent ID</Label>
+            <Badge variant={voiceAgentId(config, activeSet.id) ? 'secondary' : 'outline'}>{voiceAgentId(config, activeSet.id) ? 'Linked' : 'Not linked'}</Badge>
+          </div>
+          <Input id={`agent-id-${sectionId}-${activeSet.id}`} className="font-mono text-xs" maxLength={100} placeholder="Paste this set’s Bolna agent ID" value={agents[activeSet.id] ?? ''} disabled={!editable || busy} onChange={(e) => setAgents(current => ({ ...current, [activeSet.id]: e.target.value.trim() }))} />
         </div>
-        <p className="text-xs text-muted-foreground">This ID belongs to {activeSet.label}. Switching sets also switches the questions above and keeps your unsaved IDs. Save agent links saves all edited links; badges show saved links.</p>
+        <p className="text-xs text-muted-foreground">This ID belongs to {activeSet.label}, selected under Question sets above. Switching sets keeps your unsaved IDs. Save agent links saves all edited links; the status shows the saved link.</p>
       </div>
+      <p className="text-xs font-medium text-muted-foreground">Shared sync settings for all sets — individual canvas instructions stay in Bolna.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div><Label htmlFor={`agent-name-${sectionId}`}>Agent name</Label><Input id={`agent-name-${sectionId}`} maxLength={120} value={form.agentName} disabled={!editable} onChange={(e) => setForm({ ...form, agentName: e.target.value })} /></div>
         <div><Label htmlFor={`agent-role-${sectionId}`}>Target role</Label><Input id={`agent-role-${sectionId}`} maxLength={200} placeholder="e.g. Junior Full-Stack Engineer" value={form.roleTitle} disabled={!editable} onChange={(e) => setForm({ ...form, roleTitle: e.target.value })} /></div>

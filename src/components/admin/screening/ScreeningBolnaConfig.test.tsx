@@ -9,7 +9,7 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: mocks.toast }) }
 const sets = [1, 2, 3, 4].map(n => ({ id: `set_${n}`, label: `Set ${n}` }));
 const config = { agentName: 'Interviewer', welcomeMessage: 'Hello', agentPrompt: 'Custom instructions', agentId: 'one', agents: { set_1: 'one', set_2: 'two', set_3: 'three', set_4: 'four' } };
 function setup(editable = true) {
-  return render(<QueryClientProvider client={new QueryClient()}><ScreeningBolnaConfig sectionId="section" title="Voice" config={config} sets={sets} activeSetId="set_2" onActiveSetChange={vi.fn()} editable={editable} onSaved={mocks.saved} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient()}><ScreeningBolnaConfig sectionId="section" title="Voice" config={config} sets={sets} activeSetId="set_2" editable={editable} onSaved={mocks.saved} /></QueryClientProvider>);
 }
 beforeEach(() => { vi.clearAllMocks(); mocks.invoke.mockImplementation(async (_, { body }) => ({ data: { agents: body.agents }, error: null })); });
 
@@ -20,7 +20,7 @@ it('saves four independent links without syncing prompts and keeps the replaceme
   await waitFor(() => expect(mocks.saved).toHaveBeenCalledOnce());
   expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith('grade-screening-attempt', { body: { action: 'save_agents', section_id: 'section', agents: { ...config.agents, set_2: 'replacement-two' } } });
   view.unmount();
-  render(<QueryClientProvider client={new QueryClient()}><ScreeningBolnaConfig sectionId="section" title="Voice" config={{ ...config, agents: { ...config.agents, set_2: 'replacement-two' } }} sets={sets} activeSetId="set_2" onActiveSetChange={vi.fn()} editable onSaved={mocks.saved} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><ScreeningBolnaConfig sectionId="section" title="Voice" config={{ ...config, agents: { ...config.agents, set_2: 'replacement-two' } }} sets={sets} activeSetId="set_2" editable onSaved={mocks.saved} /></QueryClientProvider>);
   expect(screen.getByLabelText('Set 2 Agent ID')).toHaveValue('replacement-two');
   expect(screen.queryByLabelText('Set 1 Agent ID')).not.toBeInTheDocument();
 });
@@ -59,7 +59,7 @@ it('keeps published-test agent settings locked', () => {
 });
 it('follows the selected set and retains each unsaved ID when switching back', async () => {
   const client = new QueryClient();
-  const show = (activeSetId: string) => <QueryClientProvider client={client}><ScreeningBolnaConfig sectionId="section" title="Voice" config={config} sets={sets} activeSetId={activeSetId} onActiveSetChange={vi.fn()} editable onSaved={mocks.saved} /></QueryClientProvider>;
+  const show = (activeSetId: string) => <QueryClientProvider client={client}><ScreeningBolnaConfig sectionId="section" title="Voice" config={config} sets={sets} activeSetId={activeSetId} editable onSaved={mocks.saved} /></QueryClientProvider>;
   const view = render(show('set_1'));
   fireEvent.change(screen.getByLabelText('Set 1 Agent ID'), { target: { value: 'edited-one' } });
   view.rerender(show('set_3'));
