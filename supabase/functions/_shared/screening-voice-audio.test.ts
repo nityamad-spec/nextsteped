@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DELIVERY_AUDIO_INSTRUCTIONS, applyAudioDelivery, audioReviewKey, deliveryAudioFormat, findAudioReview, parseDeliveryReviews } from './screening-voice-audio';
+import { DELIVERY_AUDIO_INSTRUCTIONS, MAX_DELIVERY_AUDIO_BYTES, MAX_RECORDING_BYTES, applyAudioDelivery, audioReviewKey, deliveryAudioFormat, findAudioReview, parseDeliveryReviews } from './screening-voice-audio';
 import { scoreVoiceRubric } from './screening-scoring';
 
 const rubric = { delivery: 2, language: 3, structure: 3, substance: 4 };
@@ -51,5 +51,11 @@ describe('delivery judged from the recording', () => {
     expect(deliveryAudioFormat('t/a/q.webm')).toBe('webm');
     expect(deliveryAudioFormat('t/a/call-1.flac')).toBe('flac');
     expect(deliveryAudioFormat('t/a/q.txt')).toBeNull();
+  });
+  it('keeps and reviews a 12-minute FLAC interview', () => {
+    const twelveMinuteFlac = 12 * 2.2 * 1024 * 1024; // Bolna FLAC runs about 2.2 MB a minute
+    expect(MAX_RECORDING_BYTES).toBe(50 * 1024 * 1024);
+    expect(twelveMinuteFlac).toBeLessThan(MAX_DELIVERY_AUDIO_BYTES);
+    expect(MAX_DELIVERY_AUDIO_BYTES).toBeLessThanOrEqual(MAX_RECORDING_BYTES);
   });
 });
