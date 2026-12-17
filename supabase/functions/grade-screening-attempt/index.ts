@@ -10,7 +10,7 @@ import { runOnJudge0, judgeVerdict } from '../_shared/judge0.ts';
 import { bolnaAgentPayload } from '../_shared/bolna-agent.ts';
 import { parseScreeningSets } from '../_shared/screening-sets.ts';
 import { combineCallTranscripts, transcriptText, voiceAgentId } from '../_shared/screening-voice.ts';
-import { DELIVERY_AUDIO_INSTRUCTIONS, DELIVERY_AUDIO_MODEL, DELIVERY_AUDIO_SCHEMA, MAX_DELIVERY_AUDIO_BYTES, applyAudioDelivery, audioReviewKey, deliveryAudioFormat, findAudioReview, parseDeliveryReviews, type AudioReview } from '../_shared/screening-voice-audio.ts';
+import { DELIVERY_AUDIO_INSTRUCTIONS, DELIVERY_AUDIO_MODEL, DELIVERY_AUDIO_SCHEMA, MAX_DELIVERY_AUDIO_BYTES, MAX_RECORDING_BYTES, applyAudioDelivery, audioReviewKey, deliveryAudioFormat, findAudioReview, parseDeliveryReviews, type AudioReview } from '../_shared/screening-voice-audio.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const Body = z.discriminatedUnion('action', [
@@ -182,12 +182,12 @@ async function callEvidence(db:ReturnType<typeof createClient>,call:VoiceCall,te
   if(!recordingPath&&recordingUrl?.startsWith('https://')&&testId) {
     try {
       // Best effort: keep a private copy with the attempt; scoring never depends on it.
-      const audio=await fetch(recordingUrl,{signal:AbortSignal.timeout(30000)});
+      const audio=await fetch(recordingUrl,{signal:AbortSignal.timeout(60000)});
       const type=(audio.headers.get('content-type')??'').split(';')[0].trim().toLowerCase();
-      if(audio.ok&&AUDIO_EXT[type]&&Number(audio.headers.get('content-length')??0)<=20*1024*1024) {
+      if(audio.ok&&AUDIO_EXT[type]&&Number(audio.headers.get('content-length')??0)<=MAX_RECORDING_BYTES) {
         const blob=await audio.blob();
         const path=`${testId}/${call.attempt_id}/call-${call.id}.${AUDIO_EXT[type]}`;
-        if(blob.size<=20*1024*1024&&!(await db.storage.from('screening-audio').upload(path,blob,{contentType:type,upsert:true})).error) recordingPath=path;
+        if(blob.size<=MAX_RECORDING_BYTES&&!(await db.storage.from('screening-audio').upload(path,blob,{contentType:type,upsert:true})).error) recordingPath=path;
       }else await audio.body?.cancel();
     }catch{/* the transcript is the scoring evidence */}
   }

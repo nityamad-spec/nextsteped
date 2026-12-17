@@ -2,8 +2,10 @@
 
 /** Audio-capable model that listens to the recording; the other three categories stay on the transcript scorer. */
 export const DELIVERY_AUDIO_MODEL = 'google/gemini-3.8-flash' as const;
+/** Largest interview recording kept with an attempt; matches the screening-audio bucket limit (a 12-minute FLAC is about 26 MB). */
+export const MAX_RECORDING_BYTES = 50 * 1024 * 1024;
 /** Combined recording size sent for one review; larger interviews keep the transcript-based Delivery level. */
-export const MAX_DELIVERY_AUDIO_BYTES = 24 * 1024 * 1024;
+export const MAX_DELIVERY_AUDIO_BYTES = MAX_RECORDING_BYTES;
 
 const AUDIO_FORMATS: Record<string, string> = { wav: 'wav', mp3: 'mp3', ogg: 'ogg', m4a: 'm4a', webm: 'webm', flac: 'flac' };
 
