@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Add per-set Bolna agent ID fields and save-only mapping that preserves external canvas prompts; draft locks and random set assignment remain unchanged. 35 focused tests and signed-in Chromium checks for four fields, intercepted save/reload, duplicate protection and published locks pass; save handler deployed, build OK. No schema changes or live agent mappings changed.
+- [ ] Owner paste the four real agent IDs and save links in the draft test; real Bolna calls against these mappings remain unverified.
+
 - [x] Correct screening voice to screen-controlled four-second silence progression; Next and expiry send the same cue, final closing waits, and synced prompts never advance independently. 49 focused tests and a five-question Chromium interview with real local audio detection and simulated Bolna cues pass; no database changes. Sync functions deployed, no existing agents or candidate records changed.
 
 - [x] Hands-free screening voice progression and post-question timer reset added; screening-only prompt deployed. 34 focused tests and a five-question Chromium walkthrough with simulated interviewer speech and real browser audio analysis pass. No database changes; real Bolna conversation remains unverified.

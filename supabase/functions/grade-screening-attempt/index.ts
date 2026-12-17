@@ -9,13 +9,15 @@ import { VOICE_EVALUATION_INSTRUCTIONS } from '../_shared/employment-diagnostic-
 import { runOnJudge0, judgeVerdict } from '../_shared/judge0.ts';
 import { bolnaAgentPayload } from '../_shared/bolna-agent.ts';
 import { parseScreeningSets } from '../_shared/screening-sets.ts';
+import { linkedScreeningConfig, screeningAgentMapping, screeningSyncAgentId } from '../_shared/screening-agent-mapping.ts';
 import { MOVE_ON_SCORING_NOTE, combineCallTranscripts, markMoveOnCue, transcriptText, voiceAgentId } from '../_shared/screening-voice.ts';
 import { DELIVERY_AUDIO_INSTRUCTIONS, DELIVERY_AUDIO_MODEL, DELIVERY_AUDIO_SCHEMA, MAX_DELIVERY_AUDIO_BYTES, MAX_RECORDING_BYTES, applyAudioDelivery, audioReviewKey, deliveryAudioFormat, findAudioReview, parseDeliveryReviews, type AudioReview } from '../_shared/screening-voice-audio.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('grade'), attempt_id: z.string().uuid(), question_id: z.string().uuid(), retry: z.boolean().default(false) }).strict(),
-  z.object({ action: z.literal('sync_agent'), section_id: z.string().uuid(), agentName:z.string().trim().min(1).max(120), roleTitle:z.string().trim().max(200), welcomeMessage:z.string().trim().min(1).max(1000), agentPrompt:z.string().trim().min(1).max(8000), existingAgentId:z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).nullable() }).strict(),
+  z.object({ action: z.literal('sync_agent'), section_id: z.string().uuid(), agentName:z.string().trim().min(1).max(120), roleTitle:z.string().trim().max(200), welcomeMessage:z.string().trim().min(1).max(1000), agentPrompt:z.string().trim().min(1).max(8000), existingAgentId:z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).nullable().optional(), agents:z.record(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).nullable()).optional() }).strict(),
+  z.object({ action: z.literal('save_agents'), section_id: z.string().uuid(), agents:z.record(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).nullable()) }).strict(),
 ]);
 type CaseEvidence = CaseScore & { label: string; is_sample: boolean; stdout: string; stderr: string };
 const Rubric = z.object({ delivery:z.number().int().min(1).max(4),language:z.number().int().min(1).max(4),voiceStructure:z.number().int().min(1).max(4),substance:z.number().int().min(1).max(4),feedback:z.string().max(4000),answered:z.boolean() });
@@ -35,12 +37,21 @@ Deno.serve(async req => {
   const parsed=Body.safeParse(await req.json().catch(()=>null));
   if(!parsed.success) return json({error:'Invalid evaluation request.'},400);
   const b=parsed.data;const db=createClient(url,key,{auth:{persistSession:false}});
-  if(b.action==='sync_agent') {
+  if(b.action==='sync_agent' || b.action==='save_agents') {
     try {
       const {data:s,error}=await userDb.from('screening_sections').select('id,test_id,title,kind,duration_minutes,bolna_config').eq('id',b.section_id).single();
       if(error||!s||s.kind!=='voice') return json({error:'Voice section required.'},400);
       const {data:test}=await userDb.from('screening_tests').select('status,sets').eq('id',s.test_id).single();
       if(test?.status!=='draft') return json({error:'Agent configuration is locked after publishing.'},409);
+      const setIds=parseScreeningSets(test.sets).map(set=>set.id);
+      try { if(b.agents) screeningAgentMapping(setIds,b.agents); }
+      catch(e) { return json({error:(e as Error).message},400); }
+      if(b.action==='save_agents') {
+        const config=linkedScreeningConfig(s.bolna_config,setIds,b.agents);
+        const {data:updated,error:saveError}=await userDb.from('screening_sections').update({bolna_config:config}).eq('id',s.id).select('id').single();
+        if(saveError||!updated) return json({error:'Agent links could not be saved. Refresh and try again.'},409);
+        return json({agentId:config.agentId,agents:config.agents});
+      }
       const {data:qs}=await userDb.from('screening_questions').select('prompt,set_id,position').eq('section_id',s.id).order('position');
       const sets=parseScreeningSets(test.sets).map(set=>({id:set.id,label:set.label,questions:(qs??[]).filter(q=>q.set_id===set.id).map(q=>({prompt:q.prompt}))}));
       const empty=sets.find(set=>!set.questions.length);
@@ -49,7 +60,8 @@ Deno.serve(async req => {
       if(!apiKey) return json({error:'Bolna is not connected.'},503);
       const headers={Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'};
       // Each candidate is assigned one set, so each set gets its own interviewer holding all of that set's questions.
-      const agents:Record<string,string>={};
+      const agents:Record<string,string>=Object.fromEntries(setIds.flatMap(id=>{const agent=voiceAgentId(s.bolna_config,id);return agent?[[id,agent]]:[];}));
+      let syncedCount=0;
       const base={agentName:b.agentName,roleTitle:b.roleTitle,welcomeMessage:b.welcomeMessage,agentPrompt:b.agentPrompt};
       // resumable: the runner supplies each call's opening line, so a rejoin can open on the reached question.
       const save=()=>userDb.from('screening_sections').update({bolna_config:{...base,agentId:agents[sets[0].id]??null,agents,resumable:true,syncedAt:new Date().toISOString()}}).eq('id',s.id);
@@ -57,13 +69,14 @@ Deno.serve(async req => {
         const payload=bolnaAgentPayload({...base,agentName:sets.length===1?b.agentName:`${b.agentName} — ${set.label}`.slice(0,120),
           agentPrompt:`${b.agentPrompt}\n\nAfter the screen's move-on request for the final question, thank the candidate, say the interview is complete and stop asking questions. Never give feedback, hints or scores.`,
           sets:[{label:set.label,questions:set.questions}],callTerminateSeconds:s.duration_minutes*60,resumable:true});
-        let id=voiceAgentId(s.bolna_config,set.id)??(index===0?b.existingAgentId:null);
+        let id=screeningSyncAgentId(s.bolna_config,set.id,b.agents)??(!b.agents&&index===0?b.existingAgentId:null);
         let response=await fetch(id?`https://api.bolna.ai/v2/agent/${id}`:'https://api.bolna.ai/v2/agent',{method:id?'PUT':'POST',headers,body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
         if(id&&response.status===404){await response.body?.cancel();id=null;response=await fetch('https://api.bolna.ai/v2/agent',{method:'POST',headers,body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});}
-        if(!response.ok) {await response.body?.cancel();if(Object.keys(agents).length)await save();return json({error:`Bolna could not sync the agent${sets.length===1?'':` for ${set.label}`} (${response.status}).`},502);}
+        if(!response.ok) {await response.body?.cancel();if(syncedCount)await save();return json({error:`Bolna could not sync the agent${sets.length===1?'':` for ${set.label}`} (${response.status}).`},502);}
         if(!id){const out=await response.json();id=out.agent_id??out.id;}else await response.body?.cancel();
         if(!id) throw new Error('Bolna did not return an agent ID.');
         agents[set.id]=id;
+        syncedCount++;
       }
       const {error:saveError}=await save();
       if(saveError) throw saveError;
