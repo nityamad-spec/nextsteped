@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Hands-free screening voice progression and post-question timer reset added; screening-only prompt deployed. 34 focused tests and a five-question Chromium walkthrough with simulated interviewer speech and real browser audio analysis pass. No database changes; real Bolna conversation remains unverified.
+- [ ] Owner sync each screening voice test after this update and publish the app; real conversational progression needs a microphone interview.
+
 - [x] Voice interview: question countdown starts after the interviewer finishes asking; Next / time-up speaks "Please move on to the next question." into the call; interviewer rules updated and deployed. 29 focused tests pass and a real-browser call loopback confirmed the spoken request reaches the far end, mute still works and the microphone returns. No database or grading changes.
 - [ ] Sync with Bolna on each voice test so interviewers get the new move-on rule — owner will do this.
 - [ ] Real Bolna interview to confirm the interviewer obeys the spoken request and question timers start at the right moment — needs a person with a microphone.

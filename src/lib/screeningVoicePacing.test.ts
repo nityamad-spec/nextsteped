@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { readVoicePlace, writeVoicePlace, newQuestionWait, noteInterviewerLevel, stepQuestionWait, voiceQuestionRemaining, voiceQuestionSchedule } from "./screeningVoicePacing";
+import { newAnswerTurn, noteCandidateTurn, noteNextInterviewerTurn, readVoicePlace, writeVoicePlace, newQuestionWait, noteInterviewerLevel, stepQuestionWait, voiceQuestionRemaining, voiceQuestionSchedule } from "./screeningVoicePacing";
+
+describe("automatic answer-turn pacing", () => {
+  it("requires sustained candidate speech and a new sustained interviewer turn", () => {
+    const turn = newAnswerTurn();
+    for (let i = 0; i < 20; i++) expect(noteNextInterviewerTurn(turn, true)).toBe(false);
+    noteNextInterviewerTurn(turn, false);
+    for (let i = 0; i < 8; i++) noteCandidateTurn(turn, true);
+    noteCandidateTurn(turn, false);
+    expect(noteNextInterviewerTurn(turn, true)).toBe(false);
+    expect(noteNextInterviewerTurn(turn, true)).toBe(false);
+    expect(noteNextInterviewerTurn(turn, true)).toBe(true);
+  });
+  it("never interprets silence or a microphone click as completion", () => {
+    const turn = newAnswerTurn();
+    noteCandidateTurn(turn, true); noteCandidateTurn(turn, false);
+    for (let i = 0; i < 100; i++) {
+      noteCandidateTurn(turn, false);
+      expect(noteNextInterviewerTurn(turn, true)).toBe(false);
+    }
+  });
+});
 
 describe("live voice question allowances", () => {
   it("uses the four 150-second limits and final 120-second limit without scaling", () => {

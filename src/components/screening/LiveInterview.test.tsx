@@ -15,6 +15,10 @@ vi.mock("@bolna/web-call", () => ({ BolnaWebCall: class {
 } }));
 const cue = vi.hoisted(() => ({ available: true, play: vi.fn(async () => true), close: vi.fn(), setMuted: vi.fn() }));
 vi.mock("@/lib/screeningVoiceCue", () => ({ openVoiceCueChannel: vi.fn(async () => cue.available ? { play: cue.play, close: cue.close, setMuted: cue.setMuted } : null) }));
+const mic = vi.hoisted(() => ({ level: (_speaking: boolean) => {}, available: true, close: vi.fn() }));
+vi.mock("@/lib/screeningVoiceAnswerMonitor", () => ({ openVoiceAnswerMonitor: vi.fn(async (_call, cb) => {
+  mic.level = cb; return mic.available ? { close: mic.close } : null;
+}) }));
 vi.mock("@/lib/screeningRunner", async (original) => ({ ...await original<typeof import("@/lib/screeningRunner")>(), callRunner: vi.fn() }));
 
 const setup = () => {
@@ -33,7 +37,7 @@ const clock = () => screen.getByLabelText("Question time remaining").textContent
 const waiting = () => screen.queryByText(/Your time starts when they finish/) !== null;
 
 describe("live voice guided pacing", () => {
-  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(0); sdk.handlers = {}; sdk.fail = false; sdk.mint = false; window.localStorage.clear(); sdk.stop.mockClear(); cue.available = true; cue.play.mockClear(); });
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(0); sdk.handlers = {}; sdk.fail = false; sdk.mint = false; window.localStorage.clear(); sdk.stop.mockClear(); cue.available = true; cue.play.mockClear(); mic.available = true; mic.close.mockClear(); });
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 
   it("holds question 1 at its full allowance until the greeting and the question have both been spoken", async () => {
@@ -66,6 +70,72 @@ describe("live voice guided pacing", () => {
     await act(async () => { vi.advanceTimersByTime(30000); });
     expect(clock()).toBe("2:00");
     expect(onProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows the interviewer after an answer without sending a second Next cue, resetting only after the new question", async () => {
+    const { onProgress } = setup(); await start();
+    await interviewerSpeaks(); await interviewerSpeaks();
+    await act(async () => { vi.advanceTimersByTime(30000); });
+    expect(clock()).toBe("2:00");
+    await act(async () => { for (let i = 0; i < 12; i++) mic.level(true); mic.level(false); });
+    for (let i = 0; i < 5; i++) await act(async () => { sdk.handlers["volume-level"](0.5); vi.advanceTimersByTime(100); });
+    expect(screen.getByText("Question 2 of 5")).toBeTruthy();
+    expect(clock()).toBe("2:30");
+    expect(waiting()).toBe(true);
+    expect(onProgress).toHaveBeenCalledExactlyOnceWith(1);
+    expect(cue.play).not.toHaveBeenCalled();
+    await interviewerSpeaks();
+    expect(waiting()).toBe(false);
+    await act(async () => { vi.advanceTimersByTime(10000); });
+    expect(clock()).toBe("2:20");
+  });
+
+  it("never advances on silence, interviewer speech without an answer, or a short microphone click", async () => {
+    const { onProgress } = setup(); await start();
+    await interviewerSpeaks(); await interviewerSpeaks();
+    await act(async () => { vi.advanceTimersByTime(10000); mic.level(true); mic.level(false); });
+    await interviewerSpeaks();
+    expect(screen.getByText("Question 1 of 5")).toBeTruthy();
+    expect(onProgress).not.toHaveBeenCalled();
+  });
+
+  it("finishes after the final answer and closing turn, not when the interviewer starts saying goodbye", async () => {
+    const { onProgress, onComplete } = setup(); await start();
+    await interviewerSpeaks(); await interviewerSpeaks();
+    for (let q = 1; q <= 5; q++) {
+      await act(async () => { for (let i = 0; i < 10; i++) mic.level(true); mic.level(false); });
+      if (q === 5) {
+        for (let i = 0; i < 5; i++) await act(async () => { sdk.handlers["volume-level"](0.5); vi.advanceTimersByTime(100); });
+        expect(onComplete).not.toHaveBeenCalled();
+      }
+      await interviewerSpeaks();
+    }
+    expect(onProgress).toHaveBeenLastCalledWith(5);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(cue.play).not.toHaveBeenCalled();
+    expect(mic.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps manual progression available when microphone monitoring is unavailable", async () => {
+    mic.available = false; setup(); await start();
+    await interviewerSpeaks(); await interviewerSpeaks();
+    expect(screen.getByText(/Automatic tracking is unavailable/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Next question$/ })); });
+    expect(screen.getByText("Question 2 of 5")).toBeTruthy();
+    expect(cue.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the microphone monitor and call alive when the parent's progress update changes callbacks", async () => {
+    const props = { token: "a".repeat(64), voice: { mode: "live" as const, question_count: 5, question_limits: [120,120,120,120,120], calls_used: 0, max_calls: 2, can_start: true }, minutes: 12, sectionSecondsLeft: 720, onProgress: vi.fn(), onComplete: vi.fn() };
+    const view = render(<LiveInterview {...props} run={async () => {}} />);
+    await start(); await interviewerSpeaks(); await interviewerSpeaks();
+    view.rerender(<LiveInterview {...props} run={async () => {}} />);
+    expect(mic.close).not.toHaveBeenCalled();
+    expect(sdk.stop).not.toHaveBeenCalled();
+    await act(async () => { for (let i = 0; i < 10; i++) mic.level(true); mic.level(false); });
+    await interviewerSpeaks();
+    expect(screen.getByText("Question 2 of 5")).toBeTruthy();
+    expect(props.onProgress).toHaveBeenLastCalledWith(1);
   });
 
   it("starts the allowance after 15 seconds when the interviewer is never heard", async () => {

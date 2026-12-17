@@ -21,6 +21,20 @@ export const QUESTION_MAX_WAIT_MS = 90000;
 /** Consecutive loud samples (about 100 ms each) that count as speech rather than a click. */
 const SPEECH_SAMPLES = 3;
 
+/** Audio-only pacing evidence, never an answer or grading record. */
+export interface AnswerTurn { candidateRun: number; answered: boolean; interviewerRun: number }
+export const newAnswerTurn = (): AnswerTurn => ({ candidateRun: 0, answered: false, interviewerRun: 0 });
+/** Eight 100ms microphone samples reject short clicks; silence alone never advances. */
+export function noteCandidateTurn(turn: AnswerTurn, speaking: boolean): void {
+  turn.candidateRun = speaking ? turn.candidateRun + 1 : 0;
+  if (turn.candidateRun >= 8) turn.answered = true;
+}
+/** The synced interviewer must ask only the next question after an answer, without follow-ups. */
+export function noteNextInterviewerTurn(turn: AnswerTurn, speaking: boolean): boolean {
+  turn.interviewerRun = speaking ? turn.interviewerRun + 1 : 0;
+  return turn.answered && turn.interviewerRun >= SPEECH_SAMPLES;
+}
+
 /** Waiting for the interviewer to finish asking before a question's allowance starts. */
 export interface QuestionWait {
   since: number; turns: number; heard: number; run: number; lastSpeech: number | null; turnEnded: number | null;
