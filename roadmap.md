@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Add screening header quick rename for draft, published, and closed tests; three focused tests, rollback-only database guard checks, and signed-in browser save/cancel/validation/header/list checks pass. Browser saves were intercepted; real test names remain unchanged.
+
 - [x] Update and deploy patient Bolna sync defaults (1000ms endpointing, 800ms delay, four-word interruption threshold and hesitation guidance); seven focused tests pass and both deployed sync functions reject invalid authentication. Existing agents require an admin sync; real hesitation behavior requires a microphone call.
 
 - [ ] Admin update the current Behavioral / Voice section to 12 minutes — separate test-settings change; stored duration is intentionally untouched here.

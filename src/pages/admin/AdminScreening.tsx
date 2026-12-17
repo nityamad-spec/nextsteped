@@ -24,6 +24,7 @@ import { sendScreeningInvites, type ScreeningInviteCandidate } from "@/lib/scree
 import ScreeningHallCode from "@/components/admin/screening/ScreeningHallCode";
 import ScreeningAuthoring from "@/components/admin/screening/ScreeningAuthoring";
 import ScreeningResults from "@/components/admin/screening/ScreeningResults";
+import ScreeningTestRename from "@/components/admin/screening/ScreeningTestRename";
 
 type CodeRow = { candidate_id: string; full_name: string; email: string; candidate_ref: string | null; access_code: string | null };
 
@@ -271,7 +272,7 @@ export default function AdminScreening() {
             <Card>
               <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
                 <div>
-                  <CardTitle>{current.title}</CardTitle>
+                  <div className="flex items-center gap-1"><CardTitle className="break-words">{current.title}</CardTitle><ScreeningTestRename key={current.id} testId={current.id} title={current.title} /></div>
                   <CardDescription>
                     {list.length} candidates · {current.duration_minutes} min · Qualifies {rankLabel(current.ranking_criteria)}
                     {current.window_start && ` · Opens ${new Date(current.window_start).toLocaleString()}`}
