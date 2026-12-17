@@ -41,14 +41,15 @@ describe("single-agent behavioral question sets", () => {
     expect(() => buildBolnaSystemPrompt({ ...draft, agentPrompt: "" })).toThrow("interviewer instructions");
   });
 
-  it("requires automatic progression without follow-ups only for screening's resumable interviewer", () => {
+  it("requires screen-controlled progression without follow-ups only for screening's resumable interviewer", () => {
     const prompt = buildBolnaSystemPrompt({ ...draft, resumable: true });
-    expect(prompt).toContain("immediately ask the next numbered question");
-    expect(prompt).toContain("do not wait for a Next button");
+    expect(prompt).toContain("Never independently ask the next question");
+    expect(prompt).toContain("a Next question click, or timer expiry");
+    expect(prompt).toContain("After each answer, remain silent and wait.");
     expect(prompt).toContain("Do not ask follow-up questions.");
     expect(prompt).toContain("takes priority over ALL other interviewer instructions");
     expect(prompt).toContain("Filler sounds, incomplete thoughts and short thinking pauses are not completed answers");
     expect(prompt).toContain("repeat only that question; do not advance");
-    expect(buildBolnaSystemPrompt(draft)).not.toContain("Screening automatic progression");
+    expect(buildBolnaSystemPrompt(draft)).not.toContain("Screening screen-controlled progression");
   });
 });

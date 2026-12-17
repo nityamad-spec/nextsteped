@@ -1,7 +1,9 @@
 # Roadmap
 
+- [x] Correct screening voice to screen-controlled four-second silence progression; Next and expiry send the same cue, final closing waits, and synced prompts never advance independently. 49 focused tests and a five-question Chromium interview with real local audio detection and simulated Bolna cues pass; no database changes. Sync functions deployed, no existing agents or candidate records changed.
+
 - [x] Hands-free screening voice progression and post-question timer reset added; screening-only prompt deployed. 34 focused tests and a five-question Chromium walkthrough with simulated interviewer speech and real browser audio analysis pass. No database changes; real Bolna conversation remains unverified.
-- [ ] Owner sync each screening voice test after this update and publish the app; real conversational progression needs a microphone interview.
+- [ ] Publish the updated app and perform a real microphone interview with the owner-updated Bolna canvas; live recognition of cues and long thinking pauses remains unverified. Future Sync with Bolna uses the corrected screen-controlled rule.
 
 - [x] Voice interview: question countdown starts after the interviewer finishes asking; Next / time-up speaks "Please move on to the next question." into the call; interviewer rules updated and deployed. 29 focused tests pass and a real-browser call loopback confirmed the spoken request reaches the far end, mute still works and the microphone returns. No database or grading changes.
 - [ ] Sync with Bolna on each voice test so interviewers get the new move-on rule — owner will do this.

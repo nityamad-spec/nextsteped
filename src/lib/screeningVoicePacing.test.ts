@@ -1,24 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { newAnswerTurn, noteCandidateTurn, noteNextInterviewerTurn, readVoicePlace, writeVoicePlace, newQuestionWait, noteInterviewerLevel, stepQuestionWait, voiceQuestionRemaining, voiceQuestionSchedule } from "./screeningVoicePacing";
+import { newAnswerTurn, noteCandidateTurn, answerSilenceComplete, readVoicePlace, writeVoicePlace, newQuestionWait, noteInterviewerLevel, stepQuestionWait, voiceQuestionRemaining, voiceQuestionSchedule } from "./screeningVoicePacing";
 
-describe("automatic answer-turn pacing", () => {
-  it("requires sustained candidate speech and a new sustained interviewer turn", () => {
+describe("automatic answer silence pacing", () => {
+  it("requires sustained speech then exactly four seconds of silence", () => {
     const turn = newAnswerTurn();
-    for (let i = 0; i < 20; i++) expect(noteNextInterviewerTurn(turn, true)).toBe(false);
-    noteNextInterviewerTurn(turn, false);
-    for (let i = 0; i < 8; i++) noteCandidateTurn(turn, true);
-    noteCandidateTurn(turn, false);
-    expect(noteNextInterviewerTurn(turn, true)).toBe(false);
-    expect(noteNextInterviewerTurn(turn, true)).toBe(false);
-    expect(noteNextInterviewerTurn(turn, true)).toBe(true);
+    for (let i = 0; i < 8; i++) noteCandidateTurn(turn, true, i * 100);
+    noteCandidateTurn(turn, false, 800);
+    expect(answerSilenceComplete(turn, 4799)).toBe(false);
+    expect(answerSilenceComplete(turn, 4800)).toBe(true);
   });
-  it("never interprets silence or a microphone click as completion", () => {
+  it("never advances for silence alone or a short microphone click", () => {
     const turn = newAnswerTurn();
-    noteCandidateTurn(turn, true); noteCandidateTurn(turn, false);
-    for (let i = 0; i < 100; i++) {
-      noteCandidateTurn(turn, false);
-      expect(noteNextInterviewerTurn(turn, true)).toBe(false);
-    }
+    noteCandidateTurn(turn, true, 0); noteCandidateTurn(turn, false, 100);
+    expect(answerSilenceComplete(turn, 10000)).toBe(false);
+  });
+  it("restarts the silence window when the candidate continues speaking", () => {
+    const turn = newAnswerTurn();
+    for (let i = 0; i < 8; i++) noteCandidateTurn(turn, true, i * 100);
+    noteCandidateTurn(turn, false, 800);
+    noteCandidateTurn(turn, true, 4000);
+    expect(answerSilenceComplete(turn, 4800)).toBe(false);
+    noteCandidateTurn(turn, false, 4100);
+    expect(answerSilenceComplete(turn, 8099)).toBe(false);
+    expect(answerSilenceComplete(turn, 8100)).toBe(true);
   });
 });
 

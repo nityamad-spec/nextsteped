@@ -55,7 +55,7 @@ Deno.serve(async req => {
       const save=()=>userDb.from('screening_sections').update({bolna_config:{...base,agentId:agents[sets[0].id]??null,agents,resumable:true,syncedAt:new Date().toISOString()}}).eq('id',s.id);
       for(const [index,set] of sets.entries()) {
         const payload=bolnaAgentPayload({...base,agentName:sets.length===1?b.agentName:`${b.agentName} — ${set.label}`.slice(0,120),
-          agentPrompt:`${b.agentPrompt}\n\nWhen every question has been answered, thank the candidate, say the interview is complete and stop asking questions. Never give feedback, hints or scores.`,
+          agentPrompt:`${b.agentPrompt}\n\nAfter the screen's move-on request for the final question, thank the candidate, say the interview is complete and stop asking questions. Never give feedback, hints or scores.`,
           sets:[{label:set.label,questions:set.questions}],callTerminateSeconds:s.duration_minutes*60,resumable:true});
         let id=voiceAgentId(s.bolna_config,set.id)??(index===0?b.existingAgentId:null);
         let response=await fetch(id?`https://api.bolna.ai/v2/agent/${id}`:'https://api.bolna.ai/v2/agent',{method:id?'PUT':'POST',headers,body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
