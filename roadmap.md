@@ -1,5 +1,10 @@
 # Roadmap
 
+- [x] Voice interview: question countdown starts after the interviewer finishes asking; Next / time-up speaks "Please move on to the next question." into the call; interviewer rules updated and deployed. 29 focused tests pass and a real-browser call loopback confirmed the spoken request reaches the far end, mute still works and the microphone returns. No database or grading changes.
+- [ ] Sync with Bolna on each voice test so interviewers get the new move-on rule — owner will do this.
+- [ ] Real Bolna interview to confirm the interviewer obeys the spoken request and question timers start at the right moment — needs a person with a microphone.
+- [ ] Decide whether grading should ignore the automated "Please move on to the next question." line in transcripts and recordings — awaiting owner.
+
 - [x] Screening voice Delivery judged by AI from the saved recording (clarity, pace, composure; accents never marked down), transcript fallback, admin playback and override unchanged; no database changes. 39 focused tests pass; a temporary two-question interview was graded end to end on the deployed function (one listening pass, 0.015 credits for 46 seconds) and shown in admin Results; fixture and helper removed. Real Bolna recording not exercised: none exists yet.
 
 - [x] Add screening header quick rename for draft, published, and closed tests; three focused tests, rollback-only database guard checks, and signed-in browser save/cancel/validation/header/list checks pass. Browser saves were intercepted; real test names remain unchanged.

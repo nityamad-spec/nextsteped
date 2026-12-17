@@ -29,4 +29,12 @@ describe('patient Bolna interviewer configuration', () => {
     expect(prompt).toContain(input.sets[0].questions[0].prompt);
     expect(payload.agent_config.tasks[0].task_config.call_terminate).toBe(720);
   });
+
+  it('tells the interviewer to move straight on when the Next question request is heard', () => {
+    const prompt = bolnaAgentPayload(input).agent_prompts.task_1.system_prompt;
+    expect(prompt).toContain('"Please move on to the next question."');
+    expect(prompt).toContain('never return to a skipped or unanswered question later');
+    expect(prompt).toContain('Do not ask a follow-up');
+    expect(prompt).toContain(input.agentPrompt);
+  });
 });
