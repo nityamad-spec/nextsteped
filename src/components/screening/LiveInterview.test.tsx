@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LiveInterview from "./LiveInterview";
+import { callRunner } from "@/lib/screeningRunner";
 
-const sdk = vi.hoisted(() => ({ handlers: {} as Record<string, (...args: unknown[]) => void>, stop: vi.fn(), fail: false }));
+const sdk = vi.hoisted(() => ({ handlers: {} as Record<string, (...args: unknown[]) => void>, stop: vi.fn(), fail: false, mint: false }));
 vi.mock("@bolna/web-call", () => ({ BolnaWebCall: class {
+  constructor(private options: { getSession?: () => Promise<unknown> }) {}
   on(name: string, cb: (...args: unknown[]) => void) { sdk.handlers[name] = cb; }
-  async start() { if (sdk.fail) throw new Error("failed"); sdk.handlers["call-start"](); }
+  async start() { if (sdk.fail) throw new Error("failed"); if (sdk.mint) await this.options.getSession?.(); sdk.handlers["call-start"](); }
   async stop() { sdk.stop(); }
   getRunId() { return null; }
   setMuted() {}
@@ -31,7 +33,7 @@ const clock = () => screen.getByLabelText("Question time remaining").textContent
 const waiting = () => screen.queryByText(/Your time starts when they finish/) !== null;
 
 describe("live voice guided pacing", () => {
-  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(0); sdk.handlers = {}; sdk.fail = false; sdk.stop.mockClear(); cue.available = true; cue.play.mockClear(); });
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(0); sdk.handlers = {}; sdk.fail = false; sdk.mint = false; window.localStorage.clear(); sdk.stop.mockClear(); cue.available = true; cue.play.mockClear(); });
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 
   it("holds question 1 at its full allowance until the greeting and the question have both been spoken", async () => {
@@ -112,5 +114,30 @@ describe("live voice guided pacing", () => {
     expect(clock()).toBe("2:00");
     expect(onProgress).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /^Next question$/ }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("rejoins straight on the reached question and restarts its allowance once it has been asked", async () => {
+    const { onProgress } = setup(); await start();
+    await interviewerSpeaks(); await interviewerSpeaks();
+    for (let i = 0; i < 2; i++) {
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Next question$/ })); });
+      await act(async () => { vi.advanceTimersByTime(1500); });
+      await interviewerSpeaks();
+    }
+    expect(screen.getByText("Question 3 of 5")).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(60000); });
+    expect(clock()).toBe("1:30");
+    await act(async () => { sdk.handlers["call-end"](); });
+    sdk.mint = true;
+    vi.mocked(callRunner).mockResolvedValueOnce({ session: {}, call_id: "c2", opening: "question", start_question: 3 });
+    await start();
+    expect(vi.mocked(callRunner)).toHaveBeenCalledWith(expect.objectContaining({ action: "voice_call_start", resume_from: 3 }));
+    expect(screen.getByText("Question 3 of 5")).toBeTruthy();
+    expect(waiting()).toBe(true);
+    // One interviewer turn (the question itself, no greeting) starts a fresh allowance.
+    await interviewerSpeaks();
+    expect(waiting()).toBe(false);
+    expect(clock()).toBe("2:30");
+    expect(onProgress).toHaveBeenLastCalledWith(2);
   });
 });

@@ -45,3 +45,42 @@ export function combineCallTranscripts(calls: { call_number: number; transcript:
   if (spoken.length <= 1) return spoken[0]?.transcript?.trim() ?? '';
   return spoken.map((call, index) => `Conversation ${index + 1}${index ? ' (after reconnecting)' : ''}:\n${call.transcript!.trim()}`).join('\n\n');
 }
+
+/** What the transcript shows where the screen's "Next question" request was spoken into the call. */
+export const MOVE_ON_MARKER = '[The screen moved on to the next question]';
+const MOVE_ON_CUE = /please[,\s]+move\s+on\s*to\s+(?:the\s+)?next\s+question[.!?,]*/gi;
+
+/**
+ * The Next button (or a question running out of time) speaks "Please move on to the next question." on the
+ * candidate's line, so the transcriber files it under the candidate. Replace it with a neutral marker so it
+ * is never scored as something the candidate said.
+ */
+export function markMoveOnCue(transcript: string): string {
+  return transcript.split('\n').map((line) => {
+    const turn = /^(\s*user\s*:\s*)(.*)$/i.exec(line);
+    if (!turn) return line;
+    const rest = turn[2].replace(MOVE_ON_CUE, ' ').replace(/\s+/g, ' ').trim();
+    if (rest === turn[2].replace(/\s+/g, ' ').trim()) return line;
+    return rest ? `${turn[1]}${rest}\n${MOVE_ON_MARKER}` : MOVE_ON_MARKER;
+  }).join('\n');
+}
+
+/** Tells the scorers how to read the marker and spoken navigation requests. */
+export const MOVE_ON_SCORING_NOTE = `Lines reading "${MOVE_ON_MARKER}" are the test screen's automatic navigation, not candidate speech. Ignore them, and never lower any category because the candidate was moved on or said "next question", "skip" or "pass"; score each answer on what the candidate did say before the move. After a reconnection the interviewer continues from the question the candidate had reached instead of starting again.`;
+
+/** Spoken first when a call has no other opening to use. */
+export const DEFAULT_VOICE_OPENING = 'Hello. Let us begin the interview.';
+export type VoiceCallOpening = { kind: 'greeting' | 'question'; startQuestion: number; userData: { interview_opening: string; start_question: string; opening_kind: 'greeting' | 'question' } };
+
+/**
+ * How a conversation opens. The first call opens with the authored greeting. A rejoin after a dropped call
+ * opens by asking the question the candidate had reached, with no greeting, when the interviewer was synced
+ * with resume support; otherwise it starts over as before.
+ */
+export function voiceCallOpening(d: { connectedCalls: number; resumable: boolean; resumeFrom?: number | null; prompts: string[]; welcome?: string | null }): VoiceCallOpening {
+  const greeting = d.welcome?.trim() || DEFAULT_VOICE_OPENING;
+  const wanted = Number.isInteger(d.resumeFrom) ? Math.min(d.prompts.length, Math.max(1, d.resumeFrom as number)) : 1;
+  const question = d.connectedCalls > 0 && d.resumable ? d.prompts[wanted - 1]?.trim() : '';
+  if (!question) return { kind: 'greeting', startQuestion: 1, userData: { interview_opening: greeting, start_question: '1', opening_kind: 'greeting' } };
+  return { kind: 'question', startQuestion: wanted, userData: { interview_opening: question, start_question: String(wanted), opening_kind: 'question' } };
+}

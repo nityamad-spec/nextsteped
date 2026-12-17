@@ -9,7 +9,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
 import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
 import { randomScreeningSetId } from '../_shared/screening-sets.ts';
-import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance } from '../_shared/screening-voice.ts';
+import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance, voiceCallOpening } from '../_shared/screening-voice.ts';
 import { answeredQuestionIds, screeningProgress } from '../_shared/screening-progress.ts';
 import { DESKTOP_ONLY_MESSAGE, deviceCheck, earliestLeave, isHandheldUserAgent, leftTooLong, SCREENING_REOPEN_SECONDS, type ScreeningClosedReason } from '../_shared/screening-device.ts';
 import { HALL_CODE_INVALID, HALL_ONLY_NO_MATCH, hallCodeCheck, hallOnlyTest, normalizeHallCode } from '../_shared/screening-hall.ts';
@@ -68,7 +68,7 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('violation'), token: z.string().length(64), kind: Kind }),
   z.object({ action: z.literal('finish_section'), token: z.string().length(64) }),
   z.object({ action: z.literal('next_question'), token: z.string().length(64), question_id: z.string().uuid() }),
-  z.object({ action: z.literal('voice_call_start'), token: z.string().length(64) }),
+  z.object({ action: z.literal('voice_call_start'), token: z.string().length(64), resume_from: z.number().int().min(1).max(500).optional() }),
   z.object({ action: z.literal('voice_call_connected'), token: z.string().length(64), call_id: z.string().uuid() }),
   z.object({ action: z.literal('voice_call_end'), token: z.string().length(64), call_id: z.string().uuid(), run_id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).nullable().optional() }),
 ]);
@@ -193,7 +193,8 @@ async function voiceState(a: Attempt, sectionId: string) {
   if (!agentId) return null;
   const { data: calls } = await db.from('screening_voice_calls').select('id,connected_at,ended_at').eq('attempt_id', a.id).eq('section_id', sectionId);
   const rows = calls ?? [];
-  return { agentId, attempts: rows.length, connected: rows.filter((c) => c.connected_at).length, open: rows.filter((c) => !c.ended_at).map((c) => c.id) };
+  const saved = (config?.bolna_config ?? {}) as { resumable?: unknown; welcomeMessage?: unknown };
+  return { agentId, resumable: saved.resumable === true, welcome: typeof saved.welcomeMessage === 'string' ? saved.welcomeMessage : '', attempts: rows.length, connected: rows.filter((c) => c.connected_at).length, open: rows.filter((c) => !c.ended_at).map((c) => c.id) };
 }
 async function snapshot(a: Attempt) {
   const { section, sa, secs } = await current(a);
@@ -221,7 +222,7 @@ async function snapshot(a: Attempt) {
   const questions = all.filter((q) => q.id === open?.id);
   const live = section.kind === 'voice' ? await voiceState(a, section.id) : null;
   // In a live interview the interviewer asks the questions, so their text is not sent to the page.
-  const voice = live ? { mode: 'live', question_count: all.length, question_limits: all.map((q) => q.time_limit_seconds), calls_used: live.connected, max_calls: MAX_VOICE_CALLS,
+  const voice = live ? { mode: 'live', question_count: all.length, question_limits: all.map((q) => q.time_limit_seconds), calls_used: live.connected, max_calls: MAX_VOICE_CALLS, resumes: live.resumable,
     can_start: voiceCallAllowance(live.connected, live.attempts, (Date.parse(sa.deadline) - Date.now()) / 1000).canStart } : undefined;
   const { data: answers } = await db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path,time_spent_seconds').eq('attempt_id', a.id).in('question_id', questions.map((q) => q.id));
   return { ...base, server_now: new Date().toISOString(),
@@ -467,8 +468,11 @@ Deno.serve(async (req) => {
       if (!allowance.canStart) return json({ error: allowance.reason === 'no_time_left' ? 'There is not enough time left to start the interview.' : 'You have no interview connections left.' }, 409);
       const apiKey = Deno.env.get('BOLNA_API_KEY');
       if (!apiKey) return json({ error: 'The interviewer is not available right now.' }, 503);
+      // A rejoin opens on the question the candidate had reached; the first call always opens with the greeting.
+      const { data: asked } = await db.from('screening_questions').select('prompt').eq('section_id', section.id).eq('set_id', a.set_id).order('position').order('id');
+      const opening = voiceCallOpening({ connectedCalls: live.connected, resumable: live.resumable, resumeFrom: b.resume_from, prompts: (asked ?? []).map((q) => q.prompt), welcome: live.welcome });
       const mint = (path: string) => fetch(`https://api.bolna.ai/web-call/${path}`, { method: 'POST', signal: AbortSignal.timeout(20_000),
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ agent_id: live.agentId }) });
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ agent_id: live.agentId, user_data: opening.userData }) });
       let r = await mint('session');
       if (r.status === 404) { await r.body?.cancel(); r = await mint('freeswitch-session'); }
       if (!r.ok) {
@@ -482,7 +486,7 @@ Deno.serve(async (req) => {
       if (live.open.length) await db.from('screening_voice_calls').update({ ended_at: now, updated_at: now }).in('id', live.open);
       const { data: row, error } = await db.from('screening_voice_calls').insert({ attempt_id: a.id, section_id: section.id, call_number: live.attempts + 1, bolna_agent_id: live.agentId, call_id: runId ?? null }).select('id').single();
       if (error || !row) return json({ error: 'Could not start the interview. Try again.' }, 409);
-      return json({ session, call_id: row.id });
+      return json({ session, call_id: row.id, opening: opening.kind, start_question: opening.startQuestion });
     }
 
     if (b.action === 'voice_call_connected') {

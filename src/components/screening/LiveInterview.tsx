@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { callRunner, type RunnerSnapshot } from "@/lib/screeningRunner";
 import { formatClock } from "@/lib/screeningRunner";
-import { newQuestionWait, noteInterviewerLevel, stepQuestionWait, voiceQuestionRemaining, voiceQuestionSchedule, type QuestionWait } from "@/lib/screeningVoicePacing";
+import { newQuestionWait, noteInterviewerLevel, stepQuestionWait, readVoicePlace, voiceQuestionRemaining, voiceQuestionSchedule, writeVoicePlace, type QuestionWait } from "@/lib/screeningVoicePacing";
 import { openVoiceCueChannel, type VoiceCueChannel } from "@/lib/screeningVoiceCue";
 import VoiceTimingInstructions from "./VoiceTimingInstructions";
 
@@ -24,7 +24,9 @@ const CALL_ERRORS: Record<string, string> = {
 };
 
 /** One continuous spoken conversation with the interviewer for a whole voice section. */
-export default function LiveInterview({ token, voice, run, minutes, sectionSecondsLeft, onProgress, onComplete }: {
+export default function LiveInterview({ token, voice, run, minutes, sectionSecondsLeft, placeKey, onProgress, onComplete }: {
+  /** Identifies this attempt's interview on the device, so a reloaded page keeps its question. */
+  placeKey?: string;
   token: string; voice: Voice; run: (body: Record<string, unknown>) => Promise<void>;
   minutes: number; sectionSecondsLeft: number; onProgress: (count: number) => void; onComplete: () => void;
 }) {
@@ -38,8 +40,10 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
   const startError = useRef<string | null>(null);
   const mounted = useRef(true);
   const schedule = voiceQuestionSchedule(voice.question_limits, minutes, voice.question_count);
-  const [completed, setCompleted] = useState(0);
-  const completedRef = useRef(0);
+  const [completed, setCompleted] = useState(() => readVoicePlace(placeKey, schedule.length));
+  const completedRef = useRef(completed);
+  /** How the server opened the current call: on a rejoin the interviewer asks the reached question straight away. */
+  const opening = useRef<{ kind: "greeting" | "question"; start: number }>({ kind: "greeting", start: 1 });
   const [questionDeadline, setDeadline] = useState<number | null>(null);
   const deadlineRef = useRef<number | null>(null);
   const setQuestionDeadline = (value: number | null) => { deadlineRef.current = value; setDeadline(value); };
@@ -56,6 +60,10 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
   callbacks.current = { onProgress, onComplete };
   const remaining = questionDeadline === null ? schedule[completed] ?? 0
     : voiceQuestionRemaining(schedule[completed] ?? 0, questionDeadline, clock, sectionSecondsLeft);
+
+  const setPlace = (next: number) => { completedRef.current = next; setCompleted(next); writeVoicePlace(placeKey, next); callbacks.current.onProgress(next); };
+  // A reloaded page reports the questions it had already left behind.
+  useEffect(() => { if (completedRef.current > 0) callbacks.current.onProgress(completedRef.current); }, []);
 
   const closeCue = () => { cue.current?.close(); cue.current = null; if (mounted.current) setCueReady(false); };
 
@@ -86,9 +94,7 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
   const advance = useCallback(() => {
     if (finished.current || moving.current) return;
     const next = Math.min(schedule.length, completedRef.current + 1);
-    completedRef.current = next;
-    setCompleted(next);
-    callbacks.current.onProgress(next);
+    setPlace(next);
     if (next >= schedule.length) {
       finished.current = true;
       setQuestionDeadline(null);
@@ -145,8 +151,9 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
       const next = new WebCall({
         getSession: async () => {
           try {
-            const minted = await callRunner<{ session: never; call_id: string }>({ action: "voice_call_start", token });
+            const minted = await callRunner<{ session: never; call_id: string; opening?: "greeting" | "question"; start_question?: number }>({ action: "voice_call_start", token, resume_from: completedRef.current + 1 });
             rowId.current = minted.call_id;
+            opening.current = { kind: minted.opening === "question" ? "question" : "greeting", start: minted.start_question ?? 1 };
             return minted.session;
           } catch (e) { startError.current = (e as Error).message; throw e; }
         },
@@ -154,9 +161,16 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
       call.current = next;
       next.on("call-start", () => {
         setPhase("active");
-        // Every call opens with a greeting before the question, so wait for both. A rejoin
-        // never resets an allowance that is already running.
-        if (deadlineRef.current === null && !finished.current) { wait.current = newQuestionWait(Date.now(), 2); setAsking(true); }
+        // A first call opens with a greeting before the question, so wait for both. A rejoin opens on the
+        // reached question itself: that question's allowance starts again once it has been asked. An
+        // interviewer that cannot resume starts over, and an allowance already running is left alone.
+        const resumed = opening.current.kind === "question";
+        if (resumed && !finished.current) {
+          const place = Math.min(schedule.length - 1, Math.max(0, opening.current.start - 1));
+          if (place !== completedRef.current) setPlace(place);
+          setQuestionDeadline(null);
+        }
+        if (deadlineRef.current === null && !finished.current) { wait.current = newQuestionWait(Date.now(), resumed ? 1 : 2); setAsking(true); }
         void openVoiceCueChannel(next).then((channel) => {
           if (call.current !== next || !mounted.current) return channel?.close();
           cue.current = channel;
@@ -220,7 +234,7 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
             <p className="flex items-center gap-1.5 text-sm text-primary"><CheckCircle2 className="h-4 w-4" />Interview saved</p>
             {voice.can_start ? (
               <>
-                <p className="text-sm text-muted-foreground">If you were cut off, you can rejoin once. The interviewer starts again from the beginning, and both conversations are reviewed together.</p>
+                <p className="text-sm text-muted-foreground">If you were cut off, you can rejoin once. {voice.resumes ? `The interviewer continues from question ${Math.min(schedule.length, completed + 1)}` : "The interviewer starts again from the beginning"}, and both conversations are reviewed together.</p>
                 <Button variant="outline" onClick={start}><Phone className="mr-2 h-4 w-4" />Rejoin interview</Button>
               </>
             ) : <p className="text-sm text-muted-foreground">You have no reconnections left. Finish this section to continue.</p>}

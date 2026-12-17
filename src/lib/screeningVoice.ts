@@ -3,6 +3,8 @@ export {
   MAX_VOICE_CONNECTION_ATTEMPTS,
   MIN_SECONDS_TO_START_CALL,
   combineCallTranscripts,
+  markMoveOnCue,
+  voiceCallOpening,
   transcriptText,
   voiceAgentId,
   voiceCallAllowance,

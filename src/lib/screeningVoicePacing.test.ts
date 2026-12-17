@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newQuestionWait, noteInterviewerLevel, stepQuestionWait, voiceQuestionRemaining, voiceQuestionSchedule } from "./screeningVoicePacing";
+import { readVoicePlace, writeVoicePlace, newQuestionWait, noteInterviewerLevel, stepQuestionWait, voiceQuestionRemaining, voiceQuestionSchedule } from "./screeningVoicePacing";
 
 describe("live voice question allowances", () => {
   it("uses the four 150-second limits and final 120-second limit without scaling", () => {
@@ -54,5 +54,18 @@ describe("waiting for the interviewer to finish asking", () => {
     speak(endless, 100, 89900);
     expect(stepQuestionWait(endless, 89900)).toBe(false);
     expect(stepQuestionWait(endless, 90000)).toBe(true);
+  });
+});
+
+describe("remembered interview place", () => {
+  it("returns a reloaded page to the question it had reached, never past the last one", () => {
+    const data = new Map<string, string>();
+    const s = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } };
+    expect(readVoicePlace("a:s", 5, s)).toBe(0);
+    writeVoicePlace("a:s", 2, s);
+    expect(readVoicePlace("a:s", 5, s)).toBe(2);
+    expect(readVoicePlace("other:s", 5, s)).toBe(0);
+    writeVoicePlace("a:s", 5, s);
+    expect(readVoicePlace("a:s", 5, s)).toBe(4);
   });
 });

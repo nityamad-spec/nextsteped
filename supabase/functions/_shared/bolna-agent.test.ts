@@ -37,4 +37,18 @@ describe('patient Bolna interviewer configuration', () => {
     expect(prompt).toContain('Do not ask a follow-up');
     expect(prompt).toContain(input.agentPrompt);
   });
+
+  it('keeps the authored welcome and adds no resume rule unless the interviewer is resumable', () => {
+    const payload = bolnaAgentPayload(input);
+    expect(payload.agent_config.agent_welcome_message).toBe('Welcome.');
+    expect(payload.agent_prompts.task_1.system_prompt).not.toContain('{start_question}');
+  });
+  it('lets each call supply its opening line and start question when resumable', () => {
+    const payload = bolnaAgentPayload({ ...input, resumable: true });
+    expect(payload.agent_config.agent_welcome_message).toBe('{interview_opening}');
+    const prompt = payload.agent_prompts.task_1.system_prompt;
+    expect(prompt).toContain('opening kind is "{opening_kind}"');
+    expect(prompt).toContain('never ask or mention a question numbered lower than {start_question}');
+    expect(prompt).toContain('do not welcome them back');
+  });
 });

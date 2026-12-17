@@ -1,9 +1,11 @@
-import { buildBolnaSystemPrompt, type BolnaQuestionSet } from './bolna-question-sets.ts';
-export type BolnaAgentInput = { agentName: string; roleTitle: string; welcomeMessage: string; agentPrompt: string; sets: BolnaQuestionSet[]; existingAgentId?: string | null; callTerminateSeconds?: number };
+import { BOLNA_OPENING_VARIABLE, buildBolnaSystemPrompt, type BolnaQuestionSet } from './bolna-question-sets.ts';
+export type BolnaAgentInput = { agentName: string; roleTitle: string; welcomeMessage: string; agentPrompt: string; sets: BolnaQuestionSet[]; existingAgentId?: string | null; callTerminateSeconds?: number;
+  /** The caller supplies each call's opening line (greeting, or the reached question after a dropped call). */
+  resumable?: boolean };
 export function bolnaAgentPayload(d: BolnaAgentInput) {
   return {
     agent_config: {
-      agent_name: d.agentName, agent_welcome_message: d.welcomeMessage, agent_type: 'other',
+      agent_name: d.agentName, agent_welcome_message: d.resumable ? BOLNA_OPENING_VARIABLE : d.welcomeMessage, agent_type: 'other',
       tasks: [{
         task_type: 'conversation',
         task_config: { hangup_after_silence: 15, call_terminate: Math.min(3600, Math.max(60, Math.round(d.callTerminateSeconds ?? 1800))), incremental_delay: 800, number_of_words_for_interruption: 4, check_if_user_online: true },

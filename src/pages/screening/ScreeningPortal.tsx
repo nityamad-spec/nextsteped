@@ -393,7 +393,7 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
       <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 p-4">
         {session.offline && <OfflineNote />}
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {section.voice?.mode === "live" && <LiveInterview key={section.id} token={token} voice={section.voice} run={run}
+        {section.voice?.mode === "live" && <LiveInterview key={section.id} token={token} voice={section.voice} run={run} placeKey={`${snap.attempt_id}:${section.id}`}
           minutes={section.duration_minutes} sectionSecondsLeft={left ?? 0}
           onProgress={(count) => setVoiceCompleted({ sectionId: section.id, count })} onComplete={() => setLeaving(true)} />}
         {open && (

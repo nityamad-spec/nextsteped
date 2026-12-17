@@ -48,3 +48,20 @@ export function stepQuestionWait(wait: QuestionWait, now: number): boolean {
   if (wait.lastSpeech !== null) return false;
   return wait.turnEnded === null ? now - wait.since >= QUESTION_NO_SPEECH_MS : now - wait.turnEnded >= QUESTION_NEXT_TURN_MS;
 }
+
+type PlaceStore = Pick<Storage, "getItem" | "setItem">;
+const placeStore = (): PlaceStore | null => { try { return window.localStorage; } catch { return null; } };
+const placeKey = (key: string) => `screening-voice-place:${key}`;
+
+/** Questions already left behind in a live interview, kept on the device so a reloaded page rejoins at the same question. */
+export function readVoicePlace(key: string | undefined, questions: number, s: PlaceStore | null = placeStore()): number {
+  if (!key) return 0;
+  try {
+    const n = Number(s?.getItem(placeKey(key)));
+    return Number.isInteger(n) && n > 0 ? Math.min(n, Math.max(0, questions - 1)) : 0;
+  } catch { return 0; }
+}
+export function writeVoicePlace(key: string | undefined, completed: number, s: PlaceStore | null = placeStore()): void {
+  if (!key) return;
+  try { s?.setItem(placeKey(key), String(completed)); } catch { /* storage blocked: the place still holds while the page stays open */ }
+}

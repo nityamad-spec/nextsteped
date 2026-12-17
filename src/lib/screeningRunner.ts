@@ -28,7 +28,9 @@ export interface RunnerSnapshot {
     /** Forward-only: `questions` and `answers` hold just the one open question; these give its place in the section. */
     questions?: RunnerQuestion[]; answers?: RunnerAnswer[]; question_number?: number; question_count?: number;
     /** Present when the section is a live conversation with the interviewer instead of recorded answers. */
-    voice?: { mode: "live"; question_count: number; question_limits?: (number | null)[]; calls_used: number; max_calls: number; can_start: boolean } };
+    voice?: { mode: "live"; question_count: number; question_limits?: (number | null)[]; calls_used: number; max_calls: number; can_start: boolean;
+      /** A rejoin continues from the question the candidate had reached instead of starting over. */
+      resumes?: boolean } };
 }
 
 /** Sent once when the test opens: every written section's questions, so the test keeps working without a connection. */
