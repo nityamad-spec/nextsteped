@@ -163,7 +163,7 @@ Deno.serve(async req => {
 });
 type VoiceCall={id:string;attempt_id:string;call_number:number;call_id:string|null;started_at:string;transcript:string|null;recording_path:string|null};
 const CALL_DONE=['completed','success','call-disconnected','stopped','ended'];
-const AUDIO_EXT:Record<string,string>={'audio/wav':'wav','audio/x-wav':'wav','audio/wave':'wav','audio/mpeg':'mp3','audio/mp3':'mp3','audio/ogg':'ogg','audio/webm':'webm','audio/mp4':'m4a'};
+const AUDIO_EXT:Record<string,string>={'audio/wav':'wav','audio/x-wav':'wav','audio/wave':'wav','audio/mpeg':'mp3','audio/mp3':'mp3','audio/ogg':'ogg','audio/webm':'webm','audio/mp4':'m4a','audio/flac':'flac','audio/x-flac':'flac'};
 /** Reads one conversation's transcript from Bolna once, then keeps it (and a copy of the recording when possible) with the attempt. */
 async function callEvidence(db:ReturnType<typeof createClient>,call:VoiceCall,testId:string):Promise<{call_number:number;transcript:string|null;pending:boolean;recording_path?:string|null}> {
   if(call.transcript!==null) return {call_number:call.call_number,transcript:call.transcript,pending:false,recording_path:call.recording_path};

@@ -5,7 +5,7 @@ export const DELIVERY_AUDIO_MODEL = 'google/gemini-3.8-flash' as const;
 /** Combined recording size sent for one review; larger interviews keep the transcript-based Delivery level. */
 export const MAX_DELIVERY_AUDIO_BYTES = 24 * 1024 * 1024;
 
-const AUDIO_FORMATS: Record<string, string> = { wav: 'wav', mp3: 'mp3', ogg: 'ogg', m4a: 'm4a', webm: 'webm' };
+const AUDIO_FORMATS: Record<string, string> = { wav: 'wav', mp3: 'mp3', ogg: 'ogg', m4a: 'm4a', webm: 'webm', flac: 'flac' };
 
 /** The format the model is told a saved recording is in, or null when the recording cannot be reviewed. */
 export function deliveryAudioFormat(path: string): string | null {

@@ -49,6 +49,7 @@ describe('delivery judged from the recording', () => {
   it('recognises saved recording types', () => {
     expect(deliveryAudioFormat('t/a/call-1.WAV')).toBe('wav');
     expect(deliveryAudioFormat('t/a/q.webm')).toBe('webm');
+    expect(deliveryAudioFormat('t/a/call-1.flac')).toBe('flac');
     expect(deliveryAudioFormat('t/a/q.txt')).toBeNull();
   });
 });
