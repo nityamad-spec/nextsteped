@@ -28,14 +28,14 @@ export interface RunnerSnapshot {
     /** Forward-only: `questions` and `answers` hold just the one open question; these give its place in the section. */
     questions?: RunnerQuestion[]; answers?: RunnerAnswer[]; question_number?: number; question_count?: number;
     /** Present when the section is a live conversation with the interviewer instead of recorded answers. */
-    voice?: { mode: "live"; question_count: number; calls_used: number; max_calls: number; can_start: boolean } };
+    voice?: { mode: "live"; question_count: number; question_limits?: (number | null)[]; calls_used: number; max_calls: number; can_start: boolean } };
 }
 
 /** Sent once when the test opens: every written section's questions, so the test keeps working without a connection. */
 export interface RunnerBundle {
   attempt_id: string;
   sections: { id: string; title: string; kind: "aptitude" | "coding" | "voice"; position: number; duration_minutes: number; instructions: string | null;
-    question_ids: string[]; questions: RunnerQuestion[] }[];
+    question_ids: string[]; voice_question_limits?: (number | null)[]; questions: RunnerQuestion[] }[];
 }
 
 export { displayedScreeningProgress } from '../../supabase/functions/_shared/screening-progress';

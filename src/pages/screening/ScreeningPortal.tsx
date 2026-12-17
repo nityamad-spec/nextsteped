@@ -13,6 +13,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import MonacoCodeEditor, { preloadEditor } from "@/components/code/MonacoCodeEditor";
 import LiveInterview from "@/components/screening/LiveInterview";
+import VoiceTimingInstructions from "@/components/screening/VoiceTimingInstructions";
+import { voiceQuestionSchedule } from "@/lib/screeningVoicePacing";
 import SubmissionProgress from "@/components/screening/SubmissionProgress";
 import { useProctoring, fullscreenSupported, exitFullscreen, type ProctorViolation } from "@/hooks/useProctoring";
 import { displayOptions } from "@/lib/optionIds";
@@ -216,6 +218,9 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
   const deadline = needsConnection ? server?.deadline ?? null : local.deadline;
   const voice = needsConnection ? server?.voice : undefined;
   const section = { ...meta, started, voice };
+  const [voiceCompleted, setVoiceCompleted] = useState<{ sectionId: string; count: number } | null>(null);
+  const completedVoice = voiceCompleted?.sectionId === section.id ? voiceCompleted.count : 0;
+  const voiceSchedule = voiceQuestionSchedule(voice?.question_limits ?? meta.voice_question_limits, meta.duration_minutes, meta.question_ids.length);
   // Fullscreen targets the whole page so it works from the Begin screen, before the runner mounts.
   const rootRef = useRef<HTMLElement>(document.documentElement);
   const [warning, setWarning] = useState<ProctorViolation | null>(null);
@@ -319,7 +324,10 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
   };
   const needsMic = section.kind === "voice" && mic !== "ready";
   const progress = snap.progress ? (() => {
-    const all = snap.progress.total, answered = Math.min(all, done.size);
+    const all = snap.progress.total;
+    // An ended call is not five answered questions: replace this live section's server count with pacing progress.
+    const outside = [...done].filter((id) => !meta.question_ids.includes(id)).length;
+    const answered = Math.min(all, section.voice ? outside + completedVoice : done.size);
     return { total: all, answered, percent: all ? Math.round(answered / all * 100) : 0 };
   })() : null;
   if (!started) {
@@ -334,6 +342,7 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
           <CardContent className="space-y-4">
             <p className="flex items-center gap-2 text-sm"><Clock className="h-4 w-4" />{section.duration_minutes} minutes. The timer starts when you begin and cannot be paused.</p>
             {section.instructions && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{section.instructions}</p>}
+            {section.kind === "voice" && meta.voice_question_limits && <VoiceTimingInstructions minutes={section.duration_minutes} schedule={voiceSchedule} />}
             <Alert><AlertTriangle className="h-4 w-4" /><AlertTitle>Stay in the test</AlertTitle>
               <AlertDescription>The test runs in full screen. Leaving it, switching tabs or windows, or resizing the browser window gives a warning; the second time locks your test. Questions appear one at a time: once you move to the next question you cannot go back to an earlier one, and you cannot return to a section after finishing it.</AlertDescription></Alert>
             <Alert><Lock className="h-4 w-4" /><AlertTitle>One browser, one device</AlertTitle>
@@ -384,7 +393,9 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
       <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 p-4">
         {session.offline && <OfflineNote />}
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {section.voice?.mode === "live" && <LiveInterview token={token} voice={section.voice} run={run} />}
+        {section.voice?.mode === "live" && <LiveInterview key={section.id} token={token} voice={section.voice} run={run}
+          minutes={section.duration_minutes} sectionSecondsLeft={left ?? 0}
+          onProgress={(count) => setVoiceCompleted({ sectionId: section.id, count })} onComplete={() => setLeaving(true)} />}
         {open && (
           <QuestionCard key={open.id} index={number} total={count} q={open} token={token} seed={`${snap.attempt_id}:${open.id}`} saveState={saveState}
             offline={session.offline} beforeRun={drain} onAnswered={touch} onBusy={setBusy} answer={initialAnswer}

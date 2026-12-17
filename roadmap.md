@@ -1,5 +1,8 @@
 # Roadmap
 
+- [ ] Admin update the current Behavioral / Voice section to 12 minutes — separate test-settings change; stored duration is intentionally untouched here.
+- [x] Add live-voice question countdowns, authored timing instructions, Next/expiry progress: 38 focused checks and simulated candidate browser checks pass; runner deployed, no database or grading changes. Real Bolna conversation remains unverified.
+
 - [x] Add admin grading worker selector (1, 2, 5, 10, 20, 50), default 5, disabled during grading, with high-load warning for 20/50. Six concurrency tests and simulated browser checks (2/50 workers, all choices and narrow screen) pass; no live grading or database changes.
 - [ ] Prior parallel-grading test harness failure remains awaiting approval to fix; new selector checks do not resolve that earlier test.
 

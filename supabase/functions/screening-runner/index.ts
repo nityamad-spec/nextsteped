@@ -221,7 +221,7 @@ async function snapshot(a: Attempt) {
   const questions = all.filter((q) => q.id === open?.id);
   const live = section.kind === 'voice' ? await voiceState(a, section.id) : null;
   // In a live interview the interviewer asks the questions, so their text is not sent to the page.
-  const voice = live ? { mode: 'live', question_count: all.length, calls_used: live.connected, max_calls: MAX_VOICE_CALLS,
+  const voice = live ? { mode: 'live', question_count: all.length, question_limits: all.map((q) => q.time_limit_seconds), calls_used: live.connected, max_calls: MAX_VOICE_CALLS,
     can_start: voiceCallAllowance(live.connected, live.attempts, (Date.parse(sa.deadline) - Date.now()) / 1000).canStart } : undefined;
   const { data: answers } = await db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path,time_spent_seconds').eq('attempt_id', a.id).in('question_id', questions.map((q) => q.id));
   return { ...base, server_now: new Date().toISOString(),
@@ -424,7 +424,7 @@ Deno.serve(async (req) => {
       const out = [];
       for (const s of await sections(a.test_id)) {
         const qs = await sanitizedQuestions(s.id, a.set_id);
-        out.push({ ...s, question_ids: qs.map((q) => q.id), questions: s.kind === 'voice' ? [] : qs });
+        out.push({ ...s, question_ids: qs.map((q) => q.id), ...(s.kind === 'voice' ? { voice_question_limits: qs.map((q) => q.time_limit_seconds) } : {}), questions: s.kind === 'voice' ? [] : qs });
       }
       return json({ attempt_id: a.id, sections: out });
     }
