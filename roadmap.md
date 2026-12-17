@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Screening voice Delivery judged by AI from the saved recording (clarity, pace, composure; accents never marked down), transcript fallback, admin playback and override unchanged; no database changes. 39 focused tests pass; a temporary two-question interview was graded end to end on the deployed function (one listening pass, 0.015 credits for 46 seconds) and shown in admin Results; fixture and helper removed. Real Bolna recording not exercised: none exists yet.
+
 - [x] Add screening header quick rename for draft, published, and closed tests; three focused tests, rollback-only database guard checks, and signed-in browser save/cancel/validation/header/list checks pass. Browser saves were intercepted; real test names remain unchanged.
 
 - [x] Update and deploy patient Bolna sync defaults (1000ms endpointing, 800ms delay, four-word interruption threshold and hesitation guidance); seven focused tests pass and both deployed sync functions reject invalid authentication. Existing agents require an admin sync; real hesitation behavior requires a microphone call.
