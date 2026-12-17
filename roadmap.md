@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Bolna linking follows the selected authoring set with a synchronized dropdown and saved per-set badges. 36 focused tests and Chromium checks pass for both selectors, unsaved edits, intercepted save/reload and published locks; no schema changes or live agent edits.
+
 - [x] Add per-set Bolna agent ID fields and save-only mapping that preserves external canvas prompts; draft locks and random set assignment remain unchanged. 35 focused tests and signed-in Chromium checks for four fields, intercepted save/reload, duplicate protection and published locks pass; save handler deployed, build OK. No schema changes or live agent mappings changed.
 - [ ] Owner paste the four real agent IDs and save links in the draft test; real Bolna calls against these mappings remain unverified.
 

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { voiceAgentId } from '@/lib/screeningVoice';
 import type { ScreeningQuestionSet } from '@/lib/screeningSets';
@@ -14,8 +15,9 @@ import type { ScreeningQuestionSet } from '@/lib/screeningSets';
 type Config = { agentName?: string; roleTitle?: string; welcomeMessage?: string; agentPrompt?: string; agentId?: string | null; syncedAt?: string };
 
 /** Interviewer setup for one voice section: one agent per question set holds all of that set's questions. */
-export default function ScreeningBolnaConfig({ sectionId, title, config, sets, editable, onSaved }: { sectionId: string; title: string; config: unknown; sets: ScreeningQuestionSet[]; editable: boolean; onSaved: () => void }) {
+export default function ScreeningBolnaConfig({ sectionId, title, config, sets, activeSetId, onActiveSetChange, editable, onSaved }: { sectionId: string; title: string; config: unknown; sets: ScreeningQuestionSet[]; activeSetId: string; onActiveSetChange: (setId: string) => void; editable: boolean; onSaved: () => void }) {
   const saved: Config = config && typeof config === 'object' ? config as Config : {};
+  const activeSet = sets.find(set => set.id === activeSetId) ?? sets[0];
   const [form, setForm] = useState({
     agentName: saved.agentName ?? title, roleTitle: saved.roleTitle ?? '',
     welcomeMessage: saved.welcomeMessage ?? 'Hello! Thanks for joining today. Shall we begin the interview?',
@@ -63,10 +65,19 @@ export default function ScreeningBolnaConfig({ sectionId, title, config, sets, e
         {!live && ' Sets without a linked agent use separate recorded answers instead.'}
         {saved.syncedAt && ` Last synced ${new Date(saved.syncedAt).toLocaleString()}.`}
       </p>
+      <div className="flex flex-wrap gap-2" aria-label="Saved agent links">
+        {sets.map(set => <Badge key={set.id} variant={voiceAgentId(config, set.id) ? 'secondary' : 'outline'}>{set.label}: {voiceAgentId(config, set.id) ? 'Linked' : 'Not linked'}</Badge>)}
+      </div>
+      <div className="rounded-md border p-3 space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1"><Label htmlFor={`agent-set-${sectionId}`}>Question set</Label><Select value={activeSet.id} onValueChange={onActiveSetChange} disabled={busy}><SelectTrigger id={`agent-set-${sectionId}`}><SelectValue /></SelectTrigger><SelectContent>{sets.map(set => <SelectItem key={set.id} value={set.id}>{set.label}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1"><Label htmlFor={`agent-id-${sectionId}-${activeSet.id}`}>{activeSet.label} Agent ID</Label><Input id={`agent-id-${sectionId}-${activeSet.id}`} className="font-mono text-xs" maxLength={100} placeholder="Paste this set’s Bolna agent ID" value={agents[activeSet.id] ?? ''} disabled={!editable || busy} onChange={(e) => setAgents(current => ({ ...current, [activeSet.id]: e.target.value.trim() }))} /></div>
+        </div>
+        <p className="text-xs text-muted-foreground">This ID belongs to {activeSet.label}. Switching sets also switches the questions above and keeps your unsaved IDs. Save agent links saves all edited links; badges show saved links.</p>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div><Label htmlFor={`agent-name-${sectionId}`}>Agent name</Label><Input id={`agent-name-${sectionId}`} maxLength={120} value={form.agentName} disabled={!editable} onChange={(e) => setForm({ ...form, agentName: e.target.value })} /></div>
         <div><Label htmlFor={`agent-role-${sectionId}`}>Target role</Label><Input id={`agent-role-${sectionId}`} maxLength={200} placeholder="e.g. Junior Full-Stack Engineer" value={form.roleTitle} disabled={!editable} onChange={(e) => setForm({ ...form, roleTitle: e.target.value })} /></div>
-        {sets.map(set => <div key={set.id}><Label htmlFor={`agent-id-${sectionId}-${set.id}`}>{set.label} Agent ID</Label><Input id={`agent-id-${sectionId}-${set.id}`} className="font-mono text-xs" maxLength={100} placeholder="Paste this set’s Bolna agent ID" value={agents[set.id] ?? ''} disabled={!editable || busy} onChange={(e) => setAgents(current => ({ ...current, [set.id]: e.target.value.trim() }))} /></div>)}
         <div className="sm:col-span-2"><Label htmlFor={`agent-welcome-${sectionId}`}>Welcome message</Label><Textarea id={`agent-welcome-${sectionId}`} maxLength={1000} value={form.welcomeMessage} disabled={!editable} onChange={(e) => setForm({ ...form, welcomeMessage: e.target.value })} /></div>
         <div className="sm:col-span-2"><Label htmlFor={`agent-prompt-${sectionId}`}>Interviewer instructions</Label><Textarea id={`agent-prompt-${sectionId}`} maxLength={8000} value={form.agentPrompt} disabled={!editable} onChange={(e) => setForm({ ...form, agentPrompt: e.target.value })} /></div>
       </div>
