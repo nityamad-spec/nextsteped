@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import type { ScreeningQuestionSet } from "@/lib/screeningSets";
 
@@ -19,11 +20,13 @@ interface Props {
   sets: ScreeningQuestionSet[];
   activeSetId: string;
   editable: boolean;
+  /** Sets can be switched on or off on draft and published tests. */
+  canToggle: boolean;
   onActiveSetChange: (setId: string) => void;
   onChanged: () => void;
 }
 
-export default function ScreeningSetManager({ testId, sets, activeSetId, editable, onActiveSetChange, onChanged }: Props) {
+export default function ScreeningSetManager({ testId, sets, activeSetId, editable, canToggle, onActiveSetChange, onChanged }: Props) {
   const { toast } = useToast();
   const [editor, setEditor] = useState<Editor>(null);
   const [label, setLabel] = useState("");
@@ -72,22 +75,39 @@ export default function ScreeningSetManager({ testId, sets, activeSetId, editabl
     onError: (error: Error) => toast({ title: "Could not delete set", description: error.message, variant: "destructive" }),
   });
 
+  const enabledCount = sets.filter((set) => set.enabled !== false).length;
+  const toggle = useMutation({
+    mutationFn: async ({ setId, enabled }: { setId: string; enabled: boolean }) => {
+      const { error } = await supabase.rpc("set_screening_set_enabled", { _test_id: testId, _set_id: setId, _enabled: enabled });
+      if (error) throw error;
+      return enabled;
+    },
+    onSuccess: (enabled, { setId }) => {
+      onChanged();
+      const name = sets.find((set) => set.id === setId)?.label ?? "Set";
+      toast({ title: enabled ? `${name} switched on` : `${name} switched off`, description: enabled ? "New candidates can now receive this set." : "New candidates will no longer receive this set. Candidates already in the test keep it." });
+    },
+    onError: (error: Error) => toast({ title: "Could not change set", description: error.message, variant: "destructive" }),
+  });
+  const activeSet = sets.find((set) => set.id === activeSetId);
+  const activeIsLastEnabled = activeSet?.enabled !== false && enabledCount <= 1;
+
   return (
     <div className="rounded-lg border p-3 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-medium">Question sets</h3>
-          <p className="text-xs text-muted-foreground">Each candidate receives one random set for the entire test. Every section needs equal question counts across sets.</p>
+          <p className="text-xs text-muted-foreground">Each candidate receives one random set, from the sets switched on, for the entire test. Switch a set off to stop giving it to new candidates. Every section needs equal question counts across sets.</p>
         </div>
-        <Badge variant="secondary">{sets.length} {sets.length === 1 ? "set" : "sets"}</Badge>
+        <Badge variant="secondary">{enabledCount} of {sets.length} {sets.length === 1 ? "set" : "sets"} on</Badge>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {sets.map((set) => (
-          <Button key={set.id} type="button" size="sm" variant={set.id === activeSetId ? "default" : "outline"} onClick={() => onActiveSetChange(set.id)}>{set.label}</Button>
+          <SetPill key={set.id} set={set} active={set.id === activeSetId} canToggle={canToggle} lastEnabled={set.enabled !== false && enabledCount <= 1} pending={toggle.isPending} onSelect={() => onActiveSetChange(set.id)} onToggle={(enabled) => toggle.mutate({ setId: set.id, enabled })} />
         ))}
         {editable && <Button type="button" size="sm" variant="outline" disabled={sets.length >= 8} onClick={() => setEditor({ mode: "add" })}><Plus className="h-4 w-4 mr-1" /> Add set</Button>}
         {editable && <Button type="button" size="icon" variant="ghost" aria-label="Rename active set" onClick={() => setEditor({ mode: "rename", set: sets.find((set) => set.id === activeSetId) })}><Pencil className="h-4 w-4" /></Button>}
-        {editable && <Button type="button" size="icon" variant="ghost" className="text-destructive" aria-label="Delete active set" disabled={sets.length <= 1} onClick={() => setDeleting(sets.find((set) => set.id === activeSetId) ?? null)}><Trash2 className="h-4 w-4" /></Button>}
+        {editable && <Button type="button" size="icon" variant="ghost" className="text-destructive" aria-label="Delete active set" disabled={sets.length <= 1 || activeIsLastEnabled} title={activeIsLastEnabled && sets.length > 1 ? "Switch another set on before deleting the only set that is on." : undefined} onClick={() => setDeleting(sets.find((set) => set.id === activeSetId) ?? null)}><Trash2 className="h-4 w-4" /></Button>}
       </div>
 
       <Dialog open={!!editor} onOpenChange={(open) => !open && setEditor(null)}>
@@ -110,6 +130,18 @@ export default function ScreeningSetManager({ testId, sets, activeSetId, editabl
           <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={remove.isPending} onClick={(event) => { event.preventDefault(); if (deleting) remove.mutate(deleting.id); }}>{remove.isPending ? "Deleting…" : "Delete set"}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+function SetPill({ set, active, canToggle, lastEnabled, pending, onSelect, onToggle }: { set: ScreeningQuestionSet; active: boolean; canToggle: boolean; lastEnabled: boolean; pending: boolean; onSelect: () => void; onToggle: (enabled: boolean) => void }) {
+  const enabled = set.enabled !== false;
+  return (
+    <div className={`inline-flex items-center gap-2 rounded-md border pr-2 ${enabled ? "" : "border-dashed bg-muted/40"}`} title={lastEnabled ? "At least one set must stay on." : undefined}>
+      <Button type="button" size="sm" variant={active ? "default" : "ghost"} className={enabled ? "" : active ? "opacity-80" : "text-muted-foreground"} onClick={onSelect}>
+        {set.label}{!enabled && <span className="ml-1 text-xs font-normal">(Off)</span>}
+      </Button>
+      <Switch checked={enabled} disabled={!canToggle || pending || lastEnabled} aria-label={`${set.label} given to new candidates`} onCheckedChange={onToggle} />
     </div>
   );
 }

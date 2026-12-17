@@ -1,4 +1,5 @@
-export type ScreeningQuestionSet = { id: string; label: string };
+/** `enabled` is only present (as false) on a set the admin switched off; a missing flag means on. */
+export type ScreeningQuestionSet = { id: string; label: string; enabled?: false };
 
 export const DEFAULT_SCREENING_SETS: ScreeningQuestionSet[] = [{ id: "set_1", label: "Set 1" }];
 
@@ -10,7 +11,8 @@ export function parseScreeningSets(value: unknown): ScreeningQuestionSet[] {
     const candidate = entry as Record<string, unknown>;
     if (typeof candidate.id !== "string" || !/^set_[A-Za-z0-9_-]{1,40}$/.test(candidate.id)) return null;
     if (typeof candidate.label !== "string" || !candidate.label.trim() || candidate.label.trim().length > 60) return null;
-    return { id: candidate.id, label: candidate.label.trim() };
+    if (candidate.enabled !== undefined && typeof candidate.enabled !== "boolean") return null;
+    return candidate.enabled === false ? { id: candidate.id, label: candidate.label.trim(), enabled: false as const } : { id: candidate.id, label: candidate.label.trim() };
   });
   if (sets.some((set) => set === null)) return [...DEFAULT_SCREENING_SETS];
   const valid = sets as ScreeningQuestionSet[];
@@ -18,9 +20,16 @@ export function parseScreeningSets(value: unknown): ScreeningQuestionSet[] {
   return valid;
 }
 
-/** Uniform random choice for a new attempt; an existing attempt never calls this again. */
-export function randomScreeningSetId(value: unknown, randomSource?: () => number): string {
+/** Sets a new candidate can be given; if every set were somehow off, all sets stay assignable. */
+export function assignableScreeningSets(value: unknown): ScreeningQuestionSet[] {
   const sets = parseScreeningSets(value);
+  const enabled = sets.filter((set) => set.enabled !== false);
+  return enabled.length ? enabled : sets;
+}
+
+/** Uniform random choice among switched-on sets for a new attempt; an existing attempt never calls this again. */
+export function randomScreeningSetId(value: unknown, randomSource?: () => number): string {
+  const sets = assignableScreeningSets(value);
   const random = randomSource ?? (() => crypto.getRandomValues(new Uint32Array(1))[0] / 0x1_0000_0000);
   const sample = random();
   if (!Number.isFinite(sample) || sample < 0 || sample >= 1) throw new Error("Random source must return a value from 0 up to 1.");

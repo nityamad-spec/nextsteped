@@ -274,7 +274,7 @@ export default function ScreeningAuthoring({ test, onTestChanged }: Props) {
         )}
       </Card>
 
-      <ScreeningSetManager testId={test.id} sets={sets} activeSetId={activeSetId} editable={editable} onActiveSetChange={setActiveSetId} onChanged={refreshAuthoring} />
+      <ScreeningSetManager testId={test.id} sets={sets} activeSetId={activeSetId} editable={editable} canToggle={test.status !== "closed"} onActiveSetChange={setActiveSetId} onChanged={refreshAuthoring} />
 
       {loadError && <Alert variant="destructive"><AlertDescription>{loadError.message}</AlertDescription></Alert>}
       {sectionsQuery.isLoading && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">Loading sections…</CardContent></Card>}

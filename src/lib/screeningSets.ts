@@ -1,4 +1,5 @@
 export {
+  assignableScreeningSets,
   DEFAULT_SCREENING_SETS,
   parseScreeningSets,
   randomScreeningSetId,

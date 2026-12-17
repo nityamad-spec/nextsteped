@@ -6227,6 +6227,10 @@ export type Database = {
         }
         Returns: number
       }
+      set_screening_set_enabled: {
+        Args: { _enabled: boolean; _set_id: string; _test_id: string }
+        Returns: undefined
+      }
       start_path_diagnostic: { Args: { _diagnostic_id: string }; Returns: Json }
       student_path_diagnostics: {
         Args: Record<PropertyKey, never>
