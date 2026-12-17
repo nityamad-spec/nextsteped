@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { bolnaAgentPayload } from './bolna-agent';
+
+const input = {
+  agentName: 'Interviewer', roleTitle: 'Engineer', welcomeMessage: 'Welcome.',
+  agentPrompt: 'Ask concise questions. Preserve this custom instruction.',
+  sets: [{ label: 'Set 1', questions: [{ prompt: 'Describe a conflict you resolved.' }] }],
+  callTerminateSeconds: 720,
+};
+
+describe('patient Bolna interviewer configuration', () => {
+  it('waits 1000ms for endpointing and uses an 800ms response delay', () => {
+    const task = bolnaAgentPayload(input).agent_config.tasks[0];
+    expect(task.tools_config.transcriber.endpointing).toBe(1000);
+    expect(task.task_config.incremental_delay).toBe(800);
+  });
+
+  it('keeps the owner-selected four-word barge-in threshold', () => {
+    expect(bolnaAgentPayload(input).agent_config.tasks[0].task_config.number_of_words_for_interruption).toBe(4);
+  });
+
+  it('adds hesitation guidance while preserving custom instructions and the interview cutoff', () => {
+    const payload = bolnaAgentPayload(input);
+    const prompt = payload.agent_prompts.task_1.system_prompt;
+    expect(prompt).toContain(input.agentPrompt);
+    expect(prompt).toContain('Do not treat filler-only speech or an incomplete thought as a completed answer');
+    expect(prompt).toContain('remain silent while they formulate their answer');
+    expect(prompt).toContain('Respect the interview time limit and an explicit request to move to the next question');
+    expect(prompt).toContain(input.sets[0].questions[0].prompt);
+    expect(payload.agent_config.tasks[0].task_config.call_terminate).toBe(720);
+  });
+});

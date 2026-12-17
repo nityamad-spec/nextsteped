@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Update and deploy patient Bolna sync defaults (1000ms endpointing, 800ms delay, four-word interruption threshold and hesitation guidance); seven focused tests pass and both deployed sync functions reject invalid authentication. Existing agents require an admin sync; real hesitation behavior requires a microphone call.
+
 - [ ] Admin update the current Behavioral / Voice section to 12 minutes — separate test-settings change; stored duration is intentionally untouched here.
 - [x] Add live-voice question countdowns, authored timing instructions, Next/expiry progress: 38 focused checks and simulated candidate browser checks pass; runner deployed, no database or grading changes. Real Bolna conversation remains unverified.
 
