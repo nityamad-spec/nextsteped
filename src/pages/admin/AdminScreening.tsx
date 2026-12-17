@@ -57,7 +57,7 @@ export default function AdminScreening() {
   const tests = useQuery({
     queryKey: ["screening-tests"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("screening_tests").select("id,title,description,instructions,status,duration_minutes,ranking_criteria,window_start,window_end,sets,hall_code,created_at").order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("screening_tests").select("id,title,description,instructions,status,duration_minutes,ranking_criteria,window_start,window_end,sets,hall_code,require_access_code,created_at").order("created_at", { ascending: false });
       if (error) throw error; return data;
     },
   });
@@ -110,8 +110,11 @@ export default function AdminScreening() {
     onError: (e: Error) => toast({ title: "Could not create test", description: e.message, variant: "destructive" }),
   });
 
+  // Owner rule: no invitation emails for a test that signs candidates in with email + exam hall code.
+  const invitesOff = current?.require_access_code === false;
+  const invitesOffNote = "Emails are off for this test because student access codes are turned off. Candidates sign in with their email and the exam hall code.";
   const runInvites = async (targets: ScreeningInviteCandidate[]) => {
-    if (!current) return;
+    if (!current || invitesOff) return;
     setInviteProgress({ done: 0, total: targets.length });
     try {
       const result = await sendScreeningInvites({
@@ -143,7 +146,7 @@ export default function AdminScreening() {
       const made = data.filter((r) => r.created);
       setFreshCodes(made);
       toast({ title: `Imported ${data.length} candidates`, description: `${made.length} new, ${data.length - made.length} updated.` });
-      if (inviteAfterImport && made.length) await runInvites(made.map((candidate) => ({ ...candidate, id: candidate.candidate_id, invite_count: 0 })));
+      if (inviteAfterImport && !invitesOff && made.length) await runInvites(made.map((candidate) => ({ ...candidate, id: candidate.candidate_id, invite_count: 0 })));
       setInviteAfterImport(false);
     },
     onError: (e: Error) => toast({ title: "Import failed", description: e.message, variant: "destructive" }),
@@ -273,7 +276,7 @@ export default function AdminScreening() {
                     {list.length} candidates · {current.duration_minutes} min · Qualifies {rankLabel(current.ranking_criteria)}
                     {current.window_start && ` · Opens ${new Date(current.window_start).toLocaleString()}`}
                   </CardDescription>
-                  <ScreeningHallCode key={current.id} testId={current.id} hallCode={current.hall_code} onChanged={() => qc.invalidateQueries({ queryKey: ["screening-tests"] })} />
+                  <ScreeningHallCode key={current.id} testId={current.id} hallCode={current.hall_code} requireAccessCode={current.require_access_code} onChanged={() => qc.invalidateQueries({ queryKey: ["screening-tests"] })} />
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
@@ -331,10 +334,10 @@ export default function AdminScreening() {
               <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
                 <CardTitle className="text-base">Candidates</CardTitle>
                 <div className="flex flex-wrap justify-end gap-2">
-                <Button size="sm" disabled={selected.size === 0 || !!inviteProgress} onClick={() => void runInvites(list.filter((c) => selected.has(c.id)))}>
+                <Button size="sm" title={invitesOff ? invitesOffNote : undefined} disabled={invitesOff || selected.size === 0 || !!inviteProgress} onClick={() => void runInvites(list.filter((c) => selected.has(c.id)))}>
                   <Mail className="h-4 w-4 mr-1" /> Send invites ({selected.size})
                 </Button>
-                <Button size="sm" variant="outline" disabled={uninvitedCount === 0 || !!inviteProgress} onClick={() => void runInvites(list.filter((c) => !c.invited_at))}>
+                <Button size="sm" variant="outline" title={invitesOff ? invitesOffNote : undefined} disabled={invitesOff || uninvitedCount === 0 || !!inviteProgress} onClick={() => void runInvites(list.filter((c) => !c.invited_at))}>
                   <Mail className="h-4 w-4 mr-1" /> Invite all uninvited ({uninvitedCount})
                 </Button>
                 <Button size="sm" variant="outline" disabled={expiredIds.length === 0 || forceSubmit.isPending} onClick={() => setToSubmit({ ids: expiredIds, label: `${expiredIds.length} expired attempt${expiredIds.length === 1 ? "" : "s"}`, expired: true })}>
@@ -383,12 +386,12 @@ export default function AdminScreening() {
                           ) : c.access_code_last4 ? <span title="Issued before codes were stored; issue a new code to view it">••••••{c.access_code_last4}</span> : "—"}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs">
-                          {c.invited_at ? <span title={`${c.invite_count} invitation${c.invite_count === 1 ? "" : "s"} queued`}>{new Date(c.invited_at).toLocaleString()}<br /><span className="text-muted-foreground">{c.invite_count} total</span></span> : <span className="text-muted-foreground">Not invited</span>}
+                          {invitesOff && !c.invited_at ? <Badge variant="secondary" className="font-normal">No email needed</Badge> : c.invited_at ? <span title={`${c.invite_count} invitation${c.invite_count === 1 ? "" : "s"} queued`}>{new Date(c.invited_at).toLocaleString()}<br /><span className="text-muted-foreground">{c.invite_count} total</span></span> : <span className="text-muted-foreground">Not invited</span>}
                         </TableCell>
                         <TableCell><Badge variant="outline" className="capitalize">{c.status === "voided" ? "locked" : c.status.replace("_", " ")}</Badge>
                           {c.status === "submitted" && closed.data?.get(c.id) && <p className="mt-1 text-xs text-muted-foreground">{closed.data.get(c.id) === "other_device" ? "Opened on another device" : "Test window closed"}</p>}</TableCell>
                         <TableCell className="text-right whitespace-nowrap">
-                          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`${c.invited_at ? "Resend" : "Send"} invite to ${c.full_name}`} disabled={!c.access_code || c.status === "withdrawn" || !!inviteProgress} onClick={() => void runInvites([c])}><Mail className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`${c.invited_at ? "Resend" : "Send"} invite to ${c.full_name}`} title={invitesOff ? invitesOffNote : undefined} disabled={invitesOff || !c.access_code || c.status === "withdrawn" || !!inviteProgress} onClick={() => void runInvites([c])}><Mail className="h-4 w-4" /></Button>
                           {(c.status === "voided" || c.status === "submitted") && <Button size="sm" variant="outline" className="h-8 mr-1" disabled={allowRetake.isPending} onClick={() => setToRetake({ id: c.id, label: c.full_name, submitted: c.status === "submitted" })}><RotateCcw className="mr-1 h-3.5 w-3.5" />Allow retake</Button>}
                           {c.status === "in_progress" && <Button size="sm" variant="outline" className="h-8 mr-1" disabled={forceSubmit.isPending} onClick={() => setToSubmit({ ids: [c.id], label: c.full_name, expired: expiredIds.includes(c.id) })}><Send className="mr-1 h-3.5 w-3.5" />Force submit</Button>}
                           <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${c.full_name}`} onClick={() => setEditing({ id: c.id, full_name: c.full_name, email: c.email, candidate_ref: c.candidate_ref ?? "", tags: c.tags.join("; "), status: c.status })}><Pencil className="h-4 w-4" /></Button>
@@ -477,10 +480,10 @@ export default function AdminScreening() {
           {preview && (
             <div className="space-y-3 text-sm">
               <p>{preview.rows.length} valid candidates ready to import. Existing emails will be updated and keep their current code.</p>
-              <label className="flex cursor-pointer items-start gap-3 rounded-md border p-3">
+              {invitesOff ? <p className="rounded-md border p-3 text-muted-foreground" data-testid="import-invites-off">Email invites are off because this test uses exam hall code sign-in.</p> : <label className="flex cursor-pointer items-start gap-3 rounded-md border p-3">
                 <Checkbox checked={inviteAfterImport} onCheckedChange={(checked) => setInviteAfterImport(checked === true)} aria-label="Send email invites after upload" />
                 <span><span className="font-medium">Send email invites to new candidates after upload</span><span className="mt-1 block text-xs text-muted-foreground">Each new candidate receives the test name, description, schedule, registered email and four-digit code. Draft and scheduled tests are allowed.</span></span>
-              </label>
+              </label>}
               {preview.errors.length > 0 && (
                 <Alert variant="destructive"><AlertDescription>
                   <p className="font-medium">{preview.errors.length} rows will be skipped:</p>

@@ -1,0 +1,3 @@
+ALTER TABLE public.screening_tests ADD COLUMN require_access_code boolean NOT NULL DEFAULT true;
+ALTER TABLE public.screening_tests ADD CONSTRAINT screening_tests_sign_in_gate CHECK (require_access_code OR hall_code IS NOT NULL);
+COMMENT ON COLUMN public.screening_tests.require_access_code IS 'When false, candidates sign in with their email and the exam hall code instead of a personal access code; hall_code must then be set, and no invitation emails are sent. Editable in any test status.';

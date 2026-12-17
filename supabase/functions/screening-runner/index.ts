@@ -12,7 +12,7 @@ import { randomScreeningSetId } from '../_shared/screening-sets.ts';
 import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance } from '../_shared/screening-voice.ts';
 import { answeredQuestionIds, screeningProgress } from '../_shared/screening-progress.ts';
 import { DESKTOP_ONLY_MESSAGE, deviceCheck, earliestLeave, isHandheldUserAgent, leftTooLong, SCREENING_REOPEN_SECONDS, type ScreeningClosedReason } from '../_shared/screening-device.ts';
-import { HALL_CODE_INVALID, hallCodeCheck } from '../_shared/screening-hall.ts';
+import { HALL_CODE_INVALID, HALL_ONLY_NO_MATCH, hallCodeCheck, hallOnlyTest, normalizeHallCode } from '../_shared/screening-hall.ts';
 import { MAX_ANSWER_CODE, MAX_ANSWER_TEXT, replayClock, SYNC_BATCH, violationIsNew } from '../_shared/screening-offline.ts';
 import { isOpenQuestion, nextQuestionPosition, openQuestion } from '../_shared/screening-forward.ts';
 import { attemptExpiry, breakDeadline, sectionCompletionTime, SCREENING_GRACE_MS } from '../_shared/screening-timing.ts';
@@ -55,7 +55,7 @@ const Body = z.discriminatedUnion('action', [
     resume: z.boolean().optional(), page_id: PageId.optional(), left_at: z.string().datetime().nullable().optional() }),
   z.object({ action: z.literal('leave'), token: Token, page_id: PageId }),
   z.object({ action: z.literal('bundle'), token: Token }),
-  z.object({ action: z.literal('verify'), email: z.string().trim().email().max(320), code: z.string().trim().min(4).max(40), device: DeviceKey, hall_code: z.string().trim().max(40).optional() }),
+  z.object({ action: z.literal('verify'), email: z.string().trim().email().max(320), code: z.string().trim().max(40).optional(), device: DeviceKey, hall_code: z.string().trim().max(40).optional() }),
   z.object({ action: z.literal('state'), token: z.string().length(64) }),
   z.object({ action: z.literal('start_section'), token: z.string().length(64) }),
   z.object({ action: z.literal('save_answer'), token: z.string().length(64), question_id: z.string().uuid(),
@@ -328,11 +328,23 @@ Deno.serve(async (req) => {
   const b = parsed.data;
   try {
     if (b.action === 'verify') {
-      const code = b.code.toUpperCase().replace(/\s+/g, '');
+      const code = (b.code ?? '').toUpperCase().replace(/\s+/g, '');
       const { data: cands } = await db.from('screening_candidates').select('id,test_id,status,access_code_hash,code_used_at,full_name').ilike('email', b.email.replace(/[%_]/g, (m) => '\\' + m));
       let cand = null;
-      for (const c of cands ?? []) if (c.access_code_hash && c.access_code_hash === await sha256(`${c.test_id}:${code}`)) cand = c;
-      if (!cand) return json({ error: 'That email and access code do not match.' }, 401);
+      if (code) {
+        for (const c of cands ?? []) if (c.access_code_hash && c.access_code_hash === await sha256(`${c.test_id}:${code}`)) cand = c;
+        if (!cand) return json({ error: 'That email and access code do not match.' }, 401);
+      } else {
+        // No access code: allowed only for a test with access codes switched off, and only with its hall code.
+        // Nothing about the email (registered or not, name, test) is revealed until the hall code is right.
+        if (!normalizeHallCode(b.hall_code)) return json({ status: 'hall_code_required' });
+        const live = (cands ?? []).filter((c) => c.status !== 'withdrawn');
+        const ids = [...new Set(live.map((c) => c.test_id))];
+        const { data: open } = ids.length ? await db.from('screening_tests').select('id,status,hall_code,require_access_code,created_at').in('id', ids) : { data: [] };
+        const match = hallOnlyTest(open ?? [], b.hall_code);
+        cand = match ? live.find((c) => c.test_id === match.id) ?? null : null;
+        if (!cand) return json({ error: HALL_ONLY_NO_MATCH, hall_code_invalid: true }, 401);
+      }
       const { data: test } = await db.from('screening_tests').select('id,title,description,status,duration_minutes,window_start,window_end,sets,hall_code').eq('id', cand.test_id).single();
       const now = Date.now();
       if (!test) return json({ error: 'This test is not available.' }, 403);

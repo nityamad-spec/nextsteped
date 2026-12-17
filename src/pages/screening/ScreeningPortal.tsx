@@ -65,7 +65,7 @@ export default function ScreeningPortal() {
   const signIn = async (email: string, code: string, hallCode?: string) => {
     setLoading(true); setSignInError(null);
     try {
-      const r = await callRunner<{ token?: string; status?: string; name?: string; test?: WaitingTest; closed_reason?: ScreeningClosedReason | null }>({ action: "verify", email, code, device: deviceKey(), ...(hallCode ? { hall_code: hallCode } : {}) });
+      const r = await callRunner<{ token?: string; status?: string; name?: string; test?: WaitingTest; closed_reason?: ScreeningClosedReason | null }>({ action: "verify", email, ...(code ? { code } : {}), device: deviceKey(), ...(hallCode ? { hall_code: hallCode } : {}) });
       if (r.status === "submitted") { setHall(null); setSubmittedOnly({ reason: r.closed_reason }); }
       else if (r.status === "waiting" && r.test) { setHall(null); setWaiting({ candidateName: r.name, test: r.test }); }
       else if (r.status === "hall_code_required") setHall({ email, code, title: r.test?.title, name: r.name });
@@ -119,11 +119,11 @@ function SignIn({ onSubmit, loading, error }: { onSubmit: (email: string, code: 
   const [email, setEmail] = useState(""); const [code, setCode] = useState("");
   return (
     <Card>
-      <CardHeader><CardTitle>Screening test</CardTitle><CardDescription>Enter the email you were invited with and your access code.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Screening test</CardTitle><CardDescription>Enter the email you registered with and your access code, if you were given one.</CardDescription></CardHeader>
       <CardContent>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onSubmit(email.trim(), code.trim()); }}>
           <div className="space-y-2"><Label htmlFor="s-email">Email</Label><Input id="s-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-          <div className="space-y-2"><Label htmlFor="s-code">Access code</Label><Input id="s-code" required autoComplete="off" inputMode="numeric" maxLength={10} placeholder="4-digit code" className="font-mono uppercase tracking-widest" value={code} onChange={(e) => setCode(e.target.value)} /></div>
+          <div className="space-y-2"><Label htmlFor="s-code">Access code</Label><Input id="s-code" autoComplete="off" inputMode="numeric" maxLength={10} placeholder="4-digit code" aria-describedby="s-code-hint" className="font-mono uppercase tracking-widest" value={code} onChange={(e) => setCode(e.target.value)} /><p id="s-code-hint" className="text-xs text-muted-foreground">No access code? Leave this blank and continue with the exam hall code from your invigilator.</p></div>
           {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
           <Button type="submit" className="w-full" disabled={loading}>{loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Continue</Button>
         </form>
@@ -161,7 +161,7 @@ function Waiting({ candidateName, test, onBack }: { candidateName?: string; test
     <Card>
       <CardHeader>
         <CardTitle>{candidateName ? `You're registered, ${candidateName}` : "You're registered"}</CardTitle>
-        <CardDescription>Your email and access code are valid. This test has not opened yet.</CardDescription>
+        <CardDescription>Your sign-in details are valid. This test has not opened yet.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div>
@@ -173,7 +173,7 @@ function Waiting({ candidateName, test, onBack }: { candidateName?: string; test
           {test.window_start && <p><span className="font-medium">Opens:</span> {new Date(test.window_start).toLocaleString()}</p>}
           {test.window_end && <p><span className="font-medium">Closes:</span> {new Date(test.window_end).toLocaleString()}</p>}
         </div>
-        <p className="text-sm text-muted-foreground">Return after the administrator opens the test and sign in with the same email and access code.</p>
+        <p className="text-sm text-muted-foreground">Return after the administrator opens the test and sign in the same way.</p>
         <Button variant="outline" className="w-full" onClick={onBack}>Back to sign in</Button>
       </CardContent>
     </Card>

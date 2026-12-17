@@ -16,6 +16,8 @@ export type ScreeningInviteTest = {
   duration_minutes: number;
   window_start: string | null;
   window_end: string | null;
+  /** False when the test uses email + exam hall code sign-in; no invitations are sent for it. */
+  require_access_code?: boolean;
 };
 
 type InviteDependencies = {
@@ -67,7 +69,8 @@ export async function sendScreeningInvites(
   },
   dependencies: InviteDependencies = defaultDependencies,
 ) {
-  const eligible = input.candidates.filter((candidate) => candidate.access_code && candidate.status !== "withdrawn");
+  // Owner rule: a test with student access codes switched off sends no invitation emails at all.
+  const eligible = input.test.require_access_code === false ? [] : input.candidates.filter((candidate) => candidate.access_code && candidate.status !== "withdrawn");
   const skipped = input.candidates.length - eligible.length;
   const batchId = input.batchId ?? crypto.randomUUID();
   const queue = [...eligible];

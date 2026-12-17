@@ -4999,6 +4999,7 @@ export type Database = {
           id: string
           instructions: string | null
           ranking_criteria: NonNullable<Json>
+          require_access_code: boolean
           sets: NonNullable<Json>
           status: string
           title: string
@@ -5016,6 +5017,7 @@ export type Database = {
           id?: string
           instructions?: string | null
           ranking_criteria?: NonNullable<Json>
+          require_access_code?: boolean
           sets?: NonNullable<Json>
           status?: string
           title: string
@@ -5032,6 +5034,7 @@ export type Database = {
           id?: string
           instructions?: string | null
           ranking_criteria?: NonNullable<Json>
+          require_access_code?: boolean
           sets?: NonNullable<Json>
           status?: string
           title?: string

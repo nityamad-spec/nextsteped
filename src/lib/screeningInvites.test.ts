@@ -51,4 +51,14 @@ describe("screening invitation batches", () => {
     expect(queue).toHaveBeenCalledTimes(1);
     expect(track).toHaveBeenCalledTimes(1);
   });
+
+  it("sends no invitations for a test with student access codes switched off", async () => {
+    const queue = vi.fn();
+    const track = vi.fn();
+    const result = await sendScreeningInvites({ test: { ...test, require_access_code: false }, candidates: [candidate] }, { queue, track });
+
+    expect(result).toMatchObject({ sent: 0, failed: 0, skipped: 1 });
+    expect(queue).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+  });
 });

@@ -1,1 +1,1 @@
-export { HALL_CODE_MAX, HALL_CODE_MIN, hallCodeCheck, hallCodeIssue, normalizeHallCode, randomHallCode } from "../../supabase/functions/_shared/screening-hall";
+export { ACCESS_CODES_OFF_NEEDS_HALL, accessCodesOffIssue, hallOnlyTest, HALL_CODE_MAX, HALL_CODE_MIN, hallCodeCheck, hallCodeIssue, normalizeHallCode, randomHallCode } from "../../supabase/functions/_shared/screening-hall";
