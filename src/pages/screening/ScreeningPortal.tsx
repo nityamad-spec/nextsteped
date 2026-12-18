@@ -222,6 +222,8 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
   const [warning, setWarning] = useState<ProctorViolation | null>(null);
   // While leaving a section, proctoring pauses so the deliberate fullscreen exit is not a violation.
   const [leaving, setLeaving] = useState(false);
+  // A live interview that is connecting or in progress must be ended before the section can be finished.
+  const [callLive, setCallLive] = useState(false);
   useEffect(() => { setLeaving(false); }, [section.id, section.started]);
   // Forward-only: only the one open question is ever put on the page; earlier ones are never shown again.
   const count = needsConnection ? server?.question_count ?? meta.question_ids.length : meta.question_ids.length;
@@ -307,6 +309,7 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
   // Answered questions: what the server last counted, corrected by what was answered on this device since.
   const done = useMemo(() => mergedAnswered(snap.progress?.answered_ids ?? [], session.touched), [snap.progress, session.touched]);
   const openNow = !!openId && done.has(openId);
+  const canRejoin = section.voice?.mode === "live" && section.voice.can_start;
   const unanswered = section.voice ? 0 : meta.question_ids.filter((id) => !done.has(id)).length;
   const waitingToSend = !!openId && session.pending.some((e) => e.type === "answer" && e.question_id === openId);
   const saveState = waitingToSend ? (session.offline ? "device" : "saving") : openId && openId in session.touched ? "saved" : "";
@@ -389,24 +392,25 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
       <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 p-4">
         {session.offline && <OfflineNote />}
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {section.voice?.mode === "live" && <LiveInterview key={section.id} token={token} voice={section.voice} run={run} minutes={section.duration_minutes} />}
+        {section.voice?.mode === "live" && <LiveInterview key={section.id} token={token} voice={section.voice} run={run} minutes={section.duration_minutes} onCallLive={setCallLive} />}
         {open && (
           <QuestionCard key={open.id} index={number} total={count} q={open} token={token} seed={`${snap.attempt_id}:${open.id}`} saveState={saveState}
             offline={session.offline} beforeRun={drain} onAnswered={touch} onBusy={setBusy} answer={initialAnswer}
             onSave={(fields, delay) => act({ type: "answer", question_id: open.id, ...fields, time_spent_seconds: timeOf(open.id) }, delay)} />
         )}
         <div className="flex items-center justify-between gap-3 pb-8">
-          {count > 1 ? <p className="text-sm text-muted-foreground">You cannot return to a question after moving on.</p> : <span />}
+          {callLive ? <p className="text-sm text-muted-foreground">End the interview before finishing this section.</p>
+            : count > 1 ? <p className="text-sm text-muted-foreground">You cannot return to a question after moving on.</p> : <span />}
           <ConfirmDialog open={confirmSkip} onOpenChange={setConfirmSkip} title="Skip this question?"
             description="You have not answered this question. If you move on, you cannot come back to it." action="Skip question" onConfirm={() => void goNext()} />
           <ConfirmDialog open={confirmFinish} onOpenChange={setConfirmFinish}
             title={section.position === total ? "Submit the test?" : "Finish this section?"}
-            description={`${section.voice ? "This ends the interview. " : ""}${unanswered ? `${unanswered} question${unanswered === 1 ? " is" : "s are"} not answered. ` : ""}${section.position === total ? "You cannot change your answers afterwards." : "You cannot return to this section or change its answers afterwards."}`}
+            description={`${section.voice ? "This ends the interview. " : ""}${canRejoin ? (section.voice.calls_used ? "You can still rejoin if you were cut off. " : "You have not started the interview yet. ") : ""}${unanswered ? `${unanswered} question${unanswered === 1 ? " is" : "s are"} not answered. ` : ""}${section.position === total ? "You cannot change your answers afterwards." : "You cannot return to this section or change its answers afterwards."}`}
             action={section.position === total ? "Submit test" : "Finish & continue"} onConfirm={() => setLeaving(true)} />
           {open && number < count
             ? <Button className="shrink-0" disabled={advancing || busy || leaving} onClick={() => { if (openNow) void goNext(); else setConfirmSkip(true); }}>
                 {advancing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Next</Button>
-            : <Button className="shrink-0" onClick={() => setConfirmFinish(true)} disabled={leaving || busy}>
+            : <Button className="shrink-0" variant={canRejoin ? "outline" : "default"} onClick={() => setConfirmFinish(true)} disabled={leaving || busy || callLive}>
                 {section.position === total ? "Submit test" : "Finish section"}
               </Button>}
         </div>

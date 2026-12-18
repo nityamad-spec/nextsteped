@@ -15,6 +15,10 @@ describe('patient Bolna interviewer configuration', () => {
     expect(task.task_config.incremental_delay).toBe(800);
   });
 
+  it('waits 45 seconds of silence before hanging up', () => {
+    expect(bolnaAgentPayload(input).agent_config.tasks[0].task_config.hangup_after_silence).toBe(45);
+  });
+
   it('keeps the owner-selected four-word barge-in threshold', () => {
     expect(bolnaAgentPayload(input).agent_config.tasks[0].task_config.number_of_words_for_interruption).toBe(4);
   });

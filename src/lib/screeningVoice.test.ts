@@ -2,18 +2,19 @@ import { describe, expect, it } from "vitest";
 import { combineCallTranscripts, markMoveOnCue, transcriptText, voiceAgentId, voiceCallAllowance, voiceCallOpening } from "./screeningVoice";
 
 describe("live interview reconnect rule", () => {
-  it("allows the first conversation and exactly one reconnect", () => {
-    expect(voiceCallAllowance(0, 0, 600)).toMatchObject({ canStart: true, remaining: 2 });
-    expect(voiceCallAllowance(1, 1, 600)).toMatchObject({ canStart: true, remaining: 1 });
-    expect(voiceCallAllowance(2, 2, 600)).toMatchObject({ canStart: false, remaining: 0, reason: "no_calls_left" });
+  it("allows the first conversation and four reconnects", () => {
+    expect(voiceCallAllowance(0, 0, 600)).toMatchObject({ canStart: true, remaining: 5 });
+    expect(voiceCallAllowance(1, 1, 600)).toMatchObject({ canStart: true, remaining: 4 });
+    expect(voiceCallAllowance(4, 4, 600)).toMatchObject({ canStart: true, remaining: 1 });
+    expect(voiceCallAllowance(5, 5, 600)).toMatchObject({ canStart: false, remaining: 0, reason: "no_calls_left" });
   });
   it("stops new conversations when section time has almost run out", () => {
     expect(voiceCallAllowance(1, 1, 29)).toMatchObject({ canStart: false, reason: "no_time_left" });
     expect(voiceCallAllowance(1, 1, 30).canStart).toBe(true);
   });
   it("caps failed connection attempts", () => {
-    expect(voiceCallAllowance(0, 3, 600).canStart).toBe(true);
-    expect(voiceCallAllowance(0, 4, 600)).toMatchObject({ canStart: false, reason: "too_many_attempts" });
+    expect(voiceCallAllowance(0, 9, 600).canStart).toBe(true);
+    expect(voiceCallAllowance(0, 10, 600)).toMatchObject({ canStart: false, reason: "too_many_attempts" });
   });
 });
 

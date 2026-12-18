@@ -1,9 +1,9 @@
 /** Rules for live screening interviews, shared by the candidate runner, grading and the browser. */
 
-/** Connected conversations per voice section: the first call plus one reconnect. */
-export const MAX_VOICE_CALLS = 2;
+/** Connected conversations per voice section: the first call plus four reconnects, so a flaky hall network does not end the interview. */
+export const MAX_VOICE_CALLS = 5;
 /** Connection attempts per voice section, so failed connections cannot be retried without limit. */
-export const MAX_VOICE_CONNECTION_ATTEMPTS = 4;
+export const MAX_VOICE_CONNECTION_ATTEMPTS = 10;
 /** A new conversation needs at least this much section time left. */
 export const MIN_SECONDS_TO_START_CALL = 30;
 

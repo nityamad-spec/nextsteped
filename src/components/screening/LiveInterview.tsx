@@ -21,8 +21,10 @@ const CALL_ERRORS: Record<string, string> = {
  * One continuous spoken conversation with the interviewer for a whole voice section. The interviewer
  * paces the questions; the screen shows no per-question timer or controls, only the section countdown.
  */
-export default function LiveInterview({ token, voice, run, minutes }: {
+export default function LiveInterview({ token, voice, run, minutes, onCallLive }: {
   token: string; voice: Voice; run: (body: Record<string, unknown>) => Promise<void>; minutes: number;
+  /** Told whenever a call is connecting or in progress, so the page can hold back Submit meanwhile. */
+  onCallLive?: (live: boolean) => void;
 }) {
   const [phase, setPhase] = useState<"idle" | "connecting" | "active">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +35,12 @@ export default function LiveInterview({ token, voice, run, minutes }: {
   const rowId = useRef<string | null>(null);
   const startError = useRef<string | null>(null);
   const mounted = useRef(true);
+  const onCallLiveLatest = useRef(onCallLive);
+  onCallLiveLatest.current = onCallLive;
+  useEffect(() => {
+    onCallLiveLatest.current?.(phase !== "idle");
+    return () => onCallLiveLatest.current?.(false);
+  }, [phase]);
 
   /** Tells the server the conversation is over; safe to call more than once. */
   const close = useCallback(async () => {
@@ -97,6 +105,7 @@ export default function LiveInterview({ token, voice, run, minutes }: {
   const count = voice.question_count;
   const questions = `${count} question${count === 1 ? "" : "s"}`;
   const per = minutesPerAnswer(minutes, count);
+  const rejoinsLeft = Math.max(0, voice.max_calls - voice.calls_used);
 
   return (
     <Card>
@@ -128,13 +137,18 @@ export default function LiveInterview({ token, voice, run, minutes }: {
         ) : hadConversation ? (
           <div className="space-y-3">
             <p className="flex items-center gap-1.5 text-sm text-primary"><CheckCircle2 className="h-4 w-4" />Interview saved</p>
-            <p className="text-sm text-muted-foreground">If the interviewer finished all the questions, finish this section below.</p>
             {voice.can_start ? (
               <>
-                <p className="text-sm text-muted-foreground">If you were cut off, you can rejoin once. The interviewer starts again from the first question, and both conversations are reviewed together.</p>
-                <Button variant="outline" onClick={start}><Phone className="mr-2 h-4 w-4" />Rejoin interview</Button>
+                <p className="text-sm text-muted-foreground">If you were cut off, rejoin now ({rejoinsLeft} reconnection{rejoinsLeft === 1 ? "" : "s"} left). The interviewer starts again from the first question, and all your conversations are reviewed together.</p>
+                <Button onClick={start}><Phone className="mr-2 h-4 w-4" />Rejoin interview</Button>
+                <p className="text-sm text-muted-foreground">Finish this section below only if the interviewer finished all the questions.</p>
               </>
-            ) : <p className="text-sm text-muted-foreground">You have no reconnections left.</p>}
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">If the interviewer finished all the questions, finish this section below.</p>
+                <p className="text-sm text-muted-foreground">You have no reconnections left.</p>
+              </>
+            )}
           </div>
         ) : (
           <div className="space-y-3">
