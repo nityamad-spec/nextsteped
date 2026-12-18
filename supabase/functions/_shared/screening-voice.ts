@@ -7,6 +7,17 @@ export const MAX_VOICE_CONNECTION_ATTEMPTS = 10;
 /** A new conversation needs at least this much section time left. */
 export const MIN_SECONDS_TO_START_CALL = 30;
 
+export type VoiceMode = 'live' | 'recorded';
+/**
+ * How one candidate answers a spoken section. The test's setting decides for anyone who has not spoken yet;
+ * a candidate who already began keeps the way they began, so switching the test never mixes evidence in one attempt.
+ */
+export function voiceAnswerMode(testMode: unknown, began: { calls: number; recordings: number }): VoiceMode {
+  if (began.calls > 0) return 'live';
+  if (began.recordings > 0) return 'recorded';
+  return testMode === 'recorded' ? 'recorded' : 'live';
+}
+
 /** The interviewer agent synced for one question set, or null when that set has none. */
 export function voiceAgentId(config: unknown, setId: string): string | null {
   const agents = config && typeof config === 'object' ? (config as { agents?: unknown }).agents : null;

@@ -7,5 +7,7 @@ export {
   voiceCallOpening,
   transcriptText,
   voiceAgentId,
+  voiceAnswerMode,
+  type VoiceMode,
   voiceCallAllowance,
 } from "../../supabase/functions/_shared/screening-voice";

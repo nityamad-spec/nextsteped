@@ -341,7 +341,7 @@ function Runner({ session, token }: { session: ScreeningSession; token: string }
           <CardContent className="space-y-4">
             <p className="flex items-center gap-2 text-sm"><Clock className="h-4 w-4" />{section.duration_minutes} minutes. The timer starts when you begin and cannot be paused.</p>
             {section.instructions && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{section.instructions}</p>}
-            {section.kind === "voice" && meta.voice_question_limits && <VoiceTimingInstructions minutes={section.duration_minutes} count={meta.question_ids.length} />}
+            {section.kind === "voice" && meta.voice_question_limits && <VoiceTimingInstructions minutes={section.duration_minutes} count={meta.question_ids.length} mode={server?.voice_mode ?? "live"} />}
             <Alert><AlertTriangle className="h-4 w-4" /><AlertTitle>Stay in the test</AlertTitle>
               <AlertDescription>The test runs in full screen. Leaving it, switching tabs or windows, or resizing the browser window gives a warning; the second time locks your test. Questions appear one at a time: once you move to the next question you cannot go back to an earlier one, and you cannot return to a section after finishing it.</AlertDescription></Alert>
             <Alert><Lock className="h-4 w-4" /><AlertTitle>One browser, one device</AlertTitle>
@@ -534,6 +534,7 @@ function VoiceAnswer({ q, token, hasAudio, onSaved, onBusy }: { q: RunnerQuestio
   const [phase, setPhase] = useState<"idle" | "recording" | "uploading" | "done" | "error">(hasAudio ? "done" : "idle");
   const [confirmRedo, setConfirmRedo] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [left, setLeft] = useState(limit);
   // A recording in progress would be lost by moving on, so Next waits until it is saved.
   useEffect(() => { onBusy(phase === "recording" || phase === "uploading"); }, [phase, onBusy]);
   const rec = useRef<MediaRecorder | null>(null);
@@ -555,17 +556,17 @@ function VoiceAnswer({ q, token, hasAudio, onSaved, onBusy }: { q: RunnerQuestio
       try { await uploadRecording(token, q.id, new Blob(chunks, { type: r.mimeType || "audio/webm" })); setPhase("done"); onSaved(); }
       catch (e) { setPhase("error"); setMsg((e as Error).message); }
     };
-    rec.current = r; r.start(); setPhase("recording");
+    rec.current = r; r.start(); setPhase("recording"); setLeft(limit);
     const began = Date.now();
-    tick.current = setInterval(() => { if ((Date.now() - began) / 1000 >= limit) stop(); }, 250);
+    tick.current = setInterval(() => { const gone = (Date.now() - began) / 1000; setLeft(Math.max(0, Math.ceil(limit - gone))); if (gone >= limit) stop(); }, 250);
   };
   return (
     <div className="space-y-3">
       <ConfirmDialog open={confirmRedo} onOpenChange={setConfirmRedo} title="Record again?"
         description="This replaces your saved answer." action="Record again" onConfirm={() => start()} />
-      <p className="text-sm text-muted-foreground">Recording stops automatically. Recordings cannot be played back.</p>
+      <p className="text-sm text-muted-foreground">You have up to {formatClock(limit)} for this answer. Recording stops automatically; press Stop when you finish, then Next. Recordings cannot be played back.</p>
       {phase === "recording" ? (
-        <div className="flex items-center gap-3"><span className="flex items-center gap-2 font-mono text-destructive"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />Recording…</span>
+        <div className="flex items-center gap-3"><span className="flex items-center gap-2 font-mono text-destructive"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />Recording… {formatClock(left)} left</span>
           <Button size="sm" variant="destructive" onClick={stop}><Square className="mr-2 h-4 w-4" />Stop</Button></div>
       ) : phase === "uploading" ? <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />Saving recording…</p>
         : <Button size="sm" variant={phase === "done" ? "outline" : "default"} onClick={() => { if (phase === "done") setConfirmRedo(true); else start(); }}>

@@ -22,6 +22,7 @@ import { parseRosterCsv, codesToCsv, type RosterRow } from "@/lib/screeningRoste
 import { deleteScreeningCandidates, type ScreeningDeletionProgress } from "@/lib/screeningDeletion";
 import { sendScreeningInvites, type ScreeningInviteCandidate } from "@/lib/screeningInvites";
 import ScreeningHallCode from "@/components/admin/screening/ScreeningHallCode";
+import ScreeningVoiceMode from "@/components/admin/screening/ScreeningVoiceMode";
 import ScreeningAuthoring from "@/components/admin/screening/ScreeningAuthoring";
 import ScreeningResults from "@/components/admin/screening/ScreeningResults";
 import ScreeningTestRename from "@/components/admin/screening/ScreeningTestRename";
@@ -58,7 +59,7 @@ export default function AdminScreening() {
   const tests = useQuery({
     queryKey: ["screening-tests"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("screening_tests").select("id,title,description,instructions,status,duration_minutes,ranking_criteria,window_start,window_end,sets,hall_code,require_access_code,created_at").order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("screening_tests").select("id,title,description,instructions,status,duration_minutes,ranking_criteria,window_start,window_end,sets,hall_code,require_access_code,voice_mode,created_at").order("created_at", { ascending: false });
       if (error) throw error; return data;
     },
   });
@@ -278,6 +279,7 @@ export default function AdminScreening() {
                     {current.window_start && ` · Opens ${new Date(current.window_start).toLocaleString()}`}
                   </CardDescription>
                   <ScreeningHallCode key={current.id} testId={current.id} hallCode={current.hall_code} requireAccessCode={current.require_access_code} onChanged={() => qc.invalidateQueries({ queryKey: ["screening-tests"] })} />
+                  <ScreeningVoiceMode key={`voice-${current.id}`} testId={current.id} mode={current.voice_mode === "recorded" ? "recorded" : "live"} onChanged={() => qc.invalidateQueries({ queryKey: ["screening-tests"] })} />
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />

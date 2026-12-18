@@ -23,6 +23,8 @@ export interface RunnerSnapshot {
   sections: { title: string; kind: string; position: number; duration_minutes: number }[];
   section: null | { id: string; title: string; kind: "aptitude" | "coding" | "voice"; position: number; duration_minutes: number; instructions: string | null;
     started: boolean; deadline?: string;
+    /** Before a spoken section starts: whether this candidate will talk to the live interviewer or record each answer. */
+    voice_mode?: "live" | "recorded";
     /** Between sections: when the wait to begin this section runs out and the test is submitted as it stands. */
     break_deadline?: string;
     /** Forward-only: `questions` and `answers` hold just the one open question; these give its place in the section. */

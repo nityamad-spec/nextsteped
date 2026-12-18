@@ -81,3 +81,17 @@ describe("how a conversation opens", () => {
       .toMatchObject({ kind: "greeting", startQuestion: 1, userData: { interview_opening: "Hello. Let us begin the interview." } });
   });
 });
+
+describe("live or recorded spoken answers", () => {
+  it("follows the test setting for a candidate who has not spoken yet", async () => {
+    const { voiceAnswerMode } = await import("./screeningVoice");
+    expect(voiceAnswerMode("recorded", { calls: 0, recordings: 0 })).toBe("recorded");
+    expect(voiceAnswerMode("live", { calls: 0, recordings: 0 })).toBe("live");
+    expect(voiceAnswerMode(undefined, { calls: 0, recordings: 0 })).toBe("live");
+  });
+  it("keeps a candidate on the way they began when the test is switched", async () => {
+    const { voiceAnswerMode } = await import("./screeningVoice");
+    expect(voiceAnswerMode("recorded", { calls: 1, recordings: 0 })).toBe("live");
+    expect(voiceAnswerMode("live", { calls: 0, recordings: 2 })).toBe("recorded");
+  });
+});

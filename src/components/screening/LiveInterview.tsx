@@ -96,6 +96,8 @@ export default function LiveInterview({ token, voice, run, minutes, onCallLive }
       setPhase("idle");
       await call.current?.stop().catch(() => undefined);
       await close();
+      // The test may have been switched to recorded answers meanwhile; the fresh state then shows the questions.
+      if (!rowId.current) await run({ action: "state" });
     }
   };
 

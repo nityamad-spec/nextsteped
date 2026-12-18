@@ -9,7 +9,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
 import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
 import { randomScreeningSetId } from '../_shared/screening-sets.ts';
-import { MAX_VOICE_CALLS, voiceAgentId, voiceCallAllowance, voiceCallOpening } from '../_shared/screening-voice.ts';
+import { MAX_VOICE_CALLS, voiceAgentId, voiceAnswerMode, voiceCallAllowance, voiceCallOpening } from '../_shared/screening-voice.ts';
 import { answeredQuestionIds, screeningProgress } from '../_shared/screening-progress.ts';
 import { DESKTOP_ONLY_MESSAGE, deviceCheck, earliestLeave, isHandheldUserAgent, leftTooLong, SCREENING_REOPEN_SECONDS, type ScreeningClosedReason } from '../_shared/screening-device.ts';
 import { HALL_CODE_INVALID, HALL_ONLY_NO_MATCH, hallCodeCheck, hallOnlyTest, normalizeHallCode } from '../_shared/screening-hall.ts';
@@ -186,6 +186,16 @@ async function sanitizedQuestions(sectionId: string, setId: string) {
     samples: (samples ?? []).filter((s) => s.question_id === q.id).map((s) => ({ label: s.label, input: s.input, expected_output: s.expected_output })),
   }));
 }
+/** Whether this candidate speaks to the live interviewer or records each answer; see voiceAnswerMode. */
+async function voiceMode(a: Attempt, sectionId: string, calls?: number) {
+  const { data: test } = await db.from('screening_tests').select('voice_mode').eq('id', a.test_id).single();
+  const count = calls ?? (await db.from('screening_voice_calls').select('id', { count: 'exact', head: true }).eq('attempt_id', a.id).eq('section_id', sectionId)).count ?? 0;
+  if (count > 0 || test?.voice_mode !== 'live') return voiceAnswerMode(test?.voice_mode, { calls: count, recordings: 0 });
+  const { data: qs } = await db.from('screening_questions').select('id').eq('section_id', sectionId).eq('set_id', a.set_id);
+  const ids = (qs ?? []).map((q) => q.id);
+  const { count: recordings } = ids.length ? await db.from('screening_answers').select('question_id', { count: 'exact', head: true }).eq('attempt_id', a.id).in('question_id', ids).not('audio_path', 'is', null) : { count: 0 };
+  return voiceAnswerMode(test?.voice_mode, { calls: 0, recordings: recordings ?? 0 });
+}
 /** Live interview state for a voice section; null when no interviewer is synced for the candidate's set. */
 async function voiceState(a: Attempt, sectionId: string) {
   const { data: config } = await db.from('screening_sections').select('bolna_config').eq('id', sectionId).single();
@@ -193,6 +203,7 @@ async function voiceState(a: Attempt, sectionId: string) {
   if (!agentId) return null;
   const { data: calls } = await db.from('screening_voice_calls').select('id,connected_at,ended_at').eq('attempt_id', a.id).eq('section_id', sectionId);
   const rows = calls ?? [];
+  if (await voiceMode(a, sectionId, rows.length) === 'recorded') return null;
   const saved = (config?.bolna_config ?? {}) as { resumable?: unknown; welcomeMessage?: unknown };
   return { agentId, resumable: saved.resumable === true, welcome: typeof saved.welcomeMessage === 'string' ? saved.welcomeMessage : '', attempts: rows.length, connected: rows.filter((c) => c.connected_at).length, open: rows.filter((c) => !c.ended_at).map((c) => c.id) };
 }
@@ -214,7 +225,9 @@ async function snapshot(a: Attempt) {
   if (a.status !== 'active' || !section) return { ...base, section: null };
   if (!sa) {
     const done = await lastCompletedAt(a);
-    return { ...base, server_now: new Date().toISOString(), section: { ...section, started: false, ...(done ? { break_deadline: breakDeadline(done) } : {}) } };
+    // The start screen explains the way this candidate will answer: a live interviewer needs a synced agent for their set.
+    const answerMode = section.kind === 'voice' ? (await voiceState(a, section.id) ? 'live' : 'recorded') : undefined;
+    return { ...base, server_now: new Date().toISOString(), section: { ...section, started: false, ...(answerMode ? { voice_mode: answerMode } : {}), ...(done ? { break_deadline: breakDeadline(done) } : {}) } };
   }
   const all = await sanitizedQuestions(section.id, a.set_id);
   // Forward-only: the page receives the one open question, never an earlier or a later one.
@@ -463,7 +476,7 @@ Deno.serve(async (req) => {
       const { section, sa } = await current(a);
       if (a.status !== 'active' || !section || section.kind !== 'voice' || !sa || sa.completed_at) return json({ error: 'This section is no longer open.' }, 409);
       const live = await voiceState(a, section.id);
-      if (!live) return json({ error: 'A live interview is not available for this section.' }, 409);
+      if (!live) return json({ error: 'This section now uses recorded answers. Your questions will appear in a moment.' }, 409);
       const allowance = voiceCallAllowance(live.connected, live.attempts, (Date.parse(sa.deadline) - Date.now()) / 1000);
       if (!allowance.canStart) return json({ error: allowance.reason === 'no_time_left' ? 'There is not enough time left to start the interview.' : 'You have no interview connections left.' }, 409);
       const apiKey = Deno.env.get('BOLNA_API_KEY');
