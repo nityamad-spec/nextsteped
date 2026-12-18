@@ -20,8 +20,8 @@ import { displayOptions } from "@/lib/optionIds";
 import { deviceKey, mergedAnswered, type AnswerFields } from "@/lib/screeningOutbox";
 import { useScreeningSession, type ScreeningSession } from "@/hooks/useScreeningSession";
 import {
-  callRunner, DESKTOP_ONLY_MESSAGE, formatClock, isAnswered, isHandheldDevice, SCREENING_LANGUAGES, SCREENING_REOPEN_SECONDS, secondsLeft, starterCode, uploadRecording,
-  type RunnerAnswer, type RunnerQuestion, type ScreeningClosedReason, type ScreeningLanguage,
+  callRunner, DESKTOP_ONLY_MESSAGE, formatClock, isAnswered, isHandheldDevice, SCREENING_LANGUAGES, SCREENING_REOPEN_SECONDS, secondsLeft, starterCode, uploadRecording, prepareRecordingUpload,
+  type RecordingUploadTicket, type RunnerAnswer, type RunnerQuestion, type ScreeningClosedReason, type ScreeningLanguage,
 } from "@/lib/screeningRunner";
 
 const TOKEN_KEY = "screening-session";
@@ -454,7 +454,7 @@ function QuestionCard({ q, index, total, token, seed, answer, onAnswered, onBusy
         {(q.format === "mcq" || q.format === "true_false") && <ChoiceAnswer q={q} seed={seed} initial={answer?.selected_option_id ?? null} onChange={(id) => save({ selected_option_id: id })} />}
         {q.format === "short_answer" && <Textarea rows={4} maxLength={20000} defaultValue={answer?.answer_text ?? ""} onChange={(e) => save({ answer_text: e.target.value }, 800)} aria-label={`Answer to question ${index}`} />}
         {q.format === "coding" && <CodingAnswer q={q} token={token} initialCode={answer?.code ?? null} initialLang={answer?.language ?? null} save={save} offline={offline} beforeRun={beforeRun} />}
-        {q.format === "voice" && <VoiceAnswer q={q} token={token} hasAudio={!!answer?.has_audio} onSaved={() => onAnswered(q.id, true)} onBusy={onBusy} />}
+        {q.format === "voice" && <VoiceAnswer q={q} token={token} recordingKey={seed} hasAudio={!!answer?.has_audio} onSaved={() => onAnswered(q.id, true)} onBusy={onBusy} />}
       </CardContent>
     </Card>
   );
@@ -529,48 +529,89 @@ function CodingAnswer({ q, token, initialCode, initialLang, save, offline, befor
   );
 }
 
-function VoiceAnswer({ q, token, hasAudio, onSaved, onBusy }: { q: RunnerQuestion; token: string; hasAudio: boolean; onSaved: () => void; onBusy: (busy: boolean) => void }) {
+export function VoiceAnswer({ q, token, recordingKey, hasAudio, onSaved, onBusy }: { q: RunnerQuestion; token: string; recordingKey?: string; hasAudio: boolean; onSaved: () => void; onBusy: (busy: boolean) => void }) {
   const limit = q.time_limit_seconds ?? 120;
-  const [phase, setPhase] = useState<"idle" | "recording" | "uploading" | "done" | "error">(hasAudio ? "done" : "idle");
-  const [confirmRedo, setConfirmRedo] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  // Same-browser refresh must not offer a second capture; final saved audio is enforced by Cloud.
+  const markerKey = recordingKey ? `screening-recorded-once:${recordingKey}` : null;
+  const interrupted = !!markerKey && sessionStorage.getItem(markerKey) === "started" && !hasAudio;
+  const [phase, setPhase] = useState<"idle" | "recording" | "uploading" | "done" | "error">(hasAudio ? "done" : interrupted ? "error" : "idle");
+  const [opening, setOpening] = useState(false);
+  const captured = useRef<Blob | null>(null);
+  const startedOnce = useRef(hasAudio || interrupted);
+  const uploaded = useRef(false);
+  const prepared = useRef<Promise<RecordingUploadTicket | null> | null>(null);
+  const [msg, setMsg] = useState<string | null>(interrupted ? "This recording was interrupted. Contact the test administrator; a second recording is not allowed." : null);
   const [left, setLeft] = useState(limit);
   // A recording in progress would be lost by moving on, so Next waits until it is saved.
-  useEffect(() => { onBusy(phase === "recording" || phase === "uploading"); }, [phase, onBusy]);
+  useEffect(() => { onBusy(opening || phase === "recording" || phase === "uploading" || (phase === "error" && startedOnce.current)); }, [phase, opening, onBusy]);
+  useEffect(() => {
+    if (phase !== "recording" && phase !== "uploading" && !(phase === "error" && captured.current)) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [phase]);
   const rec = useRef<MediaRecorder | null>(null);
   const tick = useRef<ReturnType<typeof setInterval>>();
 
   const stop = () => { clearInterval(tick.current); if (rec.current?.state === "recording") rec.current.stop(); };
   useEffect(() => () => stop(), []);
+  const saveCapture = async () => {
+    if (!captured.current) return;
+    setMsg(null); setPhase("uploading");
+    try {
+      await uploadRecording(token, q.id, captured.current, {
+        prepared: prepared.current ?? undefined, uploaded: uploaded.current,
+        onUploaded: () => { uploaded.current = true; },
+      });
+      setPhase("done"); captured.current = null; onSaved();
+    } catch (e) { setPhase("error"); setMsg((e as Error).message); }
+  };
   const start = async () => {
-    setMsg(null);
+    if (startedOnce.current || opening) return;
+    setMsg(null); setOpening(true);
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch { setPhase("error"); setMsg("Microphone access was blocked. Allow the microphone and try again."); return; }
+    catch { setOpening(false); setPhase("error"); setMsg("Microphone access was blocked. Allow the microphone and try again."); return; }
+    startedOnce.current = true;
+    // Preparation overlaps recording, and failure is handled when the same audio is saved.
+    prepared.current = prepareRecordingUpload(token, q.id).catch(() => null);
     const chunks: Blob[] = [];
-    const r = new MediaRecorder(stream);
+    let r: MediaRecorder;
+    try {
+      r = new MediaRecorder(stream, {
+        ...(MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? { mimeType: "audio/webm;codecs=opus" } : {}),
+        audioBitsPerSecond: 32000,
+      });
+    } catch {
+      stream.getTracks().forEach(t => t.stop()); setOpening(false); startedOnce.current = false;
+      setPhase("error"); setMsg("Recording could not start. Check your microphone and try again."); return;
+    }
     r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     r.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
-      setPhase("uploading");
-      try { await uploadRecording(token, q.id, new Blob(chunks, { type: r.mimeType || "audio/webm" })); setPhase("done"); onSaved(); }
-      catch (e) { setPhase("error"); setMsg((e as Error).message); }
+      captured.current = new Blob(chunks, { type: r.mimeType || "audio/webm" });
+      void saveCapture();
     };
-    rec.current = r; r.start(); setPhase("recording"); setLeft(limit);
+    rec.current = r;
+    try { r.start(); } catch {
+      stream.getTracks().forEach(t => t.stop()); setOpening(false); startedOnce.current = false;
+      setPhase("error"); setMsg("Recording could not start. Check your microphone and try again."); return;
+    }
+    if (markerKey) sessionStorage.setItem(markerKey, "started");
+    setOpening(false); setPhase("recording"); setLeft(limit);
     const began = Date.now();
     tick.current = setInterval(() => { const gone = (Date.now() - began) / 1000; setLeft(Math.max(0, Math.ceil(limit - gone))); if (gone >= limit) stop(); }, 250);
   };
   return (
     <div className="space-y-3">
-      <ConfirmDialog open={confirmRedo} onOpenChange={setConfirmRedo} title="Record again?"
-        description="This replaces your saved answer." action="Record again" onConfirm={() => start()} />
-      <p className="text-sm text-muted-foreground">You have up to {formatClock(limit)} for this answer. Recording stops automatically; press Stop when you finish, then Next. Recordings cannot be played back.</p>
+      <p className="text-sm text-muted-foreground">You have up to {formatClock(limit)} for this answer. One recording only. Press Stop when finished, wait for Recording saved, then Next. Only administrators can play recordings.</p>
       {phase === "recording" ? (
         <div className="flex items-center gap-3"><span className="flex items-center gap-2 font-mono text-destructive"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />Recording… {formatClock(left)} left</span>
           <Button size="sm" variant="destructive" onClick={stop}><Square className="mr-2 h-4 w-4" />Stop</Button></div>
       ) : phase === "uploading" ? <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />Saving recording…</p>
-        : <Button size="sm" variant={phase === "done" ? "outline" : "default"} onClick={() => { if (phase === "done") setConfirmRedo(true); else start(); }}>
-            <Mic className="mr-2 h-4 w-4" />{phase === "done" ? "Record again" : "Start recording"}</Button>}
+        : phase === "error" && captured.current ? <Button size="sm" variant="outline" onClick={() => void saveCapture()}>Retry saving</Button>
+        : !startedOnce.current && <Button size="sm" disabled={opening} onClick={() => void start()}>
+            <Mic className="mr-2 h-4 w-4" />{opening ? "Opening microphone…" : "Start recording"}</Button>}
       {phase === "done" && <p className="flex items-center gap-1.5 text-sm text-primary"><CheckCircle2 className="h-4 w-4" />Recording saved</p>}
       {msg && <p className="text-sm text-destructive">{msg}</p>}
     </div>

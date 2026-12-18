@@ -75,10 +75,27 @@ export function starterCode(question: Pick<RunnerQuestion, "starter_code">, lang
   return starterFor(language) ?? "";
 }
 
-export async function uploadRecording(token: string, questionId: string, blob: Blob) {
-  const { path, token: uploadToken } = await callRunner<{ path: string; token: string }>({ action: "audio_upload_url", token, question_id: questionId });
-  const { error } = await supabase.storage.from("screening-audio").uploadToSignedUrl(path, uploadToken, blob, { contentType: blob.type || "audio/webm" });
-  if (error) throw new RunnerError("Could not upload your recording. Try again.", 500);
+export interface RecordingUploadTicket { path: string; token: string }
+/** Begin preparing the private upload while the candidate speaks, not after Stop. */
+export function prepareRecordingUpload(token: string, questionId: string) {
+  return callRunner<RecordingUploadTicket>({ action: "audio_upload_url", token, question_id: questionId });
+}
+
+export async function uploadRecording(token: string, questionId: string, blob: Blob, options: {
+  prepared?: Promise<RecordingUploadTicket | null>; uploaded?: boolean; onUploaded?: () => void;
+} = {}) {
+  if (!blob.size) throw new RunnerError("No audio was captured. Contact the test administrator.", 400);
+  if (!options.uploaded) {
+    const ticket = await options.prepared ?? await prepareRecordingUpload(token, questionId);
+    const { error } = await supabase.storage.from("screening-audio").uploadToSignedUrl(ticket.path, ticket.token, blob, { contentType: blob.type || "audio/webm" });
+    if (error) {
+      // A lost upload response may hide a successful transfer. Confirm it before asking for a retry;
+      // the object is write-once, so this never replaces an earlier recording.
+      try { await callRunner({ action: "audio_saved", token, question_id: questionId }); return; }
+      catch { throw new RunnerError("Could not save your recording. Retry saving the same audio.", 500); }
+    }
+    options.onUploaded?.();
+  }
   await callRunner({ action: "audio_saved", token, question_id: questionId });
 }
 

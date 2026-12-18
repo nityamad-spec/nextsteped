@@ -7,6 +7,7 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
+import { prepareOneRecording, recordingReceived } from './recording.ts';
 import { Judge0Error, judgeVerdict, runOnJudge0 } from '../_shared/judge0.ts';
 import { randomScreeningSetId } from '../_shared/screening-sets.ts';
 import { MAX_VOICE_CALLS, voiceAgentId, voiceAnswerMode, voiceCallAllowance, voiceCallOpening } from '../_shared/screening-voice.ts';
@@ -177,7 +178,7 @@ async function questionOrder(sectionId: string, setId: string): Promise<string[]
 async function sanitizedQuestions(sectionId: string, setId: string) {
   const { data: qs } = await db.from('screening_questions').select('id,position,prompt,format,options,starter_code,time_limit_seconds').eq('section_id', sectionId).eq('set_id', setId).order('position').order('id');
   const ids = (qs ?? []).map((q) => q.id);
-  const { data: samples } = ids.length ? await db.from('screening_coding_tests').select('question_id,label,input,expected_output,position').in('question_id', ids).eq('is_sample', true).order('position') : { data: [] };
+  const { data: samples } = (qs ?? []).some(q => q.format === 'coding') && ids.length ? await db.from('screening_coding_tests').select('question_id,label,input,expected_output,position').in('question_id', ids).eq('is_sample', true).order('position') : { data: [] };
   return (qs ?? []).map((q) => ({
     id: q.id, position: q.position, prompt: q.prompt, format: q.format,
     options: q.format === 'true_false' ? [{ id: 'opt_1', text: 'True' }, { id: 'opt_2', text: 'False' }]
@@ -187,8 +188,8 @@ async function sanitizedQuestions(sectionId: string, setId: string) {
   }));
 }
 /** Whether this candidate speaks to the live interviewer or records each answer; see voiceAnswerMode. */
-async function voiceMode(a: Attempt, sectionId: string, calls?: number) {
-  const { data: test } = await db.from('screening_tests').select('voice_mode').eq('id', a.test_id).single();
+async function voiceMode(a: Attempt, sectionId: string, calls?: number, knownMode?: string) {
+  const { data: test } = knownMode ? { data: { voice_mode: knownMode } } : await db.from('screening_tests').select('voice_mode').eq('id', a.test_id).single();
   const count = calls ?? (await db.from('screening_voice_calls').select('id', { count: 'exact', head: true }).eq('attempt_id', a.id).eq('section_id', sectionId)).count ?? 0;
   if (count > 0 || test?.voice_mode !== 'live') return voiceAnswerMode(test?.voice_mode, { calls: count, recordings: 0 });
   const { data: qs } = await db.from('screening_questions').select('id').eq('section_id', sectionId).eq('set_id', a.set_id);
@@ -198,22 +199,26 @@ async function voiceMode(a: Attempt, sectionId: string, calls?: number) {
 }
 /** Live interview state for a voice section; null when no interviewer is synced for the candidate's set. */
 async function voiceState(a: Attempt, sectionId: string) {
-  const { data: config } = await db.from('screening_sections').select('bolna_config').eq('id', sectionId).single();
+  const [{ data: config }, { data: calls }, { data: test }] = await Promise.all([
+    db.from('screening_sections').select('bolna_config').eq('id', sectionId).single(),
+    db.from('screening_voice_calls').select('id,connected_at,ended_at').eq('attempt_id', a.id).eq('section_id', sectionId),
+    db.from('screening_tests').select('voice_mode').eq('id', a.test_id).single(),
+  ]);
+  const rows = calls ?? [];
+  if (await voiceMode(a, sectionId, rows.length, test?.voice_mode) === 'recorded') return null;
   const agentId = voiceAgentId(config?.bolna_config, a.set_id);
   if (!agentId) return null;
-  const { data: calls } = await db.from('screening_voice_calls').select('id,connected_at,ended_at').eq('attempt_id', a.id).eq('section_id', sectionId);
-  const rows = calls ?? [];
-  if (await voiceMode(a, sectionId, rows.length) === 'recorded') return null;
   const saved = (config?.bolna_config ?? {}) as { resumable?: unknown; welcomeMessage?: unknown };
   return { agentId, resumable: saved.resumable === true, welcome: typeof saved.welcomeMessage === 'string' ? saved.welcomeMessage : '', attempts: rows.length, connected: rows.filter((c) => c.connected_at).length, open: rows.filter((c) => !c.ended_at).map((c) => c.id) };
 }
 async function snapshot(a: Attempt) {
-  const { section, sa, secs } = await current(a);
-  const { data: test } = await db.from('screening_tests').select('title,instructions').eq('id', a.test_id).single();
+  const [{ section, sa, secs }, { data: test }] = await Promise.all([
+    current(a), db.from('screening_tests').select('title,instructions').eq('id', a.test_id).single(),
+  ]);
   // Counts only: never expose future prompts, answer keys or another candidate's evidence.
   const [{ data: allQuestions, error: questionError }, { data: allAnswers, error: answerError }, { data: endedCalls, error: callError }] = await Promise.all([
     db.from('screening_questions').select('id,section_id,starter_code').in('section_id', secs.map((s) => s.id)).eq('set_id', a.set_id),
-    db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path').eq('attempt_id', a.id),
+    db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path,time_spent_seconds').eq('attempt_id', a.id),
     db.from('screening_voice_calls').select('section_id').eq('attempt_id', a.id).not('connected_at', 'is', null).not('ended_at', 'is', null),
   ]);
   const progress = questionError || answerError || callError ? undefined
@@ -229,15 +234,17 @@ async function snapshot(a: Attempt) {
     const answerMode = section.kind === 'voice' ? (await voiceState(a, section.id) ? 'live' : 'recorded') : undefined;
     return { ...base, server_now: new Date().toISOString(), section: { ...section, started: false, ...(answerMode ? { voice_mode: answerMode } : {}), ...(done ? { break_deadline: breakDeadline(done) } : {}) } };
   }
-  const all = await sanitizedQuestions(section.id, a.set_id);
+  const [all, live] = await Promise.all([
+    sanitizedQuestions(section.id, a.set_id), section.kind === 'voice' ? voiceState(a, section.id) : Promise.resolve(null),
+  ]);
   // Forward-only: the page receives the one open question, never an earlier or a later one.
   const open = openQuestion(all.map((q) => q.id), sa.question_position);
   const questions = all.filter((q) => q.id === open?.id);
-  const live = section.kind === 'voice' ? await voiceState(a, section.id) : null;
   // In a live interview the interviewer asks the questions, so their text is not sent to the page.
   const voice = live ? { mode: 'live', question_count: all.length, question_limits: all.map((q) => q.time_limit_seconds), calls_used: live.connected, max_calls: MAX_VOICE_CALLS, resumes: live.resumable,
     can_start: voiceCallAllowance(live.connected, live.attempts, (Date.parse(sa.deadline) - Date.now()) / 1000).canStart } : undefined;
-  const { data: answers } = await db.from('screening_answers').select('question_id,selected_option_id,answer_text,code,language,audio_path,time_spent_seconds').eq('attempt_id', a.id).in('question_id', questions.map((q) => q.id));
+  if (answerError) throw answerError;
+  const answers = (allAnswers ?? []).filter(x => questions.some(q => q.id === x.question_id));
   return { ...base, server_now: new Date().toISOString(),
     section: { ...section, started: true, deadline: sa.deadline, questions: live ? [] : questions, voice,
       question_number: open?.number ?? 1, question_count: all.length,
@@ -561,14 +568,19 @@ Deno.serve(async (req) => {
     if (q.format !== 'voice') return json({ error: 'Not a voice question' }, 400);
     const path = `${a.test_id}/${a.id}/${q.id}.webm`;
     if (b.action === 'audio_upload_url') {
-      const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(path, { upsert: true });
+      const { data: saved, error: readError } = await db.from('screening_answers').select('audio_path').eq('attempt_id', a.id).eq('question_id', q.id).maybeSingle();
+      if (readError) throw readError;
+      const { data, error } = await prepareOneRecording(db.storage.from(BUCKET), path, saved?.audio_path);
+      if (error === 'already_saved') return json({ error: 'Your recording is already saved. You cannot record this question again.' }, 409);
       if (error || !data) return json({ error: 'Could not prepare the recording upload.' }, 500);
       return json({ path, token: data.token });
     }
     // audio_saved: confirm the object exists before recording it.
-    const { data: list } = await db.storage.from(BUCKET).list(`${a.test_id}/${a.id}`, { search: `${q.id}.webm` });
-    if (!list?.length) return json({ error: 'Recording was not received. Try again.' }, 409);
-    await db.from('screening_answers').upsert({ attempt_id: a.id, question_id: q.id, audio_path: path, updated_at: new Date().toISOString() }, { onConflict: 'attempt_id,question_id' });
+    const { data: list, error: listError } = await db.storage.from(BUCKET).list(`${a.test_id}/${a.id}`, { search: `${q.id}.webm` });
+    if (listError) throw listError;
+    if (!recordingReceived(list, `${q.id}.webm`)) return json({ error: 'Recording was not received. Try again.' }, 409);
+    const { error: saveError } = await db.from('screening_answers').upsert({ attempt_id: a.id, question_id: q.id, audio_path: path, updated_at: new Date().toISOString() }, { onConflict: 'attempt_id,question_id' });
+    if (saveError) throw saveError;
     return json({ ok: true });
   } catch (e) {
     if (e instanceof Judge0Error) return json({ error: e.message }, 502);

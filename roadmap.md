@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Remove re-recording controls; retry the same captured audio only, block interrupted same-browser restarts, and issue write-once uploads. New server guard deployed; no schema changes.
+- [x] Prepare uploads during recording and reduce snapshot overhead. 50 focused tests and Chromium recording/retry/reload/Next checks pass; 75 concurrent simulated flows saved 375 objects with 1,125 requests. Playback location confirmed in admin Results; real user audio was not listened to. Report: .lovable/recording-load-check.md.
+- [ ] Real 75-candidate storage/end-to-end load test waits for an exam-free window or a separate Cloud environment. Confirmed preview shares live Cloud; owner prefers isolation. No load writes to live candidate attempts.
+
 - [x] Switch screening voice to a natural interviewer-led conversation: per-question countdown, Next button, spoken cue and question tracker removed; start and in-call instructions give the interview length, question count and roughly 2 minutes per answer; rejoin starts from question 1. Section is already 12 minutes. No database changes or live Bolna agent edits.
 - [ ] Owner replace the progression rule in each of the four Bolna canvases with natural progression, set each agent's call time limit to 12 minutes, and run a real microphone interview; publish the app for the public site.
 
