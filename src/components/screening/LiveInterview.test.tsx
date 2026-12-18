@@ -16,9 +16,8 @@ vi.mock("@bolna/web-call", () => ({ BolnaWebCall: class {
 const cue = vi.hoisted(() => ({ available: true, play: vi.fn(async () => true), close: vi.fn(), setMuted: vi.fn() }));
 vi.mock("@/lib/screeningVoiceCue", () => ({ openVoiceCueChannel: vi.fn(async () => cue.available ? { play: cue.play, close: cue.close, setMuted: cue.setMuted } : null) }));
 const mic = vi.hoisted(() => ({ level: (_speaking: boolean) => {}, available: true, close: vi.fn() }));
-vi.mock("@/lib/screeningVoiceAnswerMonitor", () => ({ openVoiceAnswerMonitor: vi.fn(async (_call, cb) => {
-  mic.level = cb; return mic.available ? { close: mic.close } : null;
-}) }));
+const openMonitor = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/screeningVoiceAnswerMonitor", () => ({ openVoiceAnswerMonitor: openMonitor }));
 vi.mock("@/lib/screeningRunner", async (original) => ({ ...await original<typeof import("@/lib/screeningRunner")>(), callRunner: vi.fn() }));
 
 const setup = () => {
@@ -37,7 +36,7 @@ const clock = () => screen.getByLabelText("Question time remaining").textContent
 const waiting = () => screen.queryByText(/Your time starts when they finish/) !== null;
 
 describe("live voice guided pacing", () => {
-  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(0); sdk.handlers = {}; sdk.fail = false; sdk.mint = false; window.localStorage.clear(); sdk.stop.mockClear(); cue.available = true; cue.play.mockClear(); mic.available = true; mic.close.mockClear(); });
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(0); sdk.handlers = {}; sdk.fail = false; sdk.mint = false; window.localStorage.clear(); sdk.stop.mockClear(); cue.available = true; cue.play.mockClear(); cue.close.mockClear(); openMonitor.mockClear(); mic.available = true; mic.close.mockClear(); });
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 
   it("holds question 1 at its full allowance until the greeting and the question have both been spoken", async () => {
@@ -72,25 +71,15 @@ describe("live voice guided pacing", () => {
     expect(onProgress).toHaveBeenCalledTimes(1);
   });
 
-  it("cues the interviewer after four silent seconds and starts the new timer after the question", async () => {
+  it("keeps the current question and countdown running through an answer and prolonged silence", async () => {
     const { onProgress } = setup(); await start();
     await interviewerSpeaks(); await interviewerSpeaks();
-    await act(async () => { vi.advanceTimersByTime(30000); });
+    await act(async () => { for (let i = 0; i < 12; i++) mic.level(true); mic.level(false); vi.advanceTimersByTime(30000); mic.level(false); });
+    expect(screen.getByText("Question 1 of 5")).toBeTruthy();
     expect(clock()).toBe("2:00");
-    await act(async () => { for (let i = 0; i < 12; i++) mic.level(true); mic.level(false); });
-    await act(async () => { vi.advanceTimersByTime(3999); mic.level(false); });
     expect(onProgress).not.toHaveBeenCalled();
-    await act(async () => { vi.advanceTimersByTime(1); mic.level(false); });
-    expect(screen.getByText("Question 2 of 5")).toBeTruthy();
-    expect(clock()).toBe("2:30");
-    expect(waiting()).toBe(true);
-    expect(onProgress).toHaveBeenCalledExactlyOnceWith(1);
-    expect(cue.play).toHaveBeenCalledTimes(1);
-    await act(async () => { vi.advanceTimersByTime(1100); });
-    await interviewerSpeaks();
-    expect(waiting()).toBe(false);
-    await act(async () => { vi.advanceTimersByTime(10000); });
-    expect(clock()).toBe("2:20");
+    expect(cue.play).not.toHaveBeenCalled();
+    expect(openMonitor).not.toHaveBeenCalled();
   });
 
   it("never advances on silence, interviewer speech without an answer, or a short microphone click", async () => {
@@ -106,7 +95,7 @@ describe("live voice guided pacing", () => {
     const { onProgress, onComplete } = setup(); await start();
     await interviewerSpeaks(); await interviewerSpeaks();
     for (let q = 1; q <= 5; q++) {
-      await act(async () => { for (let i = 0; i < 10; i++) mic.level(true); mic.level(false); vi.advanceTimersByTime(4000); mic.level(false); });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: q === 5 ? /^Finish interview$/ : /^Next question$/ })); });
       expect(cue.play).toHaveBeenCalledTimes(q);
       expect(onComplete).not.toHaveBeenCalled();
       await act(async () => { vi.advanceTimersByTime(1100); });
@@ -114,7 +103,7 @@ describe("live voice guided pacing", () => {
     }
     expect(onProgress).toHaveBeenLastCalledWith(5);
     expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(mic.close).toHaveBeenCalledTimes(1);
+    expect(cue.close).toHaveBeenCalledTimes(1);
   });
 
   it("does not auto-advance while muted or without a cue channel", async () => {
@@ -141,7 +130,7 @@ describe("live voice guided pacing", () => {
     await act(async () => { for (let i = 0; i < 10; i++) mic.level(true); mic.level(false); vi.advanceTimersByTime(3000); mic.level(true); vi.advanceTimersByTime(1000); mic.level(false); });
     expect(onProgress).not.toHaveBeenCalled();
     await act(async () => { vi.advanceTimersByTime(4000); mic.level(false); });
-    expect(onProgress).toHaveBeenCalledExactlyOnceWith(1);
+    expect(onProgress).not.toHaveBeenCalled();
   });
 
   it("never treats muting the microphone as a completed answer", async () => {
@@ -164,7 +153,7 @@ describe("live voice guided pacing", () => {
   it("keeps manual progression available when microphone monitoring is unavailable", async () => {
     mic.available = false; setup(); await start();
     await interviewerSpeaks(); await interviewerSpeaks();
-    expect(screen.getByText(/Automatic tracking is unavailable/)).toBeTruthy();
+    expect(screen.getByText(/Finished answering\? Click Next question/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Next question$/ })); });
     expect(screen.getByText("Question 2 of 5")).toBeTruthy();
     expect(cue.play).toHaveBeenCalledTimes(1);
@@ -178,7 +167,7 @@ describe("live voice guided pacing", () => {
     expect(mic.close).not.toHaveBeenCalled();
     expect(sdk.stop).not.toHaveBeenCalled();
     await act(async () => { for (let i = 0; i < 10; i++) mic.level(true); mic.level(false); });
-    await act(async () => { vi.advanceTimersByTime(4000); mic.level(false); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Next question$/ })); });
     expect(screen.getByText("Question 2 of 5")).toBeTruthy();
     expect(props.onProgress).toHaveBeenLastCalledWith(1);
   });
@@ -194,7 +183,7 @@ describe("live voice guided pacing", () => {
 
   it("asks the candidate to say it aloud when the spoken request cannot be sent", async () => {
     cue.available = false; setup(); await start();
-    expect(screen.getByText(/Say “next question” aloud when moving on/)).toBeTruthy();
+    expect(screen.getByText(/say “next question” aloud if the interviewer does not move on/)).toBeTruthy();
   });
 
   it("auto-advances each expired question, speaking the request, and ends after the final 120 seconds", async () => {

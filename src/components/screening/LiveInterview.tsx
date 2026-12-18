@@ -6,8 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { callRunner, type RunnerSnapshot } from "@/lib/screeningRunner";
 import { formatClock } from "@/lib/screeningRunner";
-import { newAnswerTurn, noteCandidateTurn, answerSilenceComplete, newQuestionWait, noteInterviewerLevel, stepQuestionWait, readVoicePlace, voiceQuestionRemaining, voiceQuestionSchedule, writeVoicePlace, type QuestionWait } from "@/lib/screeningVoicePacing";
-import { openVoiceAnswerMonitor } from "@/lib/screeningVoiceAnswerMonitor";
+import { newQuestionWait, noteInterviewerLevel, stepQuestionWait, readVoicePlace, voiceQuestionRemaining, voiceQuestionSchedule, writeVoicePlace, type QuestionWait } from "@/lib/screeningVoicePacing";
 import { openVoiceCueChannel, type VoiceCueChannel } from "@/lib/screeningVoiceCue";
 import VoiceTimingInstructions from "./VoiceTimingInstructions";
 
@@ -34,7 +33,6 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
   const [phase, setPhase] = useState<"idle" | "connecting" | "active">("idle");
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
-  const mutedRef = useRef(false);
   const [speaking, setSpeaking] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const call = useRef<BolnaWebCall | null>(null);
@@ -54,11 +52,6 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
   const wait = useRef<QuestionWait | null>(null);
   const cue = useRef<VoiceCueChannel | null>(null);
   const [cueReady, setCueReady] = useState(false);
-  const answerMonitor = useRef<{ close(): void } | null>(null);
-  const [autoReady, setAutoReady] = useState(false);
-  const answerTurn = useRef(newAnswerTurn());
-  const interviewerSpeaking = useRef(false);
-  const autoAdvance = useRef<() => void>(() => undefined);
   const ending = useRef(false);
   const moving = useRef(false);
   const [movingOn, setMovingOn] = useState(false);
@@ -74,10 +67,8 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
   useEffect(() => { if (completedRef.current > 0) callbacks.current.onProgress(completedRef.current); }, []);
 
   const closeCue = () => {
-    answerMonitor.current?.close(); answerMonitor.current = null;
     cue.current?.close(); cue.current = null;
-    answerTurn.current = newAnswerTurn();
-    if (mounted.current) { setCueReady(false); setAutoReady(false); }
+    if (mounted.current) { setCueReady(false); }
   };
 
   /** Tells the server the conversation is over; safe to call more than once. */
@@ -117,7 +108,6 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
 
   const advance = useCallback(() => {
     if (finished.current || moving.current || wait.current || ending.current) return;
-    answerTurn.current = newAnswerTurn();
     const next = Math.min(schedule.length, completedRef.current + 1);
     setPlace(next);
     ending.current = next >= schedule.length;
@@ -135,7 +125,6 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
       if (wait.current) wait.current = newQuestionWait(Date.now() + (played ? CUE_SETTLE_MS : 0), 1);
     });
   }, [schedule.join(","), placeKey]);
-  autoAdvance.current = advance;
 
   useEffect(() => {
     if (!asking) return;
@@ -190,28 +179,17 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
           setQuestionDeadline(null);
         }
         if (deadlineRef.current === null && !finished.current) { wait.current = newQuestionWait(Date.now(), resumed ? 1 : 2); setAsking(true); }
-        // Capture the original microphone before the optional cue mixer replaces the sender track.
-        void openVoiceAnswerMonitor(next, (candidateSpeaking) => {
-          if (call.current !== next || !mounted.current || finished.current || wait.current || moving.current || deadlineRef.current === null) return;
-          if (interviewerSpeaking.current || mutedRef.current) { answerTurn.current.silentSince = null; return; }
-          noteCandidateTurn(answerTurn.current, candidateSpeaking, Date.now());
-          if (cue.current && answerSilenceComplete(answerTurn.current, Date.now())) autoAdvance.current();
-        }).then(async (monitor) => {
-          if (call.current !== next || !mounted.current) return monitor?.close();
-          answerMonitor.current = monitor;
-          const channel = await openVoiceCueChannel(next);
+        // Only Next and expiry send navigation cues; microphone silence never advances.
+        void openVoiceCueChannel(next).then((channel) => {
           if (call.current !== next || !mounted.current) return channel?.close();
           cue.current = channel;
           setCueReady(channel !== null);
-          setAutoReady(monitor !== null && channel !== null);
           if (channel && next.isMuted()) channel.setMuted(true);
         });
         if (rowId.current) void callRunner({ action: "voice_call_connected", token, call_id: rowId.current }).catch(() => undefined);
       });
       next.on("volume-level", (level) => {
-        interviewerSpeaking.current = level > 0.04;
         setSpeaking(level > 0.04);
-        if (interviewerSpeaking.current) answerTurn.current.silentSince = null;
         if (wait.current) noteInterviewerLevel(wait.current, level > 0.04, Date.now());
       });
       next.on("error", (e) => setError(startError.current ?? CALL_ERRORS[e.code] ?? "The interview could not continue. Try again."));
@@ -227,7 +205,7 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
 
   const hangUp = async () => { await call.current?.stop().catch(() => undefined); setPhase("idle"); await close(); };
   // With the mixer in place the call's own mute would also silence the spoken "move on" request.
-  const toggleMute = () => { const next = !muted; mutedRef.current = next; answerTurn.current.silentSince = null; if (cue.current) cue.current.setMuted(next); else call.current?.setMuted(next); setMuted(next); };
+  const toggleMute = () => { const next = !muted; if (cue.current) cue.current.setMuted(next); else call.current?.setMuted(next); setMuted(next); };
   const hadConversation = voice.calls_used > 0;
   const questions = `${voice.question_count} question${voice.question_count === 1 ? "" : "s"}`;
 
@@ -242,7 +220,7 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
           <p className="font-medium">Question {completed + 1} of {schedule.length}</p>
           <p className={`font-mono text-3xl tabular-nums ${remaining < 30 ? "text-destructive" : ""}`} aria-label="Question time remaining">{formatClock(remaining)}</p>
           {asking && <p className="text-sm font-medium" role="status">{movingOn ? "Asking the interviewer to move on…" : "The interviewer is asking this question. Your time starts when they finish."}</p>}
-          <p className="text-sm text-muted-foreground">{completed} of {schedule.length} questions completed · {autoReady ? "After your answer and 4 seconds of silence, the screen asks the interviewer to move on. Next question is an optional skip." : "Automatic tracking is unavailable. Use Next question to update the screen."} {cueReady ? "Next question asks the interviewer to move on for you." : "Say “next question” aloud when moving on."}</p>
+          <p className="text-sm text-muted-foreground">{completed} of {schedule.length} questions completed · Finished answering? Click {completed + 1 === schedule.length ? "Finish interview" : "Next question"} when you are ready, or wait for the timer. Silence does not move you on. {cueReady ? "The screen asks the interviewer to move on for you." : "After clicking, say “next question” aloud if the interviewer does not move on."}</p>
           <Button onClick={() => advance()} disabled={phase !== "active" || sectionSecondsLeft <= 0 || asking}>{completed + 1 === schedule.length ? "Finish interview" : "Next question"}</Button>
         </div>}
         {ending.current && asking && <p role="status">The interviewer is closing the interview…</p>}

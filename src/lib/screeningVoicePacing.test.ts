@@ -1,30 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newAnswerTurn, noteCandidateTurn, answerSilenceComplete, readVoicePlace, writeVoicePlace, newQuestionWait, noteInterviewerLevel, stepQuestionWait, voiceQuestionRemaining, voiceQuestionSchedule } from "./screeningVoicePacing";
-
-describe("automatic answer silence pacing", () => {
-  it("requires sustained speech then exactly four seconds of silence", () => {
-    const turn = newAnswerTurn();
-    for (let i = 0; i < 8; i++) noteCandidateTurn(turn, true, i * 100);
-    noteCandidateTurn(turn, false, 800);
-    expect(answerSilenceComplete(turn, 4799)).toBe(false);
-    expect(answerSilenceComplete(turn, 4800)).toBe(true);
-  });
-  it("never advances for silence alone or a short microphone click", () => {
-    const turn = newAnswerTurn();
-    noteCandidateTurn(turn, true, 0); noteCandidateTurn(turn, false, 100);
-    expect(answerSilenceComplete(turn, 10000)).toBe(false);
-  });
-  it("restarts the silence window when the candidate continues speaking", () => {
-    const turn = newAnswerTurn();
-    for (let i = 0; i < 8; i++) noteCandidateTurn(turn, true, i * 100);
-    noteCandidateTurn(turn, false, 800);
-    noteCandidateTurn(turn, true, 4000);
-    expect(answerSilenceComplete(turn, 4800)).toBe(false);
-    noteCandidateTurn(turn, false, 4100);
-    expect(answerSilenceComplete(turn, 8099)).toBe(false);
-    expect(answerSilenceComplete(turn, 8100)).toBe(true);
-  });
-});
+import { readVoicePlace, writeVoicePlace, newQuestionWait, noteInterviewerLevel, stepQuestionWait, voiceQuestionRemaining, voiceQuestionSchedule } from "./screeningVoicePacing";
 
 describe("live voice question allowances", () => {
   it("uses the four 150-second limits and final 120-second limit without scaling", () => {

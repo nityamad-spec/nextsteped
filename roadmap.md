@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Replace screening voice silence progression with Next/expiry only; 37 focused tests and five isolated Chromium interview checks pass (answer + silence, manual Next, expiry, full allowance reset, final closing); screening sync function deployed, build OK. No schema, scoring, live Bolna canvas or candidate data changes.
+- [ ] Owner align each manually managed Bolna canvas with manual/expiry-only progression and test a real microphone call; prompt obedience and live cue recognition cannot be guaranteed by the simulated checks. Publish the app for the public site to use the new screen.
+
 - [x] Simplify Bolna linking to the top Question sets pills, one agent field and selected-set status. Six focused tests and five Chromium checks pass for retained edits, intercepted save/reload, status and published lock; build OK. Shared sync settings labeled honestly; no schema, live mappings or distribution changes.
 
 - [x] Bolna linking follows the selected authoring set with a synchronized dropdown and saved per-set badges. 36 focused tests and Chromium checks pass for both selectors, unsaved edits, intercepted save/reload and published locks; no schema changes or live agent edits.

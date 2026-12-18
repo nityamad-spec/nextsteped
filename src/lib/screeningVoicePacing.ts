@@ -21,22 +21,6 @@ export const QUESTION_MAX_WAIT_MS = 90000;
 /** Consecutive loud samples (about 100 ms each) that count as speech rather than a click. */
 const SPEECH_SAMPLES = 3;
 
-/** Audio-only pacing evidence, never an answer or grading record. */
-export interface AnswerTurn { candidateRun: number; answered: boolean; silentSince: number | null }
-export const newAnswerTurn = (): AnswerTurn => ({ candidateRun: 0, answered: false, silentSince: null });
-export const ANSWER_SILENCE_MS = 4000;
-/** Eight 100ms microphone samples reject short clicks; silence alone never advances. */
-export function noteCandidateTurn(turn: AnswerTurn, speaking: boolean, now: number = Date.now()): void {
-  turn.candidateRun = speaking ? turn.candidateRun + 1 : 0;
-  if (speaking) turn.silentSince = null;
-  else if (turn.answered && turn.silentSince === null) turn.silentSince = now;
-  if (turn.candidateRun >= 8) turn.answered = true;
-}
-/** Speech evidence is best-effort: it cannot identify filler words or answer meaning. */
-export function answerSilenceComplete(turn: AnswerTurn, now: number): boolean {
-  return turn.answered && turn.silentSince !== null && now - turn.silentSince >= ANSWER_SILENCE_MS;
-}
-
 /** Waiting for the interviewer to finish asking before a question's allowance starts. */
 export interface QuestionWait {
   since: number; turns: number; heard: number; run: number; lastSpeech: number | null; turnEnded: number | null;
