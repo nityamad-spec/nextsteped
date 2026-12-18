@@ -673,6 +673,13 @@
       "when": 1797494969761,
       "tag": "0095_screening_test_title_rename",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797575738178,
+      "tag": "0096_screening_voice_mode",
+      "breakpoints": true
     }
   ]
 }

@@ -5004,6 +5004,7 @@ export type Database = {
           status: string
           title: string
           updated_at: string
+          voice_mode: string
           window_end: string | null
           window_start: string | null
         }
@@ -5022,6 +5023,7 @@ export type Database = {
           status?: string
           title: string
           updated_at?: string
+          voice_mode?: string
           window_end?: string | null
           window_start?: string | null
         }
@@ -5039,6 +5041,7 @@ export type Database = {
           status?: string
           title?: string
           updated_at?: string
+          voice_mode?: string
           window_end?: string | null
           window_start?: string | null
         }
