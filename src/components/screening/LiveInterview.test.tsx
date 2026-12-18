@@ -153,7 +153,7 @@ describe("live voice guided pacing", () => {
   it("keeps manual progression available when microphone monitoring is unavailable", async () => {
     mic.available = false; setup(); await start();
     await interviewerSpeaks(); await interviewerSpeaks();
-    expect(screen.getByText(/Finished answering\? Click Next question/)).toBeTruthy();
+    expect(screen.getByText(/Done\? Click/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Next question$/ })); });
     expect(screen.getByText("Question 2 of 5")).toBeTruthy();
     expect(cue.play).toHaveBeenCalledTimes(1);

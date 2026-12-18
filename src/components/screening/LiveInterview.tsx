@@ -220,7 +220,13 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
           <p className="font-medium">Question {completed + 1} of {schedule.length}</p>
           <p className={`font-mono text-3xl tabular-nums ${remaining < 30 ? "text-destructive" : ""}`} aria-label="Question time remaining">{formatClock(remaining)}</p>
           {asking && <p className="text-sm font-medium" role="status">{movingOn ? "Asking the interviewer to move on…" : "The interviewer is asking this question. Your time starts when they finish."}</p>}
-          <p className="text-sm text-muted-foreground">{completed} of {schedule.length} questions completed · Finished answering? Click {completed + 1 === schedule.length ? "Finish interview" : "Next question"} when you are ready, or wait for the timer. Silence does not move you on. {cueReady ? "The screen asks the interviewer to move on for you." : "After clicking, say “next question” aloud if the interviewer does not move on."}</p>
+          <p className="text-sm text-muted-foreground">{completed} of {schedule.length} questions completed</p>
+          <ul className="list-disc space-y-1 pl-5 text-left text-sm text-muted-foreground">
+            <li>Answer in <strong>{formatClock(schedule[completed] ?? 0)}</strong>. Timing starts after the question is asked.</li>
+            <li>Done? Click <strong>{completed + 1 === schedule.length ? "Finish interview" : "Next question"}</strong>.</li>
+            <li>Quiet? The timer keeps running. You move on when time runs out.</li>
+          </ul>
+          {!cueReady && <p className="text-sm text-muted-foreground">After clicking, say “next question” aloud if the interviewer does not move on.</p>}
           <Button onClick={() => advance()} disabled={phase !== "active" || sectionSecondsLeft <= 0 || asking}>{completed + 1 === schedule.length ? "Finish interview" : "Next question"}</Button>
         </div>}
         {ending.current && asking && <p role="status">The interviewer is closing the interview…</p>}
