@@ -16,6 +16,8 @@ import {toast} from 'sonner';
 import {externalTemplateAvailable,optionalPositiveInteger,parseConfig} from '@/lib/environmentConfig';
 import type {Json} from '@/integrations/supabase/types';
 import {defaultRunPodSettings,isRunPodTemplate,runPodFromColumns,runPodToColumns,validateRunPodSettings,RUNPOD_PROVIDER,RUNPOD_SECRET_REF} from '@/lib/runpodConfig';
+import {defaultServerlessGpuSettings,isServerlessGpuTemplate,serverlessGpuFromColumns,serverlessGpuToColumns,validateServerlessGpuSettings} from '@/lib/serverlessGpuConfig';
+import ServerlessGpuSettingsFields from './ServerlessGpuSettingsFields';
 import RunPodConnectionCard from './RunPodConnectionCard';
 import BolnaConnectionCard from './BolnaConnectionCard';
 import Judge0ConnectionCard from './Judge0ConnectionCard';
@@ -43,6 +45,7 @@ export default function EnvironmentWorkspace({courseId}:{courseId?:string}){
  const [previewTemplate,setPreviewTemplate]=useState<Template|null>(null);
  const [templateForm,setTemplateForm]=useState(blankTemplate);
  const [runpod,setRunpod]=useState(()=>defaultRunPodSettings());
+ const [gpu,setGpu]=useState(defaultServerlessGpuSettings);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [remove,setRemove]=useState<{kind:'template'|'environment';id:string;title:string}|null>(null);
@@ -63,6 +66,8 @@ export default function EnvironmentWorkspace({courseId}:{courseId?:string}){
  const existing=(data?.environments??[]).map(e=>({...e,scopeKey:scopeOf(e)}));
  const selectedTemplate=templates.find(t=>t.id===form.template_id);
  const usesRunPod=selectedTemplate?.category==='external'&&isRunPodTemplate(selectedTemplate?.integration_config);
+ const usesGpu=!usesRunPod&&isServerlessGpuTemplate(selectedTemplate);
+ const structured=usesRunPod||usesGpu;
  const courseScopes=scopes.filter(s=>s.course_id);
  const moduleScopes=scopes.filter(s=>s.module_id);
 
@@ -71,7 +76,7 @@ export default function EnvironmentWorkspace({courseId}:{courseId?:string}){
  const pickPrimary=(v:string)=>{if(v.startsWith('path:')){setPathPick(v.slice(5));setForm({...form,scope:'',template_id:''});}else{setPathPick('');setForm({...form,scope:v,template_id:''});}};
  const refresh=()=>client.invalidateQueries({queryKey:key});
  const startEnvironment=(environment?:Environment)=>{
-  setEditing(environment??null);setError('');setPathPick(environment?.learning_path_id??'');setRunpod(runPodFromColumns(environment));
+  setEditing(environment??null);setError('');setPathPick(environment?.learning_path_id??'');setRunpod(runPodFromColumns(environment));setGpu(serverlessGpuFromColumns(environment));
   setForm(environment?{scope:scopeOf(environment),template_id:environment.template_id,custom_title:environment.custom_title??'',custom_description:environment.custom_description??'',access_type:environment.access_type??'',dockerfile_content:environment.dockerfile_content??'',container_port:environment.container_port?.toString()??'',resource_specs:jsonText(environment.resource_specs),env_vars:jsonText(environment.env_vars),launch_url:environment.launch_url??'',auth_mode:environment.auth_mode??'',max_execution_timeout_seconds:environment.max_execution_timeout_seconds?.toString()??'',idle_shutdown_minutes:environment.idle_shutdown_minutes?.toString()??'',config:jsonText(environment.config),position:String(environment.position),is_enabled:environment.is_enabled}:{...blankEnvironment(),scope:courseId?`course:${courseId}`:scopeFilter==='all'?'':scopeFilter});
   setEnvironmentOpen(true);
  };
@@ -85,6 +90,7 @@ export default function EnvironmentWorkspace({courseId}:{courseId?:string}){
    if(form.launch_url && (!form.launch_url.startsWith('https://')||new URL(form.launch_url).username||new URL(form.launch_url).password))throw new Error('Launch URL must use HTTPS without credentials.');
    const payload={template_id:form.template_id,course_id:scope.course_id,learning_path_id:scope.learning_path_id,module_id:scope.module_id,custom_title:form.custom_title.trim()||null,custom_description:form.custom_description.trim()||null,access_type:form.access_type||null,dockerfile_content:form.dockerfile_content||null,container_port:optionalPositiveInteger(form.container_port,65535),resource_specs:parseConfig(form.resource_specs),env_vars:parseConfig(form.env_vars),launch_url:form.launch_url.trim()||null,auth_mode:form.auth_mode||null,max_execution_timeout_seconds:optionalPositiveInteger(form.max_execution_timeout_seconds),idle_shutdown_minutes:optionalPositiveInteger(form.idle_shutdown_minutes),config:parseConfig(form.config),position:optionalPositiveInteger(form.position)??1,is_enabled:form.is_enabled};
    if(usesRunPod){const problems=validateRunPodSettings(runpod);if(problems.length)throw new Error(problems.join(' '));const cols=runPodToColumns(runpod);Object.assign(payload,{...cols,resource_specs:cols.resource_specs as unknown as Json,config:cols.config as unknown as Json});}
+   if(usesGpu){const problems=validateServerlessGpuSettings(gpu);if(problems.length)throw new Error(problems.join(' '));const cols=serverlessGpuToColumns(gpu);Object.assign(payload,{...cols,resource_specs:cols.resource_specs as unknown as Json,config:cols.config as unknown as Json});}
    const result=editing?await supabase.from('configured_environments').update(payload).eq('id',editing.id):await supabase.from('configured_environments').insert(payload);
    if(result.error)throw result.error;await refresh();setEnvironmentOpen(false);toast.success('Environment saved');
   }catch(e){setError((e as {message?:string}).message??'Could not save environment.');}finally{setBusy(false);}
@@ -128,8 +134,8 @@ export default function EnvironmentWorkspace({courseId}:{courseId?:string}){
    {textField('custom_title','Custom title')}<div className="space-y-2"><Label htmlFor="env-description">Custom description</Label><Textarea id="env-description" value={form.custom_description} onChange={e=>setForm({...form,custom_description:e.target.value})}/></div>
    <div className="grid sm:grid-cols-2 gap-4"><div className="space-y-2"><Label>Access mode</Label><Select value={form.access_type||'unspecified'} onValueChange={v=>setForm({...form,access_type:v==='unspecified'?'':v})}><SelectTrigger aria-label="Access mode"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="unspecified">Not configured</SelectItem><SelectItem value="container">Container</SelectItem><SelectItem value="web_interface">Web interface</SelectItem></SelectContent></Select></div><div className="space-y-2"><Label>Authentication</Label><Select value={form.auth_mode||'unspecified'} onValueChange={v=>setForm({...form,auth_mode:v==='unspecified'?'':v})}><SelectTrigger aria-label="Authentication mode"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="unspecified">Not configured</SelectItem><SelectItem value="none">None</SelectItem><SelectItem value="sso">SSO</SelectItem><SelectItem value="token">Token</SelectItem></SelectContent></Select></div></div>
    {selectedTemplate?.category==='external'&&!usesRunPod&&<div className="space-y-2 border-t pt-4"><Label htmlFor="env-dockerfile">Dockerfile (optional)</Label><Textarea id="env-dockerfile" className="font-mono text-xs" rows={8} value={form.dockerfile_content} onChange={e=>setForm({...form,dockerfile_content:e.target.value})}/></div>}
-   {usesRunPod&&<RunPodSettingsFields value={runpod} onChange={setRunpod}/>}<div className="grid sm:grid-cols-2 gap-4">{!usesRunPod&&textField('container_port','Container port','number')}{textField('launch_url','Launch URL','url')}{textField('max_execution_timeout_seconds','Maximum execution timeout (seconds)','number')}{!usesRunPod&&textField('idle_shutdown_minutes','Idle shutdown (minutes)','number')}</div>
-   <div className="grid sm:grid-cols-2 gap-4">{!usesRunPod&&jsonField('resource_specs','Resource specifications (JSON)')}{jsonField('env_vars','Non-secret environment variables (JSON)')}</div>{!usesRunPod&&jsonField('config','Additional configuration (JSON)')}
+   {usesRunPod&&<RunPodSettingsFields value={runpod} onChange={setRunpod}/>}{usesGpu&&<ServerlessGpuSettingsFields value={gpu} onChange={setGpu}/>}<div className="grid sm:grid-cols-2 gap-4">{!structured&&textField('container_port','Container port','number')}{textField('launch_url','Launch URL','url')}{!usesGpu&&textField('max_execution_timeout_seconds','Maximum execution timeout (seconds)','number')}{!structured&&textField('idle_shutdown_minutes','Idle shutdown (minutes)','number')}</div>
+   <div className="grid sm:grid-cols-2 gap-4">{!structured&&jsonField('resource_specs','Resource specifications (JSON)')}{jsonField('env_vars','Non-secret environment variables (JSON)')}</div>{!structured&&jsonField('config','Additional configuration (JSON)')}
    <div className="flex flex-wrap gap-6 items-center">{textField('position','Display order','number')}<label className="flex items-center gap-2 text-sm"><Switch checked={form.is_enabled} onCheckedChange={v=>setForm({...form,is_enabled:v})}/>Enabled</label></div>
    {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}<footer className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setEnvironmentOpen(false)}>Cancel</Button><Button type="submit" disabled={busy||!form.scope||!form.template_id}><Save className="mr-2 h-4 w-4"/>{busy?'Saving…':'Save environment'}</Button></footer>
   </form></DialogContent></Dialog>
