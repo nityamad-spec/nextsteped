@@ -8,6 +8,8 @@ const template: Tables<'global_environment_templates'> = {
   description: null, integration_config: { provider: 'runpod', secret_ref: 'RUNPOD_API_KEY' },
   is_active: true, created_by: null, created_at: '', updated_at: '',
 };
+// The real notebook loads the code editor and a Python worker, neither of which exists in the test environment.
+vi.mock('./PythonNotebookPreview', () => ({ default: ({ variant }: { variant?: string }) => <div data-testid="notebook" data-variant={variant} /> }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Local-only template preview', () => {
@@ -42,5 +44,17 @@ describe('Local-only template preview', () => {
     render(<TemplatePreviewDialog template={template} onClose={onClose} />);
     expect(screen.getByRole('status').getAttribute('data-preview-status')).toBe('standby');
     expect(screen.getByRole('textbox')).toHaveValue('');
+  });
+
+  it.each([['python-notebook', 'python'], ['serverless-gpu', 'gpu']])('opens the local notebook for %s instead of the simulation', (slug, variant) => {
+    render(<TemplatePreviewDialog template={{ ...template, slug, category: 'internal', integration_config: null }} onClose={vi.fn()} />);
+    expect(screen.getByTestId('notebook')).toHaveAttribute('data-variant', variant);
+    expect(screen.queryByRole('button', { name: 'Start preview' })).not.toBeInTheDocument();
+  });
+
+  it('keeps other templates on the simulation', () => {
+    render(<TemplatePreviewDialog template={template} onClose={vi.fn()} />);
+    expect(screen.queryByTestId('notebook')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start preview' })).toBeInTheDocument();
   });
 });
