@@ -66,7 +66,7 @@ export function markMoveOnCue(transcript: string): string {
 }
 
 /** Tells the scorers how to read the marker and spoken navigation requests. */
-export const MOVE_ON_SCORING_NOTE = `Lines reading "${MOVE_ON_MARKER}" are the test screen's automatic navigation, not candidate speech. Ignore them, and never lower any category because the candidate was moved on or said "next question", "skip" or "pass"; score each answer on what the candidate did say before the move. After a reconnection the interviewer continues from the question the candidate had reached instead of starting again.`;
+export const MOVE_ON_SCORING_NOTE = `Lines reading "${MOVE_ON_MARKER}" are the test screen's automatic navigation, not candidate speech. Ignore them, and never lower any category because the candidate was moved on or said "next question", "skip" or "pass"; score each answer on what the candidate did say before the move. After a reconnection the interviewer may ask earlier questions again; use everything the candidate said about a question across the conversations.`;
 
 /** Spoken first when a call has no other opening to use. */
 export const DEFAULT_VOICE_OPENING = 'Hello. Let us begin the interview.';

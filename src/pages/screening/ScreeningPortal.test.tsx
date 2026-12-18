@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ScreeningPortal from "./ScreeningPortal";
 
@@ -6,7 +6,7 @@ const mock = vi.hoisted(() => ({ session: null as any }));
 vi.mock("@/hooks/useScreeningSession", () => ({ useScreeningSession: () => mock.session }));
 vi.mock("@/hooks/useProctoring", () => ({ useProctoring: () => ({ isFullscreen: true, enterFullscreen: vi.fn() }), fullscreenSupported: () => false, exitFullscreen: vi.fn() }));
 vi.mock("@/components/code/MonacoCodeEditor", () => ({ default: () => null, preloadEditor: vi.fn() }));
-vi.mock("@/components/screening/LiveInterview", () => ({ default: ({ onProgress }: { onProgress: (n: number) => void }) => <button onClick={() => onProgress(1)}>Advance guided question</button> }));
+vi.mock("@/components/screening/LiveInterview", () => ({ default: () => <p>Live interview</p> }));
 
 describe("overall tracker during a live voice interview", () => {
   beforeEach(() => {
@@ -27,9 +27,10 @@ describe("overall tracker during a live voice interview", () => {
     render(<ScreeningPortal />);
     expect(screen.getByRole("progressbar", { name: "Total test progress" }).getAttribute("aria-valuetext")).toBe("2 of 7 questions answered");
   });
-  it("immediately adds the guided completion while preserving earlier sections", () => {
+  it("passes the interview no question controls and keeps the tracker unchanged while it runs", () => {
     render(<ScreeningPortal />);
-    fireEvent.click(screen.getByRole("button", { name: "Advance guided question" }));
-    expect(screen.getByRole("progressbar", { name: "Total test progress" }).getAttribute("aria-valuetext")).toBe("3 of 7 questions answered");
+    expect(screen.getByText("Live interview")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Next question/ })).toBeNull();
+    expect(screen.getByRole("progressbar", { name: "Total test progress" }).getAttribute("aria-valuetext")).toBe("2 of 7 questions answered");
   });
 });

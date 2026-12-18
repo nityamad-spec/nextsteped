@@ -5,15 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { callRunner, type RunnerSnapshot } from "@/lib/screeningRunner";
-import { formatClock } from "@/lib/screeningRunner";
-import { newQuestionWait, noteInterviewerLevel, stepQuestionWait, readVoicePlace, voiceQuestionRemaining, voiceQuestionSchedule, writeVoicePlace, type QuestionWait } from "@/lib/screeningVoicePacing";
-import { openVoiceCueChannel, type VoiceCueChannel } from "@/lib/screeningVoiceCue";
-import VoiceTimingInstructions from "./VoiceTimingInstructions";
+import VoiceTimingInstructions, { minutesPerAnswer } from "./VoiceTimingInstructions";
 
 type Voice = NonNullable<NonNullable<RunnerSnapshot["section"]>["voice"]>;
-
-/** After the spoken request ends, the interviewer may still be finishing a word; ignore that tail. */
-const CUE_SETTLE_MS = 1000;
 
 const CALL_ERRORS: Record<string, string> = {
   at_capacity: "All interview lines are busy. Try again in a moment.",
@@ -23,12 +17,12 @@ const CALL_ERRORS: Record<string, string> = {
   autoplay_blocked: "Your browser blocked the interviewer's audio. Press the button again.",
 };
 
-/** One continuous spoken conversation with the interviewer for a whole voice section. */
-export default function LiveInterview({ token, voice, run, minutes, sectionSecondsLeft, placeKey, onProgress, onComplete }: {
-  /** Identifies this attempt's interview on the device, so a reloaded page keeps its question. */
-  placeKey?: string;
-  token: string; voice: Voice; run: (body: Record<string, unknown>) => Promise<void>;
-  minutes: number; sectionSecondsLeft: number; onProgress: (count: number) => void; onComplete: () => void;
+/**
+ * One continuous spoken conversation with the interviewer for a whole voice section. The interviewer
+ * paces the questions; the screen shows no per-question timer or controls, only the section countdown.
+ */
+export default function LiveInterview({ token, voice, run, minutes }: {
+  token: string; voice: Voice; run: (body: Record<string, unknown>) => Promise<void>; minutes: number;
 }) {
   const [phase, setPhase] = useState<"idle" | "connecting" | "active">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -39,41 +33,9 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
   const rowId = useRef<string | null>(null);
   const startError = useRef<string | null>(null);
   const mounted = useRef(true);
-  const schedule = voiceQuestionSchedule(voice.question_limits, minutes, voice.question_count);
-  const [completed, setCompleted] = useState(() => readVoicePlace(placeKey, schedule.length));
-  const completedRef = useRef(completed);
-  /** How the server opened the current call: on a rejoin the interviewer asks the reached question straight away. */
-  const opening = useRef<{ kind: "greeting" | "question"; start: number }>({ kind: "greeting", start: 1 });
-  const [questionDeadline, setDeadline] = useState<number | null>(null);
-  const deadlineRef = useRef<number | null>(null);
-  const setQuestionDeadline = (value: number | null) => { deadlineRef.current = value; setDeadline(value); };
-  // The allowance starts only after the interviewer has finished asking the question.
-  const [asking, setAsking] = useState(false);
-  const wait = useRef<QuestionWait | null>(null);
-  const cue = useRef<VoiceCueChannel | null>(null);
-  const [cueReady, setCueReady] = useState(false);
-  const ending = useRef(false);
-  const moving = useRef(false);
-  const [movingOn, setMovingOn] = useState(false);
-  const [clock, setClock] = useState(Date.now);
-  const finished = useRef(false);
-  const callbacks = useRef({ onProgress, onComplete });
-  callbacks.current = { onProgress, onComplete };
-  const remaining = questionDeadline === null ? schedule[completed] ?? 0
-    : voiceQuestionRemaining(schedule[completed] ?? 0, questionDeadline, clock, sectionSecondsLeft);
-
-  const setPlace = (next: number) => { completedRef.current = next; setCompleted(next); writeVoicePlace(placeKey, next); callbacks.current.onProgress(next); };
-  // A reloaded page reports the questions it had already left behind.
-  useEffect(() => { if (completedRef.current > 0) callbacks.current.onProgress(completedRef.current); }, []);
-
-  const closeCue = () => {
-    cue.current?.close(); cue.current = null;
-    if (mounted.current) { setCueReady(false); }
-  };
 
   /** Tells the server the conversation is over; safe to call more than once. */
   const close = useCallback(async () => {
-    closeCue();
     const id = rowId.current;
     const runId = call.current?.getRunId() ?? null;
     rowId.current = null;
@@ -97,59 +59,6 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
     };
   }, []);
 
-  const finishInterview = useCallback(async () => {
-    if (finished.current) return;
-    finished.current = true;
-    setQuestionDeadline(null);
-    await call.current?.stop().catch(() => undefined);
-    await close();
-    if (mounted.current) callbacks.current.onComplete();
-  }, [close]);
-
-  const advance = useCallback(() => {
-    if (finished.current || moving.current || wait.current || ending.current) return;
-    const next = Math.min(schedule.length, completedRef.current + 1);
-    setPlace(next);
-    ending.current = next >= schedule.length;
-    // Every transition sends the same cue, including the final closing request.
-    setQuestionDeadline(null);
-    wait.current = newQuestionWait(Number.POSITIVE_INFINITY, 1);
-    setAsking(true);
-    moving.current = true;
-    setMovingOn(true);
-    void (cue.current?.play() ?? Promise.resolve(false)).catch(() => false).then((played) => {
-      moving.current = false;
-      if (!mounted.current) return;
-      setMovingOn(false);
-      if (!played) setError('The move-on request could not be sent. Say “next question” aloud to the interviewer.');
-      if (wait.current) wait.current = newQuestionWait(Date.now() + (played ? CUE_SETTLE_MS : 0), 1);
-    });
-  }, [schedule.join(","), placeKey]);
-
-  useEffect(() => {
-    if (!asking) return;
-    const timer = setInterval(() => {
-      const now = Date.now();
-      if (!wait.current || !stepQuestionWait(wait.current, now)) return;
-      wait.current = null;
-      setAsking(false);
-      if (ending.current) { void finishInterview(); return; }
-      setClock(now);
-      setQuestionDeadline(now + (schedule[completedRef.current] ?? 0) * 1000);
-    }, 250);
-    return () => clearInterval(timer);
-  }, [asking, schedule.join(","), finishInterview]);
-
-  // Pacing continues through a dropped call; reconnecting never resets the current allowance.
-  useEffect(() => {
-    if (questionDeadline === null) return;
-    const timer = setInterval(() => setClock(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, [questionDeadline]);
-  useEffect(() => {
-    if (questionDeadline !== null && remaining === 0 && sectionSecondsLeft > 0) advance();
-  }, [questionDeadline, remaining, sectionSecondsLeft, advance]);
-
   const start = async () => {
     setError(null);
     setPhase("connecting");
@@ -159,9 +68,8 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
       const next = new WebCall({
         getSession: async () => {
           try {
-            const minted = await callRunner<{ session: never; call_id: string; opening?: "greeting" | "question"; start_question?: number }>({ action: "voice_call_start", token, resume_from: completedRef.current + 1 });
+            const minted = await callRunner<{ session: never; call_id: string }>({ action: "voice_call_start", token });
             rowId.current = minted.call_id;
-            opening.current = { kind: minted.opening === "question" ? "question" : "greeting", start: minted.start_question ?? 1 };
             return minted.session;
           } catch (e) { startError.current = (e as Error).message; throw e; }
         },
@@ -169,29 +77,9 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
       call.current = next;
       next.on("call-start", () => {
         setPhase("active");
-        // A first call opens with a greeting before the question, so wait for both. A rejoin opens on the
-        // reached question itself: that question's allowance starts again once it has been asked. An
-        // interviewer that cannot resume starts over, and an allowance already running is left alone.
-        const resumed = opening.current.kind === "question";
-        if (resumed && !finished.current) {
-          const place = Math.min(schedule.length - 1, Math.max(0, opening.current.start - 1));
-          if (place !== completedRef.current) setPlace(place);
-          setQuestionDeadline(null);
-        }
-        if (deadlineRef.current === null && !finished.current) { wait.current = newQuestionWait(Date.now(), resumed ? 1 : 2); setAsking(true); }
-        // Only Next and expiry send navigation cues; microphone silence never advances.
-        void openVoiceCueChannel(next).then((channel) => {
-          if (call.current !== next || !mounted.current) return channel?.close();
-          cue.current = channel;
-          setCueReady(channel !== null);
-          if (channel && next.isMuted()) channel.setMuted(true);
-        });
         if (rowId.current) void callRunner({ action: "voice_call_connected", token, call_id: rowId.current }).catch(() => undefined);
       });
-      next.on("volume-level", (level) => {
-        setSpeaking(level > 0.04);
-        if (wait.current) noteInterviewerLevel(wait.current, level > 0.04, Date.now());
-      });
+      next.on("volume-level", (level) => setSpeaking(level > 0.04));
       next.on("error", (e) => setError(startError.current ?? CALL_ERRORS[e.code] ?? "The interview could not continue. Try again."));
       next.on("call-end", () => { setPhase("idle"); setSpeaking(false); setMuted(false); void close(); });
       await next.start();
@@ -204,10 +92,11 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
   };
 
   const hangUp = async () => { await call.current?.stop().catch(() => undefined); setPhase("idle"); await close(); };
-  // With the mixer in place the call's own mute would also silence the spoken "move on" request.
-  const toggleMute = () => { const next = !muted; if (cue.current) cue.current.setMuted(next); else call.current?.setMuted(next); setMuted(next); };
+  const toggleMute = () => { const next = !muted; call.current?.setMuted(next); setMuted(next); };
   const hadConversation = voice.calls_used > 0;
-  const questions = `${voice.question_count} question${voice.question_count === 1 ? "" : "s"}`;
+  const count = voice.question_count;
+  const questions = `${count} question${count === 1 ? "" : "s"}`;
+  const per = minutesPerAnswer(minutes, count);
 
   return (
     <Card>
@@ -216,20 +105,6 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
         <CardDescription>You'll speak with an AI interviewer who asks {questions}, one at a time, in a single conversation. Answer out loud, as you would in a real interview.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {(questionDeadline !== null || asking) && completed < schedule.length && <div className="space-y-2 rounded-md border p-4 text-center">
-          <p className="font-medium">Question {completed + 1} of {schedule.length}</p>
-          <p className={`font-mono text-3xl tabular-nums ${remaining < 30 ? "text-destructive" : ""}`} aria-label="Question time remaining">{formatClock(remaining)}</p>
-          {asking && <p className="text-sm font-medium" role="status">{movingOn ? "Asking the interviewer to move on…" : "The interviewer is asking this question. Your time starts when they finish."}</p>}
-          <p className="text-sm text-muted-foreground">{completed} of {schedule.length} questions completed</p>
-          <ul className="list-disc space-y-1 pl-5 text-left text-sm text-muted-foreground">
-            <li>Answer in <strong>{formatClock(schedule[completed] ?? 0)}</strong>. Timing starts after the question is asked.</li>
-            <li>Done? Click <strong>{completed + 1 === schedule.length ? "Finish interview" : "Next question"}</strong>.</li>
-            <li>Quiet? The timer keeps running. You move on when time runs out.</li>
-          </ul>
-          {!cueReady && <p className="text-sm text-muted-foreground">After clicking, say “next question” aloud if the interviewer does not move on.</p>}
-          <Button onClick={() => advance()} disabled={phase !== "active" || sectionSecondsLeft <= 0 || asking}>{completed + 1 === schedule.length ? "Finish interview" : "Next question"}</Button>
-        </div>}
-        {ending.current && asking && <p role="status">The interviewer is closing the interview…</p>}
         {phase === "active" ? (
           <div className="flex flex-col items-center gap-4 py-6 text-center" aria-live="polite">
             <span className={`flex h-24 w-24 items-center justify-center rounded-full bg-primary/10 text-primary transition-transform duration-150 ${speaking ? "scale-110 ring-4 ring-primary/30" : ""}`}>
@@ -238,6 +113,11 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
             <div>
               <p className="font-medium">{speaking ? "Interviewer is speaking" : muted ? "Your microphone is muted" : "Listening to you"}</p>
             </div>
+            <ul className="list-disc space-y-1 pl-5 text-left text-sm text-muted-foreground" data-testid="interview-pacing">
+              <li>{questions} in {minutes} minutes: aim for roughly <strong>{per} minute{per === 1 ? "" : "s"}</strong> per answer.</li>
+              <li>The interviewer moves to the next question after you finish answering.</li>
+              <li>The timer at the top shows the time left for the whole interview.</li>
+            </ul>
             <div className="flex flex-wrap justify-center gap-2">
               <Button variant="outline" onClick={toggleMute}>{muted ? <MicOff className="mr-2 h-4 w-4" /> : <Mic className="mr-2 h-4 w-4" />}{muted ? "Unmute" : "Mute"}</Button>
               <Button variant="destructive" onClick={() => setConfirmEnd(true)}><PhoneOff className="mr-2 h-4 w-4" />End interview</Button>
@@ -245,25 +125,26 @@ export default function LiveInterview({ token, voice, run, minutes, sectionSecon
           </div>
         ) : phase === "connecting" ? (
           <p className="flex items-center justify-center gap-2 py-10 text-sm" role="status"><Loader2 className="h-4 w-4 animate-spin" />Connecting you to the interviewer…</p>
-        ) : hadConversation && !finished.current ? (
+        ) : hadConversation ? (
           <div className="space-y-3">
             <p className="flex items-center gap-1.5 text-sm text-primary"><CheckCircle2 className="h-4 w-4" />Interview saved</p>
+            <p className="text-sm text-muted-foreground">If the interviewer finished all the questions, finish this section below.</p>
             {voice.can_start ? (
               <>
-                <p className="text-sm text-muted-foreground">If you were cut off, you can rejoin once. {voice.resumes ? `The interviewer continues from question ${Math.min(schedule.length, completed + 1)}` : "The interviewer starts again from the beginning"}, and both conversations are reviewed together.</p>
+                <p className="text-sm text-muted-foreground">If you were cut off, you can rejoin once. The interviewer starts again from the first question, and both conversations are reviewed together.</p>
                 <Button variant="outline" onClick={start}><Phone className="mr-2 h-4 w-4" />Rejoin interview</Button>
               </>
-            ) : <p className="text-sm text-muted-foreground">You have no reconnections left. Finish this section to continue.</p>}
+            ) : <p className="text-sm text-muted-foreground">You have no reconnections left.</p>}
           </div>
         ) : (
           <div className="space-y-3">
-            <VoiceTimingInstructions minutes={minutes} schedule={schedule} />
+            <VoiceTimingInstructions minutes={minutes} count={count} />
             <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
               <li>Find a quiet place. Headphones give the clearest sound.</li>
               <li>Wait for each question, then answer. You can ask the interviewer to repeat one.</li>
               <li>The conversation is recorded and reviewed after the test.</li>
             </ul>
-            {voice.can_start && !finished.current
+            {voice.can_start
               ? <Button onClick={start}><Phone className="mr-2 h-4 w-4" />Start interview</Button>
               : <p className="text-sm text-muted-foreground">The interview can no longer be started in this section.</p>}
           </div>

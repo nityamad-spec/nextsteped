@@ -1,7 +1,9 @@
 # Roadmap
 
+- [x] Switch screening voice to a natural interviewer-led conversation: per-question countdown, Next button, spoken cue and question tracker removed; start and in-call instructions give the interview length, question count and roughly 2 minutes per answer; rejoin starts from question 1. Section is already 12 minutes. No database changes or live Bolna agent edits.
+- [ ] Owner replace the progression rule in each of the four Bolna canvases with natural progression, set each agent's call time limit to 12 minutes, and run a real microphone interview; publish the app for the public site.
+
 - [x] Replace screening voice silence progression with Next/expiry only; 37 focused tests and five isolated Chromium interview checks pass (answer + silence, manual Next, expiry, full allowance reset, final closing); screening sync function deployed, build OK. No schema, scoring, live Bolna canvas or candidate data changes.
-- [ ] Owner align each manually managed Bolna canvas with manual/expiry-only progression and test a real microphone call; prompt obedience and live cue recognition cannot be guaranteed by the simulated checks. Publish the app for the public site to use the new screen.
 
 - [x] Simplify Bolna linking to the top Question sets pills, one agent field and selected-set status. Six focused tests and five Chromium checks pass for retained edits, intercepted save/reload, status and published lock; build OK. Shared sync settings labeled honestly; no schema, live mappings or distribution changes.
 
@@ -27,7 +29,6 @@
 
 - [x] Update and deploy patient Bolna sync defaults (1000ms endpointing, 800ms delay, four-word interruption threshold and hesitation guidance); seven focused tests pass and both deployed sync functions reject invalid authentication. Existing agents require an admin sync; real hesitation behavior requires a microphone call.
 
-- [ ] Admin update the current Behavioral / Voice section to 12 minutes — separate test-settings change; stored duration is intentionally untouched here.
 - [x] Add live-voice question countdowns, authored timing instructions, Next/expiry progress: 38 focused checks and simulated candidate browser checks pass; runner deployed, no database or grading changes. Real Bolna conversation remains unverified.
 
 - [x] Add admin grading worker selector (1, 2, 5, 10, 20, 50), default 5, disabled during grading, with high-load warning for 20/50. Six concurrency tests and simulated browser checks (2/50 workers, all choices and narrow screen) pass; no live grading or database changes.

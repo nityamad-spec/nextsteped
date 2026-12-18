@@ -41,19 +41,17 @@ describe("single-agent behavioral question sets", () => {
     expect(() => buildBolnaSystemPrompt({ ...draft, agentPrompt: "" })).toThrow("interviewer instructions");
   });
 
-  it("requires screen-controlled progression with at most one short-answer follow-up only for screening's resumable interviewer", () => {
+  it("lets screening's resumable interviewer pace the questions itself with at most one short-answer follow-up", () => {
     const prompt = buildBolnaSystemPrompt({ ...draft, resumable: true });
-    expect(prompt).toContain("Never independently ask the next question");
-    expect(prompt).toContain("a Next question click or timer expiry");
-    expect(prompt).toContain("After each answer, remain silent and wait.");
+    expect(prompt).toContain("Natural progression");
+    expect(prompt).toContain("ask the next question in the set that you have not asked yet");
     expect(prompt).toContain("at most one brief follow-up about the SAME question");
-    expect(prompt).toContain('Never say "Please move on to the next question." yourself');
-    expect(prompt).toContain("Candidate silence, an acknowledgement or an answer ending is NEVER permission to advance");
+    expect(prompt).toContain("about two minutes per question");
     expect(prompt).toContain("wait for yes before asking question 1");
-    expect(prompt).not.toContain("after answer completion");
-    expect(prompt).toContain("takes priority over ALL other interviewer instructions");
-    expect(prompt).toContain("Filler sounds, incomplete thoughts and short thinking pauses are not completed answers");
-    expect(prompt).toContain("repeat only that question; do not advance");
-    expect(buildBolnaSystemPrompt(draft)).not.toContain("Screening screen-controlled progression");
+    expect(prompt).not.toContain("Please move on to the next question.");
+    expect(prompt).not.toContain("remain silent and wait");
+    expect(prompt).not.toContain("move-on request");
+    expect(buildBolnaSystemPrompt(draft)).not.toContain("Natural progression");
+    expect(buildBolnaSystemPrompt(draft)).toContain('"Please move on to the next question."');
   });
 });
