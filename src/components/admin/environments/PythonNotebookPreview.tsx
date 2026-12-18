@@ -134,7 +134,7 @@ function Notebook({ variant, runtime }: { variant: NotebookVariant; runtime: Run
       </div>
     </div>
     {runtime.error && <div role="alert" className="break-words rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{runtime.error}<Button variant="outline" size="sm" className="mt-2 block" onClick={reset} disabled={busy}>Retry Python</Button></div>}
-    {variant === 'gpu' && <p role="note" className="rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground">Cells run on a Runpod serverless GPU from the 16 GB pool, on whichever card has capacity. The first run can take a minute or two while a worker starts, and GPU time is billed to the connected Runpod account. Each cell can run for up to 2 minutes.</p>}
+    {variant === 'gpu' && <p role="note" className="rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground">Cells run on a Runpod serverless GPU from the 16 GB pool, on whichever card has capacity. The first run can take a minute or two while a worker starts, and GPU time is billed to the connected Runpod account. Each cell can run for up to 2 minutes. Packages a cell imports that the worker does not have are installed first, which can add a few minutes.</p>}
     {runtime.notice && <p role="alert" className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">{runtime.notice}</p>}
     <p className="text-xs text-muted-foreground">Shortcuts: Shift+Enter runs a cell · Esc, then A / B adds a code cell above / below (Shift+A / Shift+B for text) · D, D deletes · Enter edits</p>
     <div className="space-y-4 pt-2">
@@ -150,6 +150,7 @@ function Notebook({ variant, runtime }: { variant: NotebookVariant; runtime: Run
           </div>
           {cell.kind === 'markdown' ? <NotebookMarkdownCell value={cell.code} onChange={code => update(cell.id, { code })} index={index + 1} readOnly={busy} onShiftEnter={() => runAndAdvance(cell)} onEscape={() => selectCell(cell.id)} /> : <MonacoCodeEditor ariaLabel={`Python code cell ${index + 1}`} language="python" value={cell.code} readOnly={busy} onChange={code => update(cell.id, { code })} height={notebookEditorHeight(cell.code)} lineHeight={24} onShiftEnter={() => runAndAdvance(cell)} onEscape={() => selectCell(cell.id)} />}
           {cell.output && <div role="log" aria-label={`Output cell ${index + 1}`} className="max-h-60 overflow-auto border-t bg-muted/30 px-4 py-3 font-mono text-sm leading-6">
+            {cell.output.note && <p className="font-sans text-xs text-muted-foreground">{cell.output.note}</p>}
             {cell.output.stdout && <pre className="whitespace-pre-wrap break-words">{cell.output.stdout}</pre>}
             {cell.output.result && <pre className="whitespace-pre-wrap break-words text-primary">{cell.output.result}</pre>}
             {cell.output.stderr && <pre className="whitespace-pre-wrap break-words text-destructive">{cell.output.stderr}</pre>}

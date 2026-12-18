@@ -1,7 +1,7 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
-import { ENDPOINT_NAME, EXECUTION_TIMEOUT_MS, HANDLER_SOURCE, MAX_CODE_LENGTH, endpointSpec, gpuJobView } from './endpoint.ts';
+import { ENDPOINT_FAMILY, ENDPOINT_NAME, EXECUTION_TIMEOUT_MS, HANDLER_SOURCE, MAX_CODE_LENGTH, endpointSpec, gpuJobView } from './endpoint.ts';
 
 const MANAGE = 'https://api.runpod.io/v2/serverless';
 const JOBS = 'https://api.runpod.ai/v2';
@@ -31,33 +31,37 @@ async function runpod(key: string, url: string, init: RequestInit = {}) {
   return body as Record<string, unknown> | null;
 }
 
-type Listed = { id: string; createdAt: string };
-/** Every endpoint on the account carrying this app's exact name, oldest first. */
-async function ownEndpoints(key: string): Promise<Listed[]> {
+type Listed = { id: string; name: string; createdAt: string };
+/** Every endpoint on the account that this app created (any version), oldest first. */
+async function appEndpoints(key: string): Promise<Listed[]> {
   const found: Listed[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < 20; page++) {
     const listed = await runpod(key, cursor ? `${MANAGE}?cursor=${encodeURIComponent(cursor)}` : MANAGE);
     const endpoints = Array.isArray(listed?.endpoints) ? (listed!.endpoints as { id?: string; name?: string; createdAt?: string }[]) : [];
-    for (const endpoint of endpoints) if (endpoint.name === ENDPOINT_NAME && typeof endpoint.id === 'string') found.push({ id: endpoint.id, createdAt: endpoint.createdAt ?? '' });
+    for (const endpoint of endpoints) if (typeof endpoint.name === 'string' && ENDPOINT_FAMILY.test(endpoint.name) && typeof endpoint.id === 'string') found.push({ id: endpoint.id, name: endpoint.name, createdAt: endpoint.createdAt ?? '' });
     const pagination = (listed?.pagination ?? {}) as { hasNextPage?: boolean; nextCursor?: string | null };
     if (!pagination.hasNextPage || !pagination.nextCursor) break;
     cursor = pagination.nextCursor;
   }
   return found.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
+const current = (all: Listed[]) => all.filter((endpoint) => endpoint.name === ENDPOINT_NAME);
 
 /** Finds this app's endpoint by name, creating it on first use. Other endpoints on the account are never touched. */
 async function ensureEndpoint(key: string): Promise<string> {
   if (cachedEndpoint) return cachedEndpoint;
-  const existing = await ownEndpoints(key);
+  const all = await appEndpoints(key);
+  const existing = current(all);
   if (existing.length) return (cachedEndpoint = existing[0].id);
   const created = await runpod(key, MANAGE, { method: 'POST', body: JSON.stringify(endpointSpec(btoa(HANDLER_SOURCE))) });
   if (typeof created?.id !== 'string') throw new ProviderError('Runpod did not return the new endpoint.');
   console.log('Created Runpod serverless endpoint', ENDPOINT_NAME);
   // Two first runs at once can both create one. Everyone settles on the oldest, and the copy made here is removed if it lost.
-  const settled = (await ownEndpoints(key).catch(() => []))[0]?.id ?? created.id;
+  const settled = current(await appEndpoints(key).catch(() => []))[0]?.id ?? created.id;
   if (settled !== created.id) await runpod(key, `${MANAGE}/${created.id}`, { method: 'DELETE' }).catch(() => undefined);
+  // Endpoints left by an earlier version of this notebook are no longer used: remove them so they cannot start workers.
+  for (const old of all) await runpod(key, `${MANAGE}/${old.id}`, { method: 'DELETE' }).then(() => console.log('Removed superseded endpoint', old.name)).catch(() => console.error('Could not remove superseded endpoint', old.name));
   return (cachedEndpoint = settled);
 }
 

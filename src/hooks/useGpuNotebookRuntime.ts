@@ -8,6 +8,14 @@ const POLL_MS = 2000;
 export const GPU_RUN_LIMIT_MS = 10 * 60 * 1000;
 const READY = 'GPU runtime ready';
 
+/** What the cell's output says about packages the worker installed for it. */
+export function installNote(installed: string[], failed: string[]): string {
+  return [
+    installed.length ? `Installed ${installed.join(', ')} for this cell.` : '',
+    failed.length ? `Could not install ${failed.join(', ')} automatically.` : '',
+  ].filter(Boolean).join(' ');
+}
+
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke('runpod-gpu-notebook', { body });
   if (error) {
@@ -72,14 +80,15 @@ export function useGpuNotebookRuntime() {
             if (run.stopped) return;
             const seconds = `${Math.round(waited / 1000)}s`;
             if (view.state === 'queued') setDetail(view.phase === 'starting' ? `Starting a GPU worker… ${seconds}` : `Waiting for an available 16 GB GPU… ${seconds}`);
-            else if (view.state === 'running') setDetail(`Running on GPU… ${seconds}`);
+            else if (view.state === 'running') setDetail(view.installing ? `Installing ${view.installing}… ${seconds}` : `Running on GPU… ${seconds}`);
             else if (view.state === 'failed') return finish(() => resolve({ stdout: '', stderr: '', result: '', error: view.error }));
             else {
-              const { fresh, gpu: name, vram_gb, seconds: _elapsed, ...output } = view.output;
+              const { fresh, gpu: name, vram_gb, seconds: _elapsed, installed, install_failed, ...output } = view.output;
+              const note = installNote(installed, install_failed);
               setNotice(fresh && completed.current ? 'A new GPU worker picked up this run, so variables from earlier cells were cleared. Use Run all to rebuild them.' : '');
               completed.current = true;
               setGpu(name ? `${name}${vram_gb ? ` · ${vram_gb} GB` : ''}` : null);
-              return finish(() => resolve(output));
+              return finish(() => resolve(note ? { ...output, note } : output));
             }
           }
         } catch (error) {

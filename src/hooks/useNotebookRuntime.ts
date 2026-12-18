@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type NotebookResult = { stdout: string; stderr: string; result: string; error?: string };
+export type NotebookResult = { stdout: string; stderr: string; result: string; error?: string; /** Shown above the output, e.g. packages installed for the cell. */ note?: string };
 export type NotebookRuntimeStatus = 'loading' | 'packages' | 'ready' | 'running' | 'stopped' | 'error';
 export function useNotebookRuntime() {
   const [status, setStatus] = useState<NotebookRuntimeStatus>('loading');
