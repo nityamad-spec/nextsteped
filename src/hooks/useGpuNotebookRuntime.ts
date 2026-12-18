@@ -83,6 +83,8 @@ export function useGpuNotebookRuntime() {
             }
           }
         } catch (error) {
+          // Giving up on a run must not leave it queued on Runpod, where it could still start a worker.
+          if (run.jobId && !run.stopped) void call({ action: 'cancel', job_id: run.jobId }).catch(() => undefined);
           finish(() => reject(error instanceof Error ? error : new Error(String(error))));
         }
       })();

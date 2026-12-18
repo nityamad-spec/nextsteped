@@ -24,28 +24,41 @@ async function runpod(key: string, url: string, init: RequestInit = {}) {
   if (!res.ok) {
     console.error('Runpod request failed', res.status, url.replace(/\/v2\/[^/]+\//, '/v2/…/'), raw.slice(0, 300));
     const detail = body && typeof body === 'object' && typeof (body as { detail?: unknown }).detail === 'string' ? (body as { detail: string }).detail : '';
+    // The endpoint may have been removed or replaced: look it up again on the next request.
+    if (res.status === 404) cachedEndpoint = null;
     throw new ProviderError(res.status === 401 || res.status === 403 ? 'Runpod rejected the API key, or the key cannot manage serverless endpoints.' : `Runpod returned ${res.status}${detail ? `: ${detail.slice(0, 200)}` : '.'}`);
   }
   return body as Record<string, unknown> | null;
 }
 
-/** Finds this app's endpoint by name, creating it on first use. Other endpoints on the account are never touched. */
-async function ensureEndpoint(key: string): Promise<string> {
-  if (cachedEndpoint) return cachedEndpoint;
+type Listed = { id: string; createdAt: string };
+/** Every endpoint on the account carrying this app's exact name, oldest first. */
+async function ownEndpoints(key: string): Promise<Listed[]> {
+  const found: Listed[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < 20; page++) {
     const listed = await runpod(key, cursor ? `${MANAGE}?cursor=${encodeURIComponent(cursor)}` : MANAGE);
-    const endpoints = Array.isArray(listed?.endpoints) ? (listed!.endpoints as { id?: string; name?: string }[]) : [];
-    const match = endpoints.find((endpoint) => endpoint.name === ENDPOINT_NAME && typeof endpoint.id === 'string');
-    if (match) return (cachedEndpoint = match.id!);
+    const endpoints = Array.isArray(listed?.endpoints) ? (listed!.endpoints as { id?: string; name?: string; createdAt?: string }[]) : [];
+    for (const endpoint of endpoints) if (endpoint.name === ENDPOINT_NAME && typeof endpoint.id === 'string') found.push({ id: endpoint.id, createdAt: endpoint.createdAt ?? '' });
     const pagination = (listed?.pagination ?? {}) as { hasNextPage?: boolean; nextCursor?: string | null };
     if (!pagination.hasNextPage || !pagination.nextCursor) break;
     cursor = pagination.nextCursor;
   }
+  return found.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+}
+
+/** Finds this app's endpoint by name, creating it on first use. Other endpoints on the account are never touched. */
+async function ensureEndpoint(key: string): Promise<string> {
+  if (cachedEndpoint) return cachedEndpoint;
+  const existing = await ownEndpoints(key);
+  if (existing.length) return (cachedEndpoint = existing[0].id);
   const created = await runpod(key, MANAGE, { method: 'POST', body: JSON.stringify(endpointSpec(btoa(HANDLER_SOURCE))) });
   if (typeof created?.id !== 'string') throw new ProviderError('Runpod did not return the new endpoint.');
   console.log('Created Runpod serverless endpoint', ENDPOINT_NAME);
-  return (cachedEndpoint = created.id);
+  // Two first runs at once can both create one. Everyone settles on the oldest, and the copy made here is removed if it lost.
+  const settled = (await ownEndpoints(key).catch(() => []))[0]?.id ?? created.id;
+  if (settled !== created.id) await runpod(key, `${MANAGE}/${created.id}`, { method: 'DELETE' }).catch(() => undefined);
+  return (cachedEndpoint = settled);
 }
 
 Deno.serve(async (req) => {
