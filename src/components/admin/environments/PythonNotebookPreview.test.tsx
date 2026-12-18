@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import PythonNotebookPreview, { notebookEditorHeight } from './PythonNotebookPreview';
+import PythonNotebookPreview, { gpuDemos, notebookEditorHeight } from './PythonNotebookPreview';
 
 const runtime = vi.hoisted(() => ({ status: 'ready', error: '', start: vi.fn(), stop: vi.fn(), execute: vi.fn() }));
 vi.mock('@/hooks/useNotebookRuntime', () => ({ useNotebookRuntime: () => runtime }));
@@ -65,5 +65,19 @@ describe('Multi-cell Python notebook', () => {
     expect(runtime.start).toHaveBeenCalledOnce();
     expect(screen.queryByRole('log')).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Python code cell 1' })).toHaveValue('print(42)');
+  });
+  it('opens the Serverless GPU variant with matrix starters and says no GPU is used', async () => {
+    render(<TooltipProvider><PythonNotebookPreview variant="gpu" /></TooltipProvider>);
+    expect(screen.getByText('Python WASM · Local GPU Preview')).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent('No GPU is used and no RunPod compute is started');
+    expect(screen.getByRole('textbox', { name: 'Python code cell 1' })).toHaveValue(gpuDemos[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Run all' }));
+    await waitFor(() => expect(runtime.execute).toHaveBeenCalledTimes(3));
+    expect(runtime.execute.mock.calls.map(call => call[0])).toEqual(gpuDemos);
+  });
+  it('keeps the plain Python notebook free of GPU labels', () => {
+    open();
+    expect(screen.queryByText('Python WASM · Local GPU Preview')).not.toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 });

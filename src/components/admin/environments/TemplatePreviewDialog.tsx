@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import PythonNotebookPreview from './PythonNotebookPreview';
+import PythonNotebookPreview, { type NotebookVariant } from './PythonNotebookPreview';
 
 type Template = Tables<'global_environment_templates'>;
 type PreviewStatus = 'standby' | 'running' | 'stopped';
@@ -16,7 +16,8 @@ export default function TemplatePreviewDialog({ template, onClose }: { template:
   const [status, setStatus] = useState<PreviewStatus>('standby');
   const [fullscreen, setFullscreen] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
-  const isNotebook = template.slug === 'python-notebook';
+  const notebookVariant: NotebookVariant | null = template.slug === 'python-notebook' ? 'python' : template.slug === 'serverless-gpu' ? 'gpu' : null;
+  const isNotebook = notebookVariant !== null;
   const config = template.integration_config;
   const provider = config && typeof config === 'object' && !Array.isArray(config) && typeof config.provider === 'string'
     ? config.provider : 'Not configured';
@@ -49,7 +50,7 @@ export default function TemplatePreviewDialog({ template, onClose }: { template:
         <DialogTitle className="flex items-center gap-2 min-w-0"><Server className="h-5 w-5 shrink-0 text-primary" /><span className="break-words min-w-0">{template.title} — Preview</span></DialogTitle>
         <DialogDescription className="sr-only">{template.title} environment preview</DialogDescription>
       </DialogHeader>
-      {isNotebook ? (fullscreen ? <div className={`w-full ${fullscreenPad}`}><PythonNotebookPreview /></div> : <PythonNotebookPreview />) : <>
+      {isNotebook ? (fullscreen ? <div className={`w-full ${fullscreenPad}`}><PythonNotebookPreview variant={notebookVariant} /></div> : <PythonNotebookPreview variant={notebookVariant} />) : <>
       <div className="flex flex-wrap items-center gap-2 border-b pb-4">
         <Badge variant="outline" className="capitalize">{template.category}</Badge>
         <Badge variant="secondary" className="break-all">{provider}</Badge>

@@ -13,6 +13,13 @@ const demos = [
   '# Variables persist between cells\nscores = [72, 85, 91, 68, 94]\nprint(f"Average score: {sum(scores) / len(scores):.1f}")',
   '# Reuse the scores from the cell above\nimport statistics\nprint(f"Median: {statistics.median(scores)}")\nprint("Above 80:", [score for score in scores if score > 80])',
 ];
+/** Matrix and vector starters for the Serverless GPU template. They run in WebAssembly on this device until RunPod is attached. */
+export const gpuDemos = [
+  '# Vectors: the building block of GPU workloads\nimport numpy as np\na = np.array([1.0, 2.0, 3.0])\nb = np.array([4.0, 5.0, 6.0])\nprint("a + b =", a + b)\nprint("dot(a, b) =", a @ b)\nprint("|a| =", round(float(np.linalg.norm(a)), 4))',
+  '# Matrix multiplication (reuses NumPy from the cell above)\nA = np.arange(1, 7).reshape(2, 3)\nB = np.arange(1, 7).reshape(3, 2)\nprint("A =\\n", A)\nprint("B =\\n", B)\nprint("A @ B =\\n", A @ B)',
+  '# A batched workload: time a 300 x 300 matrix product\nimport time\nrng = np.random.default_rng(0)\nX = rng.standard_normal((300, 300))\nstart = time.perf_counter()\nY = X @ X.T\nprint(f"Result shape: {Y.shape}")\nprint(f"Elapsed on this device: {(time.perf_counter() - start) * 1000:.1f} ms")',
+];
+export type NotebookVariant = 'python' | 'gpu';
 
 const LINE = 24;
 const MAX_CELL_LINES = 25;
@@ -29,9 +36,9 @@ function InsertDivider({ after, disabled, onInsert }: { after: number; disabled:
   </div>;
 }
 
-export default function PythonNotebookPreview() {
+export default function PythonNotebookPreview({ variant = 'python' }: { variant?: NotebookVariant }) {
   const runtime = useNotebookRuntime();
-  const [cells, setCells] = useState<Cell[]>(() => demos.map((code, id) => ({ id, kind: 'code', code })));
+  const [cells, setCells] = useState<Cell[]>(() => (variant === 'gpu' ? gpuDemos : demos).map((code, id) => ({ id, kind: 'code', code })));
   const [batch, setBatch] = useState(false);
   const nextId = useRef(3);
   const count = useRef(0);
@@ -109,7 +116,7 @@ export default function PythonNotebookPreview() {
 
   return <div className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-      <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" role="status">{(runtime.status === 'loading' || runtime.status === 'packages') && <Loader2 className="mr-1 h-3 w-3 animate-spin motion-reduce:animate-none" />}{runtime.status === 'loading' ? 'Loading Python…' : runtime.status === 'packages' ? 'Loading packages…' : runtime.status === 'ready' ? 'Python ready' : runtime.status === 'running' ? 'Executing' : runtime.status === 'stopped' ? 'Stopped' : 'Runtime unavailable'}</Badge></div>
+      <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" role="status">{(runtime.status === 'loading' || runtime.status === 'packages') && <Loader2 className="mr-1 h-3 w-3 animate-spin motion-reduce:animate-none" />}{runtime.status === 'loading' ? 'Loading Python…' : runtime.status === 'packages' ? 'Loading packages…' : runtime.status === 'ready' ? 'Python ready' : runtime.status === 'running' ? 'Executing' : runtime.status === 'stopped' ? 'Stopped' : 'Runtime unavailable'}</Badge>{variant === 'gpu' && <Badge variant="secondary">Python WASM · Local GPU Preview</Badge>}</div>
       <div className="flex items-center gap-1">
         <Button size="sm" onClick={() => void runAll()} disabled={!ready}><Play className="mr-2 h-4 w-4" />Run all</Button>
         {iconControl('Restart Python', <RotateCcw className="h-4 w-4" />, reset, busy || runtime.status === 'loading')}
@@ -117,6 +124,7 @@ export default function PythonNotebookPreview() {
       </div>
     </div>
     {runtime.error && <div role="alert" className="break-words rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{runtime.error}<Button variant="outline" size="sm" className="mt-2 block" onClick={reset} disabled={busy}>Retry Python</Button></div>}
+    {variant === 'gpu' && <p role="note" className="rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground">This preview runs Python in WebAssembly on this device’s processor. No GPU is used and no RunPod compute is started; Serverless GPU execution is not connected yet.</p>}
     <p className="text-xs text-muted-foreground">Shortcuts: Shift+Enter runs a cell · Esc, then A / B adds a code cell above / below (Shift+A / Shift+B for text) · D, D deletes · Enter edits</p>
     <div className="space-y-4 pt-2">
         {cells.map((cell, index) => <div key={cell.id} className="relative">{index > 0 && <InsertDivider after={index} disabled={busy} onInsert={kind => insertAt(index, kind)} />}<section ref={node => { if (node) sections.current.set(cell.id, node); else sections.current.delete(cell.id); }} tabIndex={0} onFocus={() => setSelected(cell.id)} onKeyDown={event => commandKey(event, cell, index)} className={`min-w-0 overflow-hidden rounded-md border bg-background outline-none ${selected === cell.id ? 'border-l-4 border-l-primary' : ''} focus-visible:ring-2 focus-visible:ring-ring`} aria-label={`Cell ${index + 1}`}>
