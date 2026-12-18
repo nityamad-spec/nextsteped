@@ -4,10 +4,12 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import PythonNotebookPreview, { gpuDemos, notebookEditorHeight } from './PythonNotebookPreview';
 
 const runtime = vi.hoisted(() => ({ status: 'ready', error: '', start: vi.fn(), stop: vi.fn(), execute: vi.fn() }));
+const gpuRuntime = vi.hoisted(() => ({ status: 'ready', error: '', start: vi.fn(), stop: vi.fn(), execute: vi.fn(), detail: 'GPU runtime ready', gpu: null as string | null, notice: '' }));
 vi.mock('@/hooks/useNotebookRuntime', () => ({ useNotebookRuntime: () => runtime }));
+vi.mock('@/hooks/useGpuNotebookRuntime', () => ({ useGpuNotebookRuntime: () => gpuRuntime }));
 vi.mock('@/components/code/MonacoCodeEditor', () => ({ default: ({ value, onChange, ariaLabel, readOnly }: { value: string; onChange: (value: string) => void; ariaLabel: string; readOnly?: boolean }) => <textarea aria-label={ariaLabel} value={value} readOnly={readOnly} onChange={event => onChange(event.target.value)} /> }));
 const open = () => render(<TooltipProvider><PythonNotebookPreview /></TooltipProvider>);
-beforeEach(() => { vi.clearAllMocks(); runtime.status = 'ready'; runtime.execute.mockResolvedValue({ stdout: '42\n', stderr: '', result: '' }); });
+beforeEach(() => { vi.clearAllMocks(); runtime.status = 'ready'; runtime.execute.mockResolvedValue({ stdout: '42\n', stderr: '', result: '' }); gpuRuntime.gpu = null; gpuRuntime.notice = ''; gpuRuntime.execute.mockResolvedValue({ stdout: 'ok\n', stderr: '', result: '' }); });
 afterEach(cleanup);
 describe('Multi-cell Python notebook', () => {
   it('never executes Markdown in Run all, including after reordering and restart', async () => {
@@ -66,18 +68,28 @@ describe('Multi-cell Python notebook', () => {
     expect(screen.queryByRole('log')).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Python code cell 1' })).toHaveValue('print(42)');
   });
-  it('opens the Serverless GPU variant with matrix starters and says no GPU is used', async () => {
+  it('runs the Serverless GPU variant on the GPU runtime, with CUDA and matrix starters', async () => {
     render(<TooltipProvider><PythonNotebookPreview variant="gpu" /></TooltipProvider>);
-    expect(screen.getByText('Python WASM · Local GPU Preview')).toBeInTheDocument();
-    expect(screen.getByRole('note')).toHaveTextContent('No GPU is used and no RunPod compute is started');
-    expect(screen.getByRole('textbox', { name: 'Python code cell 1' })).toHaveValue(gpuDemos[0]);
+    expect(screen.getByText('Runpod Serverless · 16 GB GPU')).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent('billed to the connected Runpod account');
+    expect(gpuDemos).toHaveLength(5);
+    expect(gpuDemos[3]).toContain('torch.cuda.is_available()');
+    expect(gpuDemos[4]).toContain('C = A @ B');
     fireEvent.click(screen.getByRole('button', { name: 'Run all' }));
-    await waitFor(() => expect(runtime.execute).toHaveBeenCalledTimes(3));
-    expect(runtime.execute.mock.calls.map(call => call[0])).toEqual(gpuDemos);
+    await waitFor(() => expect(gpuRuntime.execute).toHaveBeenCalledTimes(5));
+    expect(gpuRuntime.execute.mock.calls.map(call => call[0])).toEqual(gpuDemos);
+    expect(runtime.execute).not.toHaveBeenCalled();
+  });
+  it('shows the card that ran the cell and warns when a new worker cleared the variables', () => {
+    gpuRuntime.gpu = 'NVIDIA RTX A4500 · 19.6 GB';
+    gpuRuntime.notice = 'A new GPU worker picked up this run, so variables from earlier cells were cleared. Use Run all to rebuild them.';
+    render(<TooltipProvider><PythonNotebookPreview variant="gpu" /></TooltipProvider>);
+    expect(screen.getByText('NVIDIA RTX A4500 · 19.6 GB')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('variables from earlier cells were cleared');
   });
   it('keeps the plain Python notebook free of GPU labels', () => {
     open();
-    expect(screen.queryByText('Python WASM · Local GPU Preview')).not.toBeInTheDocument();
+    expect(screen.queryByText('Runpod Serverless · 16 GB GPU')).not.toBeInTheDocument();
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 });

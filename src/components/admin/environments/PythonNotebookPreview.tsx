@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import MonacoCodeEditor from '@/components/code/MonacoCodeEditor';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useNotebookRuntime, type NotebookResult } from '@/hooks/useNotebookRuntime';
+import { useNotebookRuntime, type NotebookResult, type NotebookRuntimeStatus } from '@/hooks/useNotebookRuntime';
+import { useGpuNotebookRuntime } from '@/hooks/useGpuNotebookRuntime';
 import NotebookMarkdownCell from './NotebookMarkdownCell';
 
 type Cell = { id: number; kind: 'code' | 'markdown'; code: string; count?: number; output?: NotebookResult; running?: boolean };
@@ -13,12 +14,15 @@ const demos = [
   '# Variables persist between cells\nscores = [72, 85, 91, 68, 94]\nprint(f"Average score: {sum(scores) / len(scores):.1f}")',
   '# Reuse the scores from the cell above\nimport statistics\nprint(f"Median: {statistics.median(scores)}")\nprint("Above 80:", [score for score in scores if score > 80])',
 ];
-/** Matrix and vector starters for the Serverless GPU template. They run in WebAssembly on this device until RunPod is attached. */
+/** Starters for the Serverless GPU template: NumPy warm-ups, then CUDA setup and a GPU matrix product. All run on the Runpod worker. */
 export const gpuDemos = [
   '# Vectors: the building block of GPU workloads\nimport numpy as np\na = np.array([1.0, 2.0, 3.0])\nb = np.array([4.0, 5.0, 6.0])\nprint("a + b =", a + b)\nprint("dot(a, b) =", a @ b)\nprint("|a| =", round(float(np.linalg.norm(a)), 4))',
   '# Matrix multiplication (reuses NumPy from the cell above)\nA = np.arange(1, 7).reshape(2, 3)\nB = np.arange(1, 7).reshape(3, 2)\nprint("A =\\n", A)\nprint("B =\\n", B)\nprint("A @ B =\\n", A @ B)',
-  '# A batched workload: time a 300 x 300 matrix product\nimport time\nrng = np.random.default_rng(0)\nX = rng.standard_normal((300, 300))\nstart = time.perf_counter()\nY = X @ X.T\nprint(f"Result shape: {Y.shape}")\nprint(f"Elapsed on this device: {(time.perf_counter() - start) * 1000:.1f} ms")',
+  '# A batched workload: time a 300 x 300 matrix product\nimport time\nrng = np.random.default_rng(0)\nX = rng.standard_normal((300, 300))\nstart = time.perf_counter()\nY = X @ X.T\nprint(f"Result shape: {Y.shape}")\nprint(f"Elapsed on the CPU: {(time.perf_counter() - start) * 1000:.1f} ms")',
+  '# CUDA setup: confirm which GPU this notebook is running on\nimport torch\nassert torch.cuda.is_available(), "No CUDA device is visible to PyTorch"\ndevice = torch.device("cuda")\nprops = torch.cuda.get_device_properties(0)\nprint("PyTorch:", torch.__version__, "| CUDA:", torch.version.cuda)\nprint("GPU:", props.name)\nprint(f"VRAM: {props.total_memory / 1024**3:.1f} GB")',
+  '# Matrix multiplication on the GPU vs the CPU (4096 x 4096, float32)\nN = 4096\nA = torch.randn(N, N, device=device)\nB = torch.randn(N, N, device=device)\n_ = A @ B  # warm-up so start-up cost is not timed\ntorch.cuda.synchronize()\nstart = time.perf_counter()\nC = A @ B\ntorch.cuda.synchronize()\ngpu_ms = (time.perf_counter() - start) * 1000\nA_cpu, B_cpu = A.cpu(), B.cpu()\nstart = time.perf_counter()\nC_cpu = A_cpu @ B_cpu\ncpu_ms = (time.perf_counter() - start) * 1000\nprint(f"GPU: {gpu_ms:.1f} ms  ({2 * N**3 / gpu_ms / 1e6:.0f} GFLOPS)")\nprint(f"CPU: {cpu_ms:.1f} ms")\nprint(f"Speed-up: {cpu_ms / gpu_ms:.0f}x")\nprint("Result is on:", C.device, "| shape:", tuple(C.shape))\nprint(f"Largest difference from the CPU result: {(C.cpu() - C_cpu).abs().max().item():.4f}")',
 ];
+type Runtime = { status: NotebookRuntimeStatus; error: string; start: () => void; stop: () => void; execute: (code: string) => Promise<NotebookResult>; detail?: string; gpu?: string | null; notice?: string };
 export type NotebookVariant = 'python' | 'gpu';
 
 const LINE = 24;
@@ -36,11 +40,17 @@ function InsertDivider({ after, disabled, onInsert }: { after: number; disabled:
   </div>;
 }
 
+function LocalNotebook() { return <Notebook variant="python" runtime={useNotebookRuntime()} />; }
+function GpuNotebook() { return <Notebook variant="gpu" runtime={useGpuNotebookRuntime()} />; }
+/** The Python Notebook runs in the browser; the Serverless GPU variant sends each cell to a Runpod GPU worker. Only the chosen runtime is started. */
 export default function PythonNotebookPreview({ variant = 'python' }: { variant?: NotebookVariant }) {
-  const runtime = useNotebookRuntime();
+  return variant === 'gpu' ? <GpuNotebook /> : <LocalNotebook />;
+}
+
+function Notebook({ variant, runtime }: { variant: NotebookVariant; runtime: Runtime }) {
   const [cells, setCells] = useState<Cell[]>(() => (variant === 'gpu' ? gpuDemos : demos).map((code, id) => ({ id, kind: 'code', code })));
   const [batch, setBatch] = useState(false);
-  const nextId = useRef(3);
+  const nextId = useRef(cells.length);
   const count = useRef(0);
   const epoch = useRef(0);
   const sections = useRef(new Map<number, HTMLElement>());
@@ -116,7 +126,7 @@ export default function PythonNotebookPreview({ variant = 'python' }: { variant?
 
   return <div className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-      <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" role="status">{(runtime.status === 'loading' || runtime.status === 'packages') && <Loader2 className="mr-1 h-3 w-3 animate-spin motion-reduce:animate-none" />}{runtime.status === 'loading' ? 'Loading Python…' : runtime.status === 'packages' ? 'Loading packages…' : runtime.status === 'ready' ? 'Python ready' : runtime.status === 'running' ? 'Executing' : runtime.status === 'stopped' ? 'Stopped' : 'Runtime unavailable'}</Badge>{variant === 'gpu' && <Badge variant="secondary">Python WASM · Local GPU Preview</Badge>}</div>
+      <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" role="status">{(runtime.status === 'loading' || runtime.status === 'packages' || (variant === 'gpu' && runtime.status === 'running')) && <Loader2 className="mr-1 h-3 w-3 animate-spin motion-reduce:animate-none" />}{runtime.detail ? runtime.detail : runtime.status === 'loading' ? 'Loading Python…' : runtime.status === 'packages' ? 'Loading packages…' : runtime.status === 'ready' ? 'Python ready' : runtime.status === 'running' ? 'Executing' : runtime.status === 'stopped' ? 'Stopped' : 'Runtime unavailable'}</Badge>{variant === 'gpu' && <Badge variant="secondary">{runtime.gpu ?? 'Runpod Serverless · 16 GB GPU'}</Badge>}</div>
       <div className="flex items-center gap-1">
         <Button size="sm" onClick={() => void runAll()} disabled={!ready}><Play className="mr-2 h-4 w-4" />Run all</Button>
         {iconControl('Restart Python', <RotateCcw className="h-4 w-4" />, reset, busy || runtime.status === 'loading')}
@@ -124,7 +134,8 @@ export default function PythonNotebookPreview({ variant = 'python' }: { variant?
       </div>
     </div>
     {runtime.error && <div role="alert" className="break-words rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{runtime.error}<Button variant="outline" size="sm" className="mt-2 block" onClick={reset} disabled={busy}>Retry Python</Button></div>}
-    {variant === 'gpu' && <p role="note" className="rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground">This preview runs Python in WebAssembly on this device’s processor. No GPU is used and no RunPod compute is started; Serverless GPU execution is not connected yet.</p>}
+    {variant === 'gpu' && <p role="note" className="rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground">Cells run on a Runpod serverless GPU from the 16 GB pool, on whichever card has capacity. The first run can take a minute or two while a worker starts, and GPU time is billed to the connected Runpod account. Each cell can run for up to 2 minutes.</p>}
+    {runtime.notice && <p role="alert" className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">{runtime.notice}</p>}
     <p className="text-xs text-muted-foreground">Shortcuts: Shift+Enter runs a cell · Esc, then A / B adds a code cell above / below (Shift+A / Shift+B for text) · D, D deletes · Enter edits</p>
     <div className="space-y-4 pt-2">
         {cells.map((cell, index) => <div key={cell.id} className="relative">{index > 0 && <InsertDivider after={index} disabled={busy} onInsert={kind => insertAt(index, kind)} />}<section ref={node => { if (node) sections.current.set(cell.id, node); else sections.current.delete(cell.id); }} tabIndex={0} onFocus={() => setSelected(cell.id)} onKeyDown={event => commandKey(event, cell, index)} className={`min-w-0 overflow-hidden rounded-md border bg-background outline-none ${selected === cell.id ? 'border-l-4 border-l-primary' : ''} focus-visible:ring-2 focus-visible:ring-ring`} aria-label={`Cell ${index + 1}`}>

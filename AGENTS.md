@@ -8,7 +8,7 @@
 - Professor-created courses start as pending requests (DB trigger forces approval_status='pending' and blocks self-approval/publishing); Course Setup renders behind CourseApprovalGate, and approval auto-grants can_create_courses — keeps admin review enforced server-side, not just in the UI.
 - Learning-path creation requires teacher_nav_permissions.can_create_learning_paths (enforced in the learning_paths insert policy); admins manage it on /admin/teachers.
 - Share EnvironmentWorkspace between the central admin Project Environments page and Course Profile; a single configurator prevents settings drift.
-- Previews dispatch by slug: Python Notebook and Serverless GPU share one local Pyodide-worker notebook (GPU variant states no GPU/RunPod used); others stay simulated. None persist settings or provision compute.
+- Previews dispatch by slug: Python Notebook uses the local Pyodide worker; Serverless GPU runs cells via admin-only runpod-gpu-notebook on one 16 GB, one-worker Runpod endpoint (bounds spend); others stay simulated.
 
 - Keep both course environment master switches on courses with admin-only guards; configured module environments use individual switches. Legacy environment tables were dropped in migration 0039; configured_environments is the only environment store.
 - Bind course capstones to configured environment IDs through course_capstone_configured_environments; save atomically using save_configured_capstone and validate course scope plus current template, instance and master-switch availability server-side.
