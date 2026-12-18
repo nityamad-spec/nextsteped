@@ -26,6 +26,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // failed background refresh (e.g. mid-upload) where our access token is
   // still valid.
   const signOutInFlightRef = useRef(false);
+  // True while the server is being asked whether an unexpected sign-out is real, so repeated events ask once.
+  const verifyingSignOutRef = useRef(false);
 
   useEffect(() => {
     sessionRef.current = session;
@@ -70,15 +72,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, newSession) => {
-      // Suppress spurious sign-outs (e.g. a failed background refreshSession)
-      // when our currently-held access token is still valid and the user
-      // didn't initiate the sign-out themselves. Genuine expiry still flows
-      // through because sessionRef.current.expires_at will be in the past.
+      // A failed background refresh (e.g. mid-upload) fires SIGNED_OUT while the
+      // access token we hold has not expired. Keep the user on the page, but ask
+      // the server whether it still accepts that token: a session ended elsewhere
+      // is a real sign-out, and keeping it would leave every request failing
+      // with "Sign in required" on a page that still looks signed in.
       if (!newSession && !signOutInFlightRef.current) {
-        const currentExpiresAt = sessionRef.current?.expires_at;
-        if (currentExpiresAt && currentExpiresAt * 1000 > Date.now()) {
-          console.warn("[Auth] Ignoring spurious sign-out; access token still valid");
+        const held = sessionRef.current;
+        if (held?.expires_at && held.expires_at * 1000 > Date.now()) {
           setLoading(false);
+          if (verifyingSignOutRef.current) return;
+          verifyingSignOutRef.current = true;
+          // Deferred: auth calls made inside this callback can stall the client.
+          setTimeout(() => {
+            supabase.auth.getUser(held.access_token)
+              .then(({ error }) => {
+                const rejected = !!error && (error.status === 401 || error.status === 403);
+                if (!rejected) { console.warn("[Auth] Ignoring spurious sign-out; access token still valid"); return; }
+                if (sessionRef.current !== held) return;
+                setSession(null);
+                setUser(null);
+              })
+              .catch(() => undefined)
+              .finally(() => { verifyingSignOutRef.current = false; });
+          }, 0);
           return;
         }
       }

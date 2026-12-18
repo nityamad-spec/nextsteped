@@ -21,6 +21,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (error) {
     const response = (error as { context?: unknown }).context;
     const details = response instanceof Response ? await response.json().catch(() => null) : null;
+    if (response instanceof Response && response.status === 401) throw new Error('Your sign-in has ended. Sign in again, then run the cell.');
     throw new Error(typeof details?.error === 'string' ? details.error : 'Could not reach the GPU service. Check your connection and try again.');
   }
   return data as T;
