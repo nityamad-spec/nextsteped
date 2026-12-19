@@ -854,8 +854,6 @@ ${assignmentBlock}`;
         top_p: 0.9,
         max_tokens: 16384,
         seed: 42,
-        frequency_penalty: 0.2,
-        presence_penalty: 0.1,
         reasoning: { effort: "low" },
         messages: [
           { role: "system", content: authorSystem },
